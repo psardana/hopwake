@@ -393,6 +393,14 @@ type RegistrySpec struct {
 	PasswordEnv string `yaml:"password_env"` // the environment variable holding the password
 }
 
+// Password reads the registry password from PasswordEnv; "" when none is set.
+func (r *RegistrySpec) Password() string {
+	if r.PasswordEnv == "" {
+		return ""
+	}
+	return os.Getenv(r.PasswordEnv)
+}
+
 // ProtoPath returns the source's .proto directory, resolved against the rules
 // file's directory.
 func (c *Config) ProtoPath(s Source) string {

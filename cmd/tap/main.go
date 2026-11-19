@@ -18,7 +18,6 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/hex"
-	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -52,11 +51,9 @@ import (
 	"github.com/psardana/hopwake/internal/devmark"
 	"github.com/psardana/hopwake/internal/hop"
 	"github.com/psardana/hopwake/internal/journey"
-	"github.com/psardana/hopwake/internal/protodec"
+	"github.com/psardana/hopwake/internal/resolve"
 	"github.com/psardana/hopwake/internal/schema"
-	"github.com/psardana/hopwake/internal/schemareg"
 	"github.com/psardana/hopwake/internal/shape"
-	"github.com/psardana/hopwake/internal/sparkplug"
 	"github.com/psardana/hopwake/internal/tlsfiles"
 )
 
@@ -210,38 +207,11 @@ func main() {
 
 	var announced sync.Map // hop + fingerprint → struct{}: shapes whose fields were already sent
 	// header returns a message header by name; nil for MQTT.
-	// .proto directories, compiled once per directory.
-	decoders := map[string]*protodec.Decoder{}
-	for _, s := range rules.Sources {
-		p := rules.ProtoPath(s)
-		if s.Format != "protobuf" || decoders[p] != nil {
-			continue
-		}
-		d, err := protodec.Load(p)
-		if err != nil {
-			log.Fatal(err)
-		}
-		for f, why := range d.Skipped {
-			log.Printf("%s: skipped %s: %s", p, f, why)
-		}
-		decoders[p] = d
-		log.Printf("%s: %d message types", p, len(d.Types()))
-	}
-
-	// Schema registries, one client per URL; each schema is read once by ID.
-	// Sparkplug B births name the metrics of later data messages: one reader
-	// keeps them for every Sparkplug source.
-	spark := sparkplug.NewReader()
-	registries := map[string]*schemareg.Client{}
-	for _, s := range rules.Sources {
-		if s.Format == "registry" && registries[s.Registry.URL] == nil {
-			pass := ""
-			if s.Registry.PasswordEnv != "" {
-				pass = os.Getenv(s.Registry.PasswordEnv)
-			}
-			registries[s.Registry.URL] = schemareg.New(s.Registry.URL, s.Registry.User, pass)
-			log.Printf("schemas for %s from the registry at %s", s.HopName(), s.Registry.URL)
-		}
+	// One resolver per source reads its format: JSON, Protobuf by type, a
+	// schema registry's records, or Sparkplug B (ADR-0025).
+	resolvers, err := resolve.NewSet(rules, log.Printf)
+	if err != nil {
+		log.Fatal(err)
 	}
 	var registryDownLogged atomic.Int64
 
@@ -273,58 +243,22 @@ func main() {
 		// numbered from its wire bytes (lazy), and decoded only when it is
 		// recorded or something reads its content: most readings are counted
 		// and dropped by sampling, and decoding is the tap's main cost.
-		body, msgType, decodeErr, schemaRef := payload, "", "", ""
-		var sh shape.Shape
-		lazy, decodeType := false, ""
-		var spTopic *sparkplug.Topic
-		var spTime uint64
-		if src.Format == "sparkplug" {
-			tp, ok := sparkplug.ParseTopic(topic)
-			if !ok {
-				// STATE and other non-reading topics under the namespace.
-				return
-			}
-			spTopic, msgType = &tp, "sparkplug."+tp.Type
-			if m, err := spark.Decode(tp, payload); err != nil {
-				decodeErr = err.Error()
-			} else if m.Timestamp == 0 {
-				decodeErr = "sparkplug: " + tp.Type + " without a timestamp"
-			} else {
-				body, sh, spTime = m.JSON(), m.Shape(), m.Timestamp
-			}
-		} else if src.Format == "protobuf" {
-			msgType = src.Proto.Type
-			if src.Proto.TypeFrom != "" && header != nil {
-				msgType = header(src.Proto.TypeFrom)
-			}
-			if msgType == "" {
-				decodeErr = "no message type in " + src.Proto.TypeFrom
-			} else {
-				lazy, decodeType = true, msgType
-			}
-		} else if src.Format == "registry" {
-			res, err := registries[src.Registry.URL].Decode(ctx, payload)
-			switch {
-			case errors.Is(err, schemareg.ErrUnreachable):
-				// Without its schema a record cannot be numbered; count it as
-				// not followed, so tap health shows the gap, and carry on.
-				if now := time.Now().Unix(); registryDownLogged.Load() < now-60 {
-					registryDownLogged.Store(now)
-					log.Printf("%s: %v; readings there are not followed until it is back", src.HopName(), err)
-				}
-				hl.miss(src.HopName())
-				return
-			case err != nil:
-				decodeErr, schemaRef = err.Error(), res.Ref()
-			default:
-				body, sh, msgType, schemaRef = res.JSON, res.Shape, res.Type, res.Ref()
-			}
-		} else {
-			sh = shape.Of(payload)
-			if src.TypeFrom != "" && header != nil {
-				msgType = header(src.TypeFrom)
-			}
+		res := resolvers.For(src).Resolve(ctx, resolve.Message{Topic: topic, Payload: payload, Header: header})
+		if res.Skip {
+			return
 		}
+		if res.Unreachable != nil {
+			// Without its schema a record cannot be numbered; count it as not
+			// followed, so tap health shows the gap, and carry on.
+			if now := time.Now().Unix(); registryDownLogged.Load() < now-60 {
+				registryDownLogged.Store(now)
+				log.Printf("%s: %v; readings there are not followed until it is back", src.HopName(), res.Unreachable)
+			}
+			hl.miss(src.HopName())
+			return
+		}
+		body, msgType, decodeErr, schemaRef, sh := res.Body, res.Type, res.Err, res.SchemaRef, res.Shape
+		lazy, decodeType, dec := res.Lazy, res.Type, res.Decoder
 		rule, _ := rules.Rule(kind, topic)
 		if src.AsType != "" {
 			msgType = src.AsType
@@ -332,12 +266,11 @@ func main() {
 		meta := journey.Meta{Header: header, Key: recordKey, Type: msgType}
 		var key journey.Key
 		var err error
-		dec := decoders[rules.ProtoPath(src)]
-		if spTopic != nil {
-			// The namespace names the device; the payload's own time numbers it.
-			key = journey.Key{Tenant: rules.Tenant, Device: spTopic.ID(), Type: msgType}
-			if spTime != 0 {
-				key.Time = journey.FormatTime(time.UnixMilli(int64(spTime)), rules.TimePrecision)
+		if res.Device != "" {
+			// The format names the device; the payload's own time numbers it.
+			key = journey.Key{Tenant: rules.Tenant, Device: res.Device, Type: msgType}
+			if res.TimeMs != 0 {
+				key.Time = journey.FormatTime(time.UnixMilli(int64(res.TimeMs)), rules.TimePrecision)
 			}
 		} else if lazy {
 			var scanned map[string]any
@@ -363,8 +296,8 @@ func main() {
 			// content. Its journey ID comes from the device and the bytes, so
 			// the same bad message is one journey at every hop.
 			dev, derr := rule.Device(topic, meta)
-			if spTopic != nil {
-				dev, derr = spTopic.ID(), nil
+			if res.Device != "" {
+				dev, derr = res.Device, nil
 			}
 			if derr != nil {
 				hl.saw(src.HopName(), delay, false)
