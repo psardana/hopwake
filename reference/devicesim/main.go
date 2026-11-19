@@ -15,8 +15,6 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"flag"
@@ -35,6 +33,8 @@ import (
 	"time"
 
 	mqtt "github.com/eclipse/paho.mqtt.golang"
+
+	"github.com/psardana/hopwake/internal/tlsfiles"
 )
 
 type reading struct {
@@ -66,7 +66,7 @@ func main() {
 	renameAfter := flag.Duration("rename-after", 0, "when the firmware change takes effect, after start")
 	textPressure := flag.String("text-pressure-devices", "", "comma-separated devices whose firmware sends pressure_kpa as text, from the start")
 	topicFmt := flag.String("topic", "plant/{site}/{device}/telemetry", "topic to publish to; {site} and {device} are filled in (IoT Hub: devices/{device}/messages/events/)")
-	caFile := flag.String("ca", "", "PEM file of the CA that signed the broker's certificate; empty uses the system's")
+	caFile := flag.String("ca", "", "PEM file of the CA that signed the broker's certificate, trusted besides the system's")
 	certFile := flag.String("cert", "", "PEM client certificate, for brokers that want one (AWS IoT Core); needs -key")
 	keyFile := flag.String("key", "", "PEM private key of the client certificate")
 	clientPrefix := flag.String("client-prefix", "devicesim", "MQTT client IDs start with this")
@@ -102,7 +102,7 @@ func main() {
 		defer cancel()
 	}
 
-	tlsCfg, err := tlsConfig(*caFile, *certFile, *keyFile)
+	tlsCfg, err := tlsfiles.Config(*caFile, *certFile, *keyFile)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -250,33 +250,6 @@ func quoteField(body []byte, name string) ([]byte, error) {
 		m[name] = strconv.FormatFloat(v, 'f', -1, 64)
 	}
 	return json.Marshal(m)
-}
-
-// tlsConfig is nil when no TLS file is given: the broker URL's scheme then
-// decides (ssl:// and mqtts:// use the system's roots).
-func tlsConfig(ca, cert, key string) (*tls.Config, error) {
-	if ca == "" && cert == "" {
-		return nil, nil
-	}
-	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
-	if ca != "" {
-		pem, err := os.ReadFile(ca)
-		if err != nil {
-			return nil, err
-		}
-		cfg.RootCAs = x509.NewCertPool()
-		if !cfg.RootCAs.AppendCertsFromPEM(pem) {
-			return nil, fmt.Errorf("%s: no certificate", ca)
-		}
-	}
-	if cert != "" {
-		pair, err := tls.LoadX509KeyPair(cert, key)
-		if err != nil {
-			return nil, err
-		}
-		cfg.Certificates = []tls.Certificate{pair}
-	}
-	return cfg, nil
 }
 
 // deviceKey derives a device's symmetric key from a group key, as a DPS

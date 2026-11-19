@@ -48,7 +48,7 @@ See [docs/architecture.md](docs/architecture.md) and [docs/hop-event.md](docs/ho
 | `cmd/journeyprobe/` | The Phase 0 prototype: compares two hops in memory |
 | `deploy/` | Hopwake's own stack: tap, OpenTelemetry Collector, ClickHouse, journey service |
 | `reference/` | A self-contained IoT pipeline with a simulated fleet, used to develop and test Hopwake |
-| `reference/qa/` | A broker and cluster locked down like a production one, to check the tap needs only read rights and to measure it (`scripts/qa-tap.sh`, also with Protobuf: `--protobuf reference/qa/protobuf`) |
+| `reference/qa/` | A broker and cluster locked down like a production one, to check the tap needs only read rights and to measure it (`scripts/qa-tap.sh`, also with Protobuf: `--protobuf reference/qa/protobuf`, and over mutual TLS: `--mtls`) |
 | `reference/azure/` | A pipeline shaped like Azure IoT Hub routing to Event Hubs: devices on IoT Hub's MQTT topics, a route (`reference/hubroute`) onto the Event Hubs emulator with IoT Hub's system properties, and a Function-like consumer (`reference/ehstore`) that marks what it stores. `scripts/cloud-azure.sh` runs it once on real Azure |
 | `reference/aws/` | A pipeline shaped like AWS IoT Core: devices over MQTT, an IoT Core rule (`reference/iotrule`) onto a Kinesis stream (kinesis-mock), and a Lambda-like consumer (`reference/kinstore`) that marks what it stores. `scripts/cloud-aws.sh` runs it once on real AWS |
 | `reference/sparkplug/` | A Sparkplug B pipeline: edge nodes (`reference/sparksim`) with births, aliases and a rebirth, and a host application (`reference/sparkhost`) that writes device data to Kafka |

@@ -11,7 +11,12 @@
 #                                  Protobuf; the folder holds the simulator
 #                                  config, broker ACL, bridge mapping, rules and
 #                                  an env file (see reference/qa/protobuf)
+#   scripts/qa-tap.sh --mtls       devices and tap on the mutual-TLS listener,
+#                                  each with its own client certificate; also
+#                                  checks that clients without one, or with one
+#                                  from another CA, are turned away
 #   STEP_SECONDS=60 scripts/qa-tap.sh
+#   QA_STEPS='^(10k|20k)$' scripts/qa-tap.sh   only the load steps whose names match
 #
 # Prints a Markdown table at the end. The numbers depend on the machine:
 # they come with its core count and load average.
@@ -20,12 +25,13 @@ cd "$(dirname "$0")/.."
 QA=(docker compose -f reference/qa/compose.yaml)
 STEP=${STEP_SECONDS:-60}
 WARM=${WARM_SECONDS:-20}
-PROTO=""
+PROTO="" MTLS=""
 MQ_HOP="mqtt:plant/+/+/telemetry" KF_HOP="kafka:telemetry.raw" PUB_TOPIC=plant/s1/dev-x/telemetry KAFKA_TOPIC=telemetry.raw
 args=()
 while [ $# -gt 0 ]; do
   case $1 in
     --protobuf) PROTO=$(cd "$2" && pwd); shift 2 ;;
+    --mtls) MTLS=1; shift ;;
     *) args+=("$1"); shift ;;
   esac
 done
@@ -39,6 +45,12 @@ if [ -n "$PROTO" ]; then
   QA+=(-f reference/qa/compose.protobuf.yaml)
   MQ_HOP="mqtt:$QA_FILTER" KF_HOP="kafka:${QA_TOPICS%% *}" PUB_TOPIC=${QA_FILTER//+/x} KAFKA_TOPIC=${QA_TOPICS%% *}
   PUB_TOPIC=${PUB_TOPIC%/#}
+fi
+if [ -n "$MTLS" ]; then
+  # Devices and tap on the mutual-TLS listener, each signing in with its own
+  # certificate; the tap's common name is its user, so it sends no password.
+  export QA_DEVICE_BROKER=ssl://mosquitto:8884 QA_DEVICE_CA=/certs/ca.pem QA_DEVICE_CERT=/certs/devices.pem QA_DEVICE_KEY=/certs/devices.key
+  export QA_TAP_MQTT=ssl://mosquitto:8884 QA_TAP_USER="" QA_TAP_PASSWORD="" QA_TAP_CERT=/certs/tap.pem QA_TAP_KEY=/certs/tap.key
 fi
 # simstep DEVICES INTERVAL: the Protobuf simulator's devices and their period
 simstep() {
@@ -66,6 +78,23 @@ mqtt=$(docker exec hopwake-qa-mosquitto-1 mosquitto_pub -h mosquitto -p 8883 --c
   -u hopwake-tap -P qa-tap-password -V 5 -q 1 -t "$PUB_TOPIC" -m '{}' -d 2>&1 | grep -o 'RC:[0-9]*')
 [ "$mqtt" = "RC:135" ] && echo "  MQTT: publishing as hopwake-tap is refused (PUBACK reason 135, not authorized)" \
                        || echo "  MQTT: UNEXPECTED, publish answered $mqtt"
+if [ -n "$MTLS" ]; then
+  # pub ARGS...: what a QoS 1 publish on the mutual-TLS listener gets back
+  pub() { docker exec hopwake-qa-mosquitto-1 timeout 10 mosquitto_pub -h mosquitto -p 8884 -V 5 -q 1 -t "$PUB_TOPIC" -m '{}' -d "$@" 2>&1 |
+          grep -oE 'RC:[0-9]+|Connection error|Error: [A-Za-z ]+|Problem setting TLS options|handshake failure|certificate unknown|unknown ca' | head -1; }
+  r=$(pub --cafile /certs/ca.pem --cert /certs/tap.pem --key /certs/tap.key)
+  [ "$r" = "RC:135" ] && echo "  mTLS: the tap's certificate signs in, but publishing with it is refused (reason 135)" \
+                      || echo "  mTLS: UNEXPECTED, publishing with the tap's certificate answered ${r:-nothing}"
+  r=$(pub --cafile /certs/ca.pem --cert /certs/devices.pem --key /certs/devices.key)
+  [ "$r" = "RC:0" ] && echo "  mTLS: the devices' certificate may publish" \
+                    || echo "  mTLS: UNEXPECTED, publishing with the devices' certificate answered ${r:-nothing}"
+  r=$(pub --cafile /certs/ca.pem)
+  case $r in RC:*) echo "  mTLS: UNEXPECTED, a client without a certificate got $r" ;;
+             *) echo "  mTLS: a client without a certificate is turned away (${r:-no connection})" ;; esac
+  r=$(pub --cafile /certs/ca.pem --cert /certs/rogue.pem --key /certs/rogue.key)
+  case $r in RC:*) echo "  mTLS: UNEXPECTED, hopwake-tap signed by another CA got $r" ;;
+             *) echo "  mTLS: hopwake-tap signed by another CA is turned away (${r:-no connection})" ;; esac
+fi
 kafka=$(docker exec hopwake-qa-kafka-1 sh -c '
   printf "security.protocol=SASL_PLAINTEXT\nsasl.mechanism=SCRAM-SHA-512\nsasl.jaas.config=org.apache.kafka.common.security.scram.ScramLoginModule required username=\"hopwake-tap\" password=\"qa-tap-password\";\n" > /tmp/tap.properties
   echo x | timeout 40 /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server kafka:29093 --producer.config /tmp/tap.properties --topic '"$KAFKA_TOPIC"' 2>&1 | grep -oE "[A-Za-z]+AuthorizationException" | head -1
@@ -79,6 +108,7 @@ rows=()
 # step NAME DEVICES INTERVAL SAMPLE TAPS
 step() {
   local name=$1 devices=$2 interval=$3 sample=$4 taps=$5
+  [[ $name =~ ${QA_STEPS:-.} ]] || return 0
   say "$name: $devices devices every $interval, sample 1 in $sample, $taps tap(s)"
   local share="" group=none profile=()
   if [ "$taps" = 2 ]; then share=hopwake; group=hopwake-tap; profile=(--profile two-taps); fi
@@ -123,7 +153,7 @@ step "20k sampled" 40000 2s 10 1
 step "20k, two taps" 40000 2s 1 2
 
 say "Results"
-echo "Cores: $(sysctl -n hw.ncpu). Every step ran ${STEP}s after ${WARM}s of warm-up.${PROTO:+ Protobuf from $PROTO.}"
+echo "Cores: $(sysctl -n hw.ncpu). Every step ran ${STEP}s after ${WARM}s of warm-up.${PROTO:+ Protobuf from $PROTO.}${MTLS:+ Devices and tap over mutual TLS.}"
 echo
 echo "| Step | Offered msg/s | MQTT read/s | MQTT missed/s | Kafka read/s | Max delay ms, Kafka / MQTT | Hop events out/s | Tap CPU (all taps) | Tap memory (largest) | Load avg (5 min) |"
 echo "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"

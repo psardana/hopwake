@@ -47,6 +47,23 @@ Neither needs `Write`, `Create`, `Alter` or `IdempotentWrite`. The rig in
 `reference/qa` grants exactly these rights and checks that writing is
 refused (`scripts/qa-tap.sh --rights`).
 
+## Brokers that want a client certificate
+
+Where devices sign in to the broker with their own certificate (mutual TLS),
+give the tap a certificate of its own from the same CA, with
+`TAP_MQTT_CERT` and `TAP_MQTT_KEY`, and no password. Brokers usually take
+the certificate's common name as the user, as Mosquitto does with
+`use_identity_as_username`, so the read-only grant above goes to that name.
+Do not reuse a device's certificate: it carries a device's publish rights.
+
+`scripts/qa-tap.sh --mtls` runs the rig that way: devices and the tap on a
+listener that requires certificates, each with its own. It checks that the
+tap's certificate signs in but may not publish, that the devices' may, and
+that a client without a certificate, or with one from another CA, is turned
+away. AWS IoT Core works the same way: the tap gets its own certificate and
+a policy that allows only connect, subscribe and receive
+(`scripts/cloud-aws.sh`).
+
 ## More than one tap
 
 One tap reads MQTT in a single loop, and Kafka in another. When one is not

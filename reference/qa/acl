@@ -1,3 +1,7 @@
 # The tap may read the device topics, and nothing else; it may not publish.
 user hopwake-tap
 topic read plant/#
+
+# On the mutual-TLS listener the devices sign in as devices and may publish.
+user devices
+topic write plant/#

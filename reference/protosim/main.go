@@ -7,6 +7,9 @@
 // after a delay, the way a firmware update changes what a device sends.
 //
 //	protosim -config sim.yaml -protos ./protos
+//
+// SIM_BROKER overrides the config's broker; SIM_CA, SIM_CERT and SIM_KEY
+// connect over TLS with a client certificate (ssl:// or mqtts:// brokers).
 package main
 
 import (
@@ -32,6 +35,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/psardana/hopwake/internal/protodec"
+	"github.com/psardana/hopwake/internal/tlsfiles"
 	"github.com/psardana/hopwake/reference/protosim/cmark"
 )
 
@@ -131,10 +135,16 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	// Mutual TLS, as devices that sign in with their own certificate do.
+	tlsCfg, err := tlsfiles.Config(os.Getenv("SIM_CA"), os.Getenv("SIM_CERT"), os.Getenv("SIM_KEY"))
+	if err != nil {
+		log.Fatal(err)
+	}
 	ready := make(chan struct{})
 	var once sync.Once
 	cm, err := autopaho.NewConnection(ctx, autopaho.ClientConfig{
 		ServerUrls:                    []*url.URL{u},
+		TlsCfg:                        tlsCfg,
 		KeepAlive:                     30,
 		CleanStartOnInitialConnection: true,
 		ReconnectBackoff:              autopaho.NewConstantBackoff(2 * time.Second),

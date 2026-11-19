@@ -8,10 +8,14 @@ services:
     build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: protosim}}
     command: ["-config", "/etc/sim/sim.yaml", "-protos", "/protos"]
     environment:
-      SIM_BROKER: tcp://mosquitto:1883
+      SIM_BROKER: ${QA_DEVICE_BROKER:-tcp://mosquitto:1883}
+      SIM_CA: ${QA_DEVICE_CA:-}
+      SIM_CERT: ${QA_DEVICE_CERT:-}
+      SIM_KEY: ${QA_DEVICE_KEY:-}
     volumes:
       - ${QA_SIM}:/etc/sim/sim.yaml:ro
       - ${QA_PROTOS}:/protos:ro
+      - certs:/certs:ro
 
   bridge:
     build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: typebridge}}

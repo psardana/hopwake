@@ -17,7 +17,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
-	"crypto/x509"
 	"encoding/hex"
 	"errors"
 	"flag"
@@ -58,6 +57,7 @@ import (
 	"github.com/psardana/hopwake/internal/schemareg"
 	"github.com/psardana/hopwake/internal/shape"
 	"github.com/psardana/hopwake/internal/sparkplug"
+	"github.com/psardana/hopwake/internal/tlsfiles"
 )
 
 // health keeps per-hop counts for one reporting interval.
@@ -573,7 +573,7 @@ func main() {
 			}
 			subs = append(subs, paho.SubscribeOptions{Topic: f, QoS: 0}) // QoS 0: the tap must never slow the broker down
 		}
-		tlsCfg, err := tlsConfig(*mqttCA, *mqttCert, *mqttKey)
+		tlsCfg, err := tlsfiles.Config(*mqttCA, *mqttCert, *mqttKey)
 		if err != nil {
 			log.Fatalf("mqtt: %v", err)
 		}
@@ -668,7 +668,7 @@ func main() {
 			opts = append(opts, kgo.MaxVersions(v))
 		}
 		if *kafkaTLS || *kafkaCA != "" || *kafkaCert != "" {
-			cfg, err := tlsConfig(*kafkaCA, *kafkaCert, *kafkaKey)
+			cfg, err := tlsfiles.Config(*kafkaCA, *kafkaCert, *kafkaKey)
 			if err != nil {
 				log.Fatalf("kafka: %v", err)
 			}
@@ -830,40 +830,6 @@ func mqttClientID() string {
 		id = id[len(id)-64:]
 	}
 	return id
-}
-
-// tlsConfig trusts the CA in caFile as well as the system's, and presents
-// the client certificate in certFile and keyFile; nil when none is given.
-func tlsConfig(caFile, certFile, keyFile string) (*tls.Config, error) {
-	if caFile == "" && certFile == "" && keyFile == "" {
-		return nil, nil
-	}
-	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
-	if caFile != "" {
-		pem, err := os.ReadFile(caFile)
-		if err != nil {
-			return nil, err
-		}
-		pool, err := x509.SystemCertPool()
-		if err != nil || pool == nil {
-			pool = x509.NewCertPool()
-		}
-		if !pool.AppendCertsFromPEM(pem) {
-			return nil, fmt.Errorf("%s holds no PEM certificate", caFile)
-		}
-		cfg.RootCAs = pool
-	}
-	if certFile != "" || keyFile != "" {
-		if certFile == "" || keyFile == "" {
-			return nil, fmt.Errorf("a client certificate needs both its certificate and its key")
-		}
-		pair, err := tls.LoadX509KeyPair(certFile, keyFile)
-		if err != nil {
-			return nil, err
-		}
-		cfg.Certificates = []tls.Certificate{pair}
-	}
-	return cfg, nil
 }
 
 // saslMechanism returns the Kafka SASL mechanism to log in with; nil for none.
