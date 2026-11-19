@@ -17,11 +17,13 @@ Early work: it runs against its own reference pipeline, not yet against anyone e
 | 2. Transforms and aggregates | Why a reading stopped, schemas and mappings, aggregates, readings followed to the portal | Done; the gate needs outside teams |
 | 3. Real fleets, many formats | Protobuf sources named by a message-type header, routes per message type, readings followed across a change of device ID | Done for the first scenario |
 | 4. Hooks in every language, a read-only tap | One hook contract in Go, Java (with a Spring Boot starter), Python, .NET, Rust, Node and C for devices; device marks over MQTT; a tap that needs only read rights | Built locally |
+| 5. Device kinds, aggregates, registries | Device kinds and channels as configuration, devices behind a gateway, aggregated outputs judged against what their devices sent, a Confluent Schema Registry, one command for every check | Built locally |
+| 6. Clouds, Sparkplug B, scale | AWS IoT Core with Kinesis and Azure IoT Hub with Event Hubs, also run once on each real cloud; Sparkplug B; one tap reading 20,000 Protobuf messages a second per side; mutual TLS; one resolver per payload format | Built locally; the real clouds run once |
 
 ## How it works
 
 - **Beside the pipeline, never in it.** Passive taps read a copy of broker traffic, so nothing in the data path changes and nothing slows down if Hopwake is down.
-- **Journey IDs are derived, not only propagated.** MQTT 3.1.1 has no headers, so a journey ID is computed from the device ID and its sequence number or timestamp. Any hop that still sees those fields computes the same ID on its own. A `traceparent` is used when a message carries one.
+- **Journey IDs are derived, not only propagated.** MQTT 3.1.1 has no headers, so a journey ID is computed from the device ID and its sequence number or timestamp. Any hop that still sees those fields computes the same ID on its own. A carried `traceparent` is used instead where a source is told to read one (`traceparent_from`).
 - **The device is the index.** Storage is ordered by device and time, so a single device's history is one lookup.
 - **Aggregates keep their inputs findable.** An aggregated value records its operator, key and window; its contributing devices are resolved when you ask.
 
@@ -62,6 +64,8 @@ The quickest way is the demo, which starts everything, breaks four devices in fo
 ```bash
 scripts/demo-phase-2.sh
 ```
+
+Each phase has its own demo (`scripts/demo-phase-N.sh`); the latest, `scripts/demo-phase-6.sh`, runs the cloud and Sparkplug pipelines and the tap at fleet scale.
 
 Or start the reference pipeline, then Hopwake next to it:
 
