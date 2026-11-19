@@ -314,7 +314,7 @@ profile: subdevice
 role: child
 ```
 
-- The tap reads the child's ID from each reading on that channel (`id_field`, a dotted path in the decoded payload) and tags the hop event with it (`hopwake.device.child`).
+- The tap reads the child's ID from each reading on that channel and tags the hop event with it (`hopwake.device.child`). Name exactly one place: `id_field`, a dotted path in the decoded payload; `id_header`, a Kafka header or MQTT 5 user property; or `id_from_topic`, a topic pattern with `{child}` at the level that names the child (`gw/{device}/{child}/up`; other levels are `+` or literal).
 - Each child is judged on its own on that channel, at the channel's cadence, and appears in the fleet as a device of its own with its gateway named. The gateway itself is no longer judged on that channel; its device page lists the devices behind it.
 - A child that is silent while its gateway is silent too says so: look at the gateway first.
 - With sampling (`TAP_SAMPLE` above 1), a child's readings are sampled with its gateway's; give child channels a `silent_after` that allows for it.

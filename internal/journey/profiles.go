@@ -53,10 +53,17 @@ type Channel struct {
 	Child *ChildSpec `yaml:"child"`
 }
 
-// ChildSpec says where a reading names the child it is about.
+// ChildSpec says where a reading names the child it is about: one of a
+// payload field, a header or a topic level.
 type ChildSpec struct {
 	IDField string `yaml:"id_field"` // dotted path in the payload, e.g. status.serial
-	Profile string `yaml:"profile"`  // the child's kind; a profile with role child
+	// IDHeader is a Kafka header or MQTT 5 user property naming the child.
+	IDHeader string `yaml:"id_header"`
+	// IDFromTopic is a topic pattern with {child} at the level naming the
+	// child, e.g. gw/+/{child}/data; other levels are + or literal, and a
+	// {device} level stands for any.
+	IDFromTopic string `yaml:"id_from_topic"`
+	Profile     string `yaml:"profile"` // the child's kind; a profile with role child
 }
 
 // DeviceKind assigns a profile to the devices whose IDs match a pattern
@@ -112,8 +119,19 @@ func ParseProfile(b []byte) (Profile, error) {
 		if ch.Every > 0 && ch.OnChange {
 			return p, fmt.Errorf("channel %s: either every or on_change, not both", name)
 		}
-		if ch.Child != nil && ch.Child.IDField == "" {
-			return p, fmt.Errorf("channel %s: child needs id_field", name)
+		if c := ch.Child; c != nil {
+			n := 0
+			for _, set := range []bool{c.IDField != "", c.IDHeader != "", c.IDFromTopic != ""} {
+				if set {
+					n++
+				}
+			}
+			if n != 1 {
+				return p, fmt.Errorf("channel %s: child needs exactly one of id_field, id_header and id_from_topic", name)
+			}
+			if c.IDFromTopic != "" && strings.Count(c.IDFromTopic, "{child}") != 1 {
+				return p, fmt.Errorf("channel %s: id_from_topic needs {child} once", name)
+			}
 		}
 	}
 	return p, nil
@@ -278,7 +296,7 @@ func (c *Config) ChildOf(device, msgType string, payload []byte) string {
 	var body any
 	for _, r := range c.RoutesFor(msgType) {
 		ch, ok := kind.Channels[r.Name]
-		if !ok || ch.Child == nil {
+		if !ok || ch.Child == nil || ch.Child.IDField == "" {
 			continue
 		}
 		if body == nil {
@@ -299,6 +317,36 @@ func (c *Config) ChildOf(device, msgType string, payload []byte) string {
 	return ""
 }
 
+// ChildOutside returns the child a reading is about where the device's kind
+// names it in a header or a topic level, not the payload; "" otherwise.
+func (c *Config) ChildOutside(device, msgType, topic string, header func(string) string) string {
+	if msgType == "" {
+		return ""
+	}
+	kind := c.KindOf(device)
+	if len(kind.Channels) == 0 {
+		return ""
+	}
+	for _, r := range c.RoutesFor(msgType) {
+		ch, ok := kind.Channels[r.Name]
+		if !ok || ch.Child == nil {
+			continue
+		}
+		if ch.Child.IDHeader != "" && header != nil {
+			if v := strings.TrimSpace(header(ch.Child.IDHeader)); v != "" {
+				return v
+			}
+		}
+		if ch.Child.IDFromTopic != "" {
+			pattern := strings.Replace(strings.ReplaceAll(ch.Child.IDFromTopic, "{device}", "+"), "{child}", "{device}", 1)
+			if v, ok := deviceFromTopic(pattern, topic); ok && v != "" {
+				return v
+			}
+		}
+	}
+	return ""
+}
+
 // ChildFields lists the payload fields that name the child of a reading of
 // this type from this device, in the order ChildOf tries them; none when its
 // readings are not about devices behind it.
@@ -312,7 +360,7 @@ func (c *Config) ChildFields(device, msgType string) []string {
 	}
 	var out []string
 	for _, r := range c.RoutesFor(msgType) {
-		if ch, ok := kind.Channels[r.Name]; ok && ch.Child != nil {
+		if ch, ok := kind.Channels[r.Name]; ok && ch.Child != nil && ch.Child.IDField != "" {
 			out = append(out, ch.Child.IDField)
 		}
 	}

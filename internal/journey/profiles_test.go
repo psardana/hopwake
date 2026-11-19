@@ -161,3 +161,47 @@ func TestChildProfilesMustBeChildren(t *testing.T) {
 		t.Fatal("a child needs id_field")
 	}
 }
+
+// A gateway may name its child in a header or a topic level instead of the
+// payload; exactly one of the three ways.
+func TestChildFromAHeaderOrATopicLevel(t *testing.T) {
+	c := withProfiles(t,
+		`{profile: sub, role: child}`,
+		`{profile: controller, role: gateway, channels: {measurements: {every: 5s}, wallbox: {every: 10s, child: {id_header: ChildId, profile: sub}}}}`,
+		`{profile: charger, role: gateway, channels: {wallbox: {every: 10s, child: {id_from_topic: "gw/{device}/{child}/up", profile: sub}}}}`,
+	)
+	h := func(name string) string {
+		if name == "ChildId" {
+			return "WB-7"
+		}
+		return ""
+	}
+	if got := c.ChildOutside("EMS1", "w.Measurement", "any/topic", h); got != "WB-7" {
+		t.Fatalf("from the header: %q", got)
+	}
+	if got := c.ChildOutside("WB-1", "w.Measurement", "gw/WB-1/meter-3/up", nil); got != "meter-3" {
+		t.Fatalf("from the topic: %q", got)
+	}
+	for name, got := range map[string]string{
+		"no header":       c.ChildOutside("EMS1", "w.Measurement", "x", nil),
+		"other topic":     c.ChildOutside("WB-1", "w.Measurement", "gw/WB-1/up", nil),
+		"other channel":   c.ChildOutside("EMS1", "m.Reading", "x", h),
+		"payload unused":  c.ChildOf("EMS1", "w.Measurement", []byte(`{"status": {"serial": "WB-9"}}`)),
+		"no message type": c.ChildOutside("EMS1", "", "x", h),
+	} {
+		if got != "" {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	if len(c.ChildFields("EMS1", "w.Measurement")) != 0 {
+		t.Error("a header child has no payload fields to scan")
+	}
+	for _, p := range []string{
+		`{profile: z, channels: {wallbox: {child: {id_field: a, id_header: b, profile: sub}}}}`,
+		`{profile: z, channels: {wallbox: {child: {id_from_topic: "gw/+/up", profile: sub}}}}`,
+	} {
+		if err := c.AddProfile([]byte(p)); err == nil {
+			t.Errorf("accepted %s", p)
+		}
+	}
+}

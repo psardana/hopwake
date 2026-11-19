@@ -418,11 +418,13 @@ func main() {
 			}
 			if decodeErr != "" {
 				sh = shape.New([]shape.Field{{Path: "$", Type: "binary"}})
-			} else if cf := rules.ChildFields(key.Device, msgType); len(cf) > 0 {
-				f, _ := dec.Scan(decodeType, payload, cf...)
-				child = journey.ChildFrom(f, cf)
+			} else if child = rules.ChildOutside(key.Device, msgType, topic, header); child == "" {
+				if cf := rules.ChildFields(key.Device, msgType); len(cf) > 0 {
+					f, _ := dec.Scan(decodeType, payload, cf...)
+					child = journey.ChildFrom(f, cf)
+				}
 			}
-		} else {
+		} else if child = rules.ChildOutside(key.Device, msgType, topic, header); child == "" {
 			child = rules.ChildOf(key.Device, msgType, body)
 		}
 		fields := ""
