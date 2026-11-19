@@ -16,6 +16,9 @@ sources:
     device_field: device
     time_field: time
     as_type: sparkplug.DDATA
+# Births, deaths and node data are Sparkplug's own messages: no route
+# follows them, on purpose.
+ignore_types: [sparkplug.NBIRTH, sparkplug.DBIRTH, sparkplug.NDEATH, sparkplug.DDEATH, sparkplug.NDATA, sparkplug.NCMD, sparkplug.DCMD]
 routes:
   - name: data
     types: [sparkplug.DDATA]

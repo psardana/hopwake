@@ -97,18 +97,19 @@ func TestTopicMatches(t *testing.T) {
 
 func TestConfigRejects(t *testing.T) {
 	cases := map[string]string{
-		"no tenant":         "sources:\n  - {kind: kafka, match: t, device_field: d, seq_field: s}\n",
-		"no sources":        "tenant: x\n",
-		"bad kind":          "tenant: x\nsources:\n  - {kind: amqp, match: t, device_field: d, seq_field: s}\n",
-		"no match":          "tenant: x\nsources:\n  - {kind: kafka, device_field: d, seq_field: s}\n",
-		"both device ways":  "tenant: x\nsources:\n  - {kind: mqtt, match: a/+, device_from_topic: 'a/{device}', device_field: d, seq_field: s}\n",
-		"no device way":     "tenant: x\nsources:\n  - {kind: kafka, match: t, seq_field: s}\n",
-		"topic on kafka":    "tenant: x\nsources:\n  - {kind: kafka, match: t, device_from_topic: 'a/{device}', seq_field: s}\n",
-		"no device in path": "tenant: x\nsources:\n  - {kind: mqtt, match: a/+, device_from_topic: a/+, seq_field: s}\n",
-		"no seq":            "tenant: x\nsources:\n  - {kind: kafka, match: t, device_field: d}\n",
-		"unknown key":       "tenant: x\nsources:\n  - {kind: kafka, match: t, device_field: d, seq_field: s, colour: red}\n",
-		"route unknown hop": "tenant: x\nsources:\n  - {kind: kafka, match: t, device_field: d, seq_field: s}\nroute: [kafka:other]\n",
-		"route twice":       "tenant: x\nsources:\n  - {kind: kafka, match: t, device_field: d, seq_field: s}\nroute: [kafka:t, kafka:t]\n",
+		"no tenant":                "sources:\n  - {kind: kafka, match: t, device_field: d, seq_field: s}\n",
+		"no sources":               "tenant: x\n",
+		"bad kind":                 "tenant: x\nsources:\n  - {kind: amqp, match: t, device_field: d, seq_field: s}\n",
+		"no match":                 "tenant: x\nsources:\n  - {kind: kafka, device_field: d, seq_field: s}\n",
+		"both device ways":         "tenant: x\nsources:\n  - {kind: mqtt, match: a/+, device_from_topic: 'a/{device}', device_field: d, seq_field: s}\n",
+		"no device way":            "tenant: x\nsources:\n  - {kind: kafka, match: t, seq_field: s}\n",
+		"topic on kafka":           "tenant: x\nsources:\n  - {kind: kafka, match: t, device_from_topic: 'a/{device}', seq_field: s}\n",
+		"no device in path":        "tenant: x\nsources:\n  - {kind: mqtt, match: a/+, device_from_topic: a/+, seq_field: s}\n",
+		"no seq":                   "tenant: x\nsources:\n  - {kind: kafka, match: t, device_field: d}\n",
+		"unknown key":              "tenant: x\nsources:\n  - {kind: kafka, match: t, device_field: d, seq_field: s, colour: red}\n",
+		"route unknown hop":        "tenant: x\nsources:\n  - {kind: kafka, match: t, device_field: d, seq_field: s}\nroute: [kafka:other]\n",
+		"route twice":              "tenant: x\nsources:\n  - {kind: kafka, match: t, device_field: d, seq_field: s}\nroute: [kafka:t, kafka:t]\n",
+		"traceparent from kinesis": "tenant: x\nsources:\n  - {kind: kinesis, match: t, device_field: d, seq_field: s, traceparent_from: traceparent}\n",
 	}
 	for name, yml := range cases {
 		if _, err := ParseConfig([]byte(yml)); err == nil || !strings.Contains(err.Error(), "journey rules") {

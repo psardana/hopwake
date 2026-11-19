@@ -81,3 +81,30 @@ func TestHealthCounts(t *testing.T) {
 		t.Fatalf("interval not reset, or totals lost: %+v", again)
 	}
 }
+
+// A source that reads a carried traceparent takes its trace ID; a message
+// without one, or a source that does not read it, gets the derived ID.
+func TestJourneyIDFromACarriedTraceparent(t *testing.T) {
+	key := journey.Key{Tenant: "t", Device: "dev-1", Seq: 7}
+	carried := func(v string) func(string) string {
+		return func(name string) string {
+			if name == "traceparent" {
+				return v
+			}
+			return ""
+		}
+	}
+	tp := "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+	src := journey.Source{Kind: "kafka", TraceparentFrom: "traceparent"}
+	if id, c := journeyID(src, key, carried(tp)); id != "4bf92f3577b34da6a3ce929d0e0e4736" || c != hop.Propagated {
+		t.Errorf("carried: %s %s", id, c)
+	}
+	for name, h := range map[string]func(string) string{"none": carried(""), "invalid": carried("00-xyz"), "no headers": nil} {
+		if id, c := journeyID(src, key, h); id != key.ID() || c != hop.Derived {
+			t.Errorf("%s: %s %s", name, id, c)
+		}
+	}
+	if id, c := journeyID(journey.Source{Kind: "kafka"}, key, carried(tp)); id != key.ID() || c != hop.Derived {
+		t.Errorf("source not reading it: %s %s", id, c)
+	}
+}

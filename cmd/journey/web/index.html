@@ -37,7 +37,7 @@
   .navlink.on svg { color: var(--accent); }
   .navlink.small { padding: 5px 10px; font-size: 12px; }
   .sidehead { margin-top: 20px; padding: 0 10px 4px; font-size: 11px; color: var(--quiet); font-weight: 500; }
-  .tapcard { margin-top: auto; padding: 12px; border: 1px solid var(--line); border-radius: 10px; display: flex; gap: 10px; align-items: flex-start; font-size: 12px; line-height: 1.45; color: var(--soft); }
+  .tapcard { margin-top: auto; padding: 12px; border: 1px solid var(--line); border-radius: 10px; display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; font-size: 12px; line-height: 1.45; color: var(--soft); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--done); flex: none; display: inline-block; }
   .dot.bad { background: var(--warn-dot); }
   .dot.ok { background: var(--ok); }
@@ -330,6 +330,13 @@ async function loadFleet() {
   $('tapcard').innerHTML = tap.length
     ? `${icon('warn', 16, 'color:var(--warn);margin-top:2px')}<div>${esc(tapSummary(tap, fleet.route))}</div>`
     : `${icon('check', 16, 'color:var(--ok);margin-top:2px')}<div>Hopwake is watching all ${hops.size || fleet.route.length} hops. Verdicts are its own, not gaps in its view.</div>`;
+  // Message types no channel takes: seen, but never judged. Once per type.
+  const unrouted = fleet.unrouted || [];
+  if (unrouted.length) {
+    const devs = unrouted.reduce((n, u) => Math.max(n, u.devices), 0);
+    $('tapcard').innerHTML += `<div style="flex-basis:100%;display:flex;gap:8px;margin-top:8px">${icon('warn', 16, 'color:var(--warn);margin-top:2px')}<div>No channel takes ${unrouted.map(u =>
+      `<span class="mono" title="${u.devices} device(s), seen at ${esc(u.hops.map(hopShort).join(', '))}">${esc(u.type)}</span>`).join(', ')}, which ${devs === 1 ? 'a device sends' : `up to ${devs} devices send`}, so Hopwake judges none of ${unrouted.length === 1 ? 'it' : 'them'}. Add ${unrouted.length === 1 ? 'it' : 'them'} to a route's <span class="mono">types</span>, or to <span class="mono">ignore_types</span>.</div></div>`;
+  }
 }
 
 function setNav(id) { for (const n of ['navFleet', 'navMappings', 'navAggregates']) $(n).classList.toggle('on', n === id); }

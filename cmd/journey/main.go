@@ -964,6 +964,7 @@ func (s *server) fleet(w http.ResponseWriter, r *http.Request) {
 			typed[device][msgType][hopName] = at
 		}
 	}
+	unrouted := unroutedTypes(s.rules, typed)
 	changed := map[string]bool{}
 	crows, err := s.db.Query(r.Context(), `
 		SELECT DISTINCT device FROM (
@@ -1176,7 +1177,7 @@ func (s *server) fleet(w http.ResponseWriter, r *http.Request) {
 	for _, rt := range s.rules.AllRoutes() {
 		rs = append(rs, routeHops{Name: rt.Name, Types: rt.Types, Hops: rt.Hops()})
 	}
-	writeJSON(w, map[string]any{"tenant": s.rules.Tenant, "route": s.rules.Hops(), "routes": rs, "optional": s.optional(), "via": s.via(), "tap": blindList(blind), "window": window.String(), "retention_hours": int(s.maxWindow.Hours()), "expected": len(s.expected), "kinds": s.kinds(), "devices": out})
+	writeJSON(w, map[string]any{"tenant": s.rules.Tenant, "route": s.rules.Hops(), "routes": rs, "optional": s.optional(), "via": s.via(), "tap": blindList(blind), "window": window.String(), "retention_hours": int(s.maxWindow.Hours()), "expected": len(s.expected), "kinds": s.kinds(), "unrouted": unrouted, "devices": out})
 }
 
 func (s *server) journey(w http.ResponseWriter, r *http.Request) {
@@ -1663,4 +1664,49 @@ func (s *server) follows(msgType string, rt journey.TypedRoute) bool {
 		}
 	}
 	return false
+}
+
+// unroutedType is a message type seen in the window that no route covers,
+// so no verdict follows its readings: reported once per type.
+type unroutedType struct {
+	Type    string    `json:"type"`
+	Devices int       `json:"devices"`
+	Hops    []string  `json:"hops"`
+	Last    time.Time `json:"last"`
+}
+
+// unroutedTypes lists the types in typed (device → type → hop → last seen)
+// that match no route. With an untyped route every type has one.
+func unroutedTypes(rules *journey.Config, typed map[string]map[string]map[string]time.Time) []unroutedType {
+	by := map[string]*unroutedType{}
+	hops := map[string]map[string]bool{}
+	for _, types := range typed {
+		for t, hs := range types {
+			if t == "" || t == counterType || rules.Ignored(t) || len(rules.RoutesFor(t)) > 0 {
+				continue
+			}
+			u := by[t]
+			if u == nil {
+				u = &unroutedType{Type: t}
+				by[t], hops[t] = u, map[string]bool{}
+			}
+			u.Devices++
+			for h, at := range hs {
+				hops[t][h] = true
+				if at.After(u.Last) {
+					u.Last = at
+				}
+			}
+		}
+	}
+	out := []unroutedType{}
+	for t, u := range by {
+		for h := range hops[t] {
+			u.Hops = append(u.Hops, h)
+		}
+		sort.Strings(u.Hops)
+		out = append(out, *u)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Type < out[j].Type })
+	return out
 }

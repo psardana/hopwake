@@ -393,11 +393,12 @@ func main() {
 			aliasOf = alias.Format(src.DeviceAlias, key.Device)
 			key.Device = dev
 		}
+		jid, corr := journeyID(src, key, header)
 		child := ""
 		if lazy {
 			isWatched := watched.has(key.Device, time.Now())
 			needBody := isWatched || validators[src.HopName()] != nil
-			if !needBody && !src.DeadLetter() && !sampled(key.ID(), *sample) {
+			if !needBody && !src.DeadLetter() && !sampled(jid, *sample) {
 				ctr.add(src.HopName(), key.Device, false)
 				hl.saw(src.HopName(), delay, true)
 				return
@@ -450,12 +451,12 @@ func main() {
 		if isWatched {
 			payloadCopy, _ = capture.Prepare(body, rules.Redact)
 		}
-		if op == hop.OpReceive && !isWatched && !sampled(key.ID(), *sample) {
+		if op == hop.OpReceive && !isWatched && !sampled(jid, *sample) {
 			hl.saw(src.HopName(), delay, true)
 			return
 		}
 		err = rec.Record(ctx, hop.Event{
-			JourneyID:   key.ID(),
+			JourneyID:   jid,
 			Tenant:      key.Tenant,
 			Device:      key.Device,
 			Seq:         key.Seq,
@@ -464,7 +465,7 @@ func main() {
 			Destination: topic,
 			Op:          op,
 			Reason:      reason,
-			Correlation: hop.Derived,
+			Correlation: corr,
 			Bytes:       len(payload),
 			At:          time.Now(),
 			ShapeFP:     sh.Fingerprint,
@@ -817,6 +818,17 @@ func logTotals(hl *health) {
 		parts = append(parts, fmt.Sprintf("%s %d (missed %d)", h, hl.hops[h].totalSeen, hl.hops[h].totalMissed))
 	}
 	log.Printf("hop events since start: %s", strings.Join(parts, ", "))
+}
+
+// journeyID is the trace ID of the traceparent a message carries, where its
+// source reads one, and otherwise the ID derived from the reading's key.
+func journeyID(src journey.Source, key journey.Key, header func(string) string) (string, hop.Correlation) {
+	if src.TraceparentFrom != "" && header != nil {
+		if id, ok := journey.FromTraceparent(header(src.TraceparentFrom)); ok {
+			return id, hop.Propagated
+		}
+	}
+	return key.ID(), hop.Derived
 }
 
 // mqttClientID names the tap's MQTT client after its host, its process and

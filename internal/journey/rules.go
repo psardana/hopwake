@@ -46,6 +46,10 @@ type Config struct {
 	// whose type prefixes matches its type; Route, if set, is the route for
 	// messages no typed route covers.
 	Routes []TypedRoute `yaml:"routes"`
+	// IgnoreTypes are type prefixes the pipeline sends that no route follows
+	// on purpose, such as Sparkplug births: they are not reported as types
+	// that match no route.
+	IgnoreTypes []string `yaml:"ignore_types"`
 	// TimePrecision rounds a reading's own time down before it becomes part
 	// of a journey ID, so hops that keep the time less precisely (a store
 	// that keeps whole seconds) still agree. Zero keeps it as given.
@@ -154,6 +158,11 @@ func (r TypedRoute) Covers(t string) bool {
 		}
 	}
 	return false
+}
+
+// Ignored says whether no route follows type t on purpose (IgnoreTypes).
+func (c *Config) Ignored(t string) bool {
+	return TypedRoute{Types: c.IgnoreTypes}.Covers(t) && len(c.IgnoreTypes) > 0
 }
 
 // AllRoutes returns every route: the typed ones, then the untyped one if set.
@@ -346,8 +355,15 @@ type Source struct {
 	// Kafka record key.
 	DeviceHeader  string `yaml:"device_header"`
 	DeviceFromKey bool   `yaml:"device_from_key"`
-	SeqFrom       string `yaml:"seq_from"`
-	BootFrom      string `yaml:"boot_from"`
+	// TraceparentFrom is a Kafka header or MQTT 5 user property holding a
+	// W3C traceparent the pipeline carries with each message. A message
+	// that carries a valid one takes its trace ID as the journey ID
+	// (correlation "propagated"); one that does not is derived as usual.
+	// Turn it on for every hop of a route or for none, since a carried ID
+	// and a derived one never match.
+	TraceparentFrom string `yaml:"traceparent_from"`
+	SeqFrom         string `yaml:"seq_from"`
+	BootFrom        string `yaml:"boot_from"`
 	// TimeField is a field holding the message's own timestamp, for sources
 	// with no sequence number: the journey ID is then derived from the
 	// device, the message type and that time.
@@ -530,6 +546,9 @@ func (c *Config) check() error {
 		}
 		if s.DeviceFromKey && s.Kind != "kafka" && s.Kind != "kinesis" {
 			return fmt.Errorf("%s: device_from_key only applies to kafka and kinesis sources (the record key, or the partition key)", where)
+		}
+		if s.TraceparentFrom != "" && s.Kind != "kafka" && s.Kind != "mqtt" {
+			return fmt.Errorf("%s: traceparent_from reads a Kafka header or an MQTT 5 user property; %s records carry neither", where, s.Kind)
 		}
 		if s.Kind == "kinesis" && (s.DeviceHeader != "" || s.SeqFrom != "" || s.BootFrom != "" || s.TypeFrom != "" || (s.Proto != nil && s.Proto.TypeFrom != "")) {
 			return fmt.Errorf("%s: Kinesis records carry no headers; take the device from the partition key or a field", where)

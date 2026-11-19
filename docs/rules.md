@@ -131,6 +131,23 @@ Where producers write through a schema registry (Confluent, or Apicurio in its c
 - When the registry cannot be reached, schemas already read keep working. Records with a schema not read yet are not followed until the registry is back, and the tap's health shows them as missed at that hop.
 - `reference/registry` is a pipeline with Avro and Protobuf through a Confluent Schema Registry; `scripts/check-scenario.sh reference/registry/checks.env` runs the shared checks on it.
 
+## Carried trace context
+
+Where the pipeline already carries a W3C `traceparent` with each message, in a Kafka header or an MQTT 5 user property, a source can use it as the journey ID:
+
+```yaml
+  - name: the bridge's topic
+    kind: kafka
+    match: telemetry.raw
+    device_field: device_id
+    seq_field: seq
+    traceparent_from: traceparent
+```
+
+- A message with a valid `traceparent` takes its trace ID as the journey ID, and its hop events say `correlation: propagated`, so they join the spans of services that trace with the same context. One without, or with an invalid one, gets the ID derived from its device and sequence number, as on other sources.
+- A carried ID and a derived one never match. Set `traceparent_from` on every hop of a route or on none. Hooks derive their IDs, so a route with a hook hop keeps deriving.
+- MQTT 3.1.1 and Kinesis carry no headers, so only `kafka` and `mqtt` (MQTT 5) sources take it.
+
 ## Readings without a sequence number
 
 With `time_field`, a reading is known by its tenant, device, message type and its own time. Two settings matter:
@@ -243,6 +260,12 @@ routes:
   - name: status
     types: [ems.status]
     steps: [...]
+```
+
+A type that no route covers is seen but never judged. The fleet API lists each such type once under `unrouted` (with how many devices send it and at which hops), and the fleet page says so beside the tap's health. Types a pipeline sends that no route follows on purpose go under `ignore_types`, by prefix like `types`:
+
+```yaml
+ignore_types: [sparkplug.NBIRTH, sparkplug.DBIRTH]   # Sparkplug's own messages
 ```
 
 `route:` stays valid and means every type. Each route is a **channel** in the journey view: the fleet shows how many devices are in trouble on each channel and can be narrowed to one, and the device page has one tab per channel. A device can be healthy on one channel and stopped on another. The Mappings page in the journey view proposes mappings from watched devices' readings, one channel at a time: each channel is paired only on its own message types, since channels that share a hop carry different fields. It shows them as YAML to paste on that route's step; a confirmed mapping belongs to the route it is written on.
