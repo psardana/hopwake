@@ -163,7 +163,14 @@ google() {
   read -r -s -p "Google OAuth client secret: " secret; echo
   printf %s "$id" | put oidc-client-id
   printf %s "$secret" | put oidc-client-secret
-  app "$(az containerapp show -g "$GROUP" -n hopwake --query 'properties.template.containers[0].image' -o tsv | sed 's/.*://')-google"
+  reload
+}
+
+reload() { # a new revision on the same image, so the app reads the vault's secrets again
+  local image; image=$(az containerapp show -g "$GROUP" -n hopwake --query 'properties.template.containers[0].image' -o tsv)
+  case $image in *-google*) image=${image%%-google*} ;; esac # repairs revisions an earlier version of this step broke
+  az containerapp update -g "$GROUP" -n hopwake --image "$image" \
+    --set-env-vars "HOPWAKE_REVISION=${image##*:}-$(date -u +%H%M%S)" --query properties.latestRevisionName -o tsv
 }
 
 checks() {
