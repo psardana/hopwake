@@ -115,8 +115,8 @@ images() { # images <tag>: build and push everything; the VM is Arm, Container A
     docker compose -f reference/azure/cloud.compose.yaml -f deploy/azure/images.azure.yaml build -q
   IOTHUB_HOST=x IOTHUB_GROUP_KEY=x EVENTHUBS_KAFKA=x EVENTHUBS_CONNECTION_STRING=x \
     docker compose -f reference/azure/cloud.compose.yaml -f deploy/azure/images.azure.yaml push -q
-  docker compose -f reference/energy-storage/compose.yaml -f deploy/azure/images.energy-storage.yaml build -q
-  docker compose -f reference/energy-storage/compose.yaml -f deploy/azure/images.energy-storage.yaml push -q --ignore-push-failures
+  DATA_IP=127.0.0.1 docker compose -f reference/energy-storage/compose.yaml -f deploy/azure/images.energy-storage.yaml build -q
+  DATA_IP=127.0.0.1 docker compose -f reference/energy-storage/compose.yaml -f deploy/azure/images.energy-storage.yaml push -q --ignore-push-failures
   unset DOCKER_DEFAULT_PLATFORM
 }
 
