@@ -40,6 +40,7 @@ EOF
 cat > "$ROOT/energy-storage.env" <<EOF
 REGISTRY='$REGISTRY'
 TAG='$TAG'
+DATA_IP='$DATA_IP'
 HOPWAKE_HOOK_TOKEN='$(s hook-token-energy-storage)'
 HOPWAKE_OTLP_ENDPOINT='http://collector:4328'
 HOPWAKE_API='$PUBLIC_URL/p/energy-storage'

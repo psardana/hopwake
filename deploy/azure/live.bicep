@@ -48,6 +48,16 @@ resource dataNsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {
         }
       }
       {
+        // The energy-storage project's stand-in webhook (ADR 0034), where
+        // the journey service's alerts go in this deployment.
+        name: 'alerts-from-apps'
+        properties: {
+          priority: 110, direction: 'Inbound', access: 'Allow', protocol: 'Tcp'
+          sourceAddressPrefix: '10.40.0.0/27', sourcePortRange: '*'
+          destinationAddressPrefix: dataIp, destinationPortRange: '8099'
+        }
+      }
+      {
         // Nothing else reaches the VM, from the network or the internet.
         name: 'nothing-else'
         properties: {
@@ -324,6 +334,9 @@ resource journey 'Microsoft.App/containerApps@2024-03-01' = if (withApp) {
             {name: 'HOPWAKE_OIDC_CLIENT_SECRET', secretRef: 'oidc-client-secret'}
             {name: 'HOPWAKE_PUBLIC_URL', value: 'https://hopwake.${env.properties.defaultDomain}'}
             {name: 'HOPWAKE_SESSION_KEY', secretRef: 'session-key'}
+            // Alerts from projects whose rules send to a webhook (ADR 0034):
+            // here the stand-in on the data VM.
+            {name: 'HOPWAKE_ALERT_WEBHOOK_URL', value: 'http://${dataIp}:8099/hook'}
           ]
           volumeMounts: [{volumeName: 'access', mountPath: '/etc/hopwake/access'}]
         }

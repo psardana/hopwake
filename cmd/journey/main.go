@@ -143,6 +143,19 @@ var schema = []string{
 		at DateTime64(3)
 	) ENGINE = MergeTree
 	ORDER BY (tenant, device, at)`,
+	// Alerts (ADR 0034): every device's stop or recovery that was told, by
+	// group, so a restarted service neither repeats nor forgets one.
+	`CREATE TABLE IF NOT EXISTS alerts (
+		tenant LowCardinality(String),
+		group_key String,
+		device String,
+		event LowCardinality(String),
+		title String,
+		sent UInt8,
+		at DateTime64(3)
+	) ENGINE = MergeTree
+	ORDER BY (tenant, group_key, device, at)
+	TTL toDateTime(at) + INTERVAL 30 DAY`,
 	// Payloads of watched devices, as the tap sent them (already redacted).
 	`CREATE TABLE IF NOT EXISTS payload_samples (
 		tenant LowCardinality(String),
@@ -354,7 +367,15 @@ func main() {
 	}
 	web, _ := fs.Sub(webFiles, "web")
 	mux := newMux(g, projects, func(p project) *server {
-		return &server{db: db, rules: p.rules, grace: *grace, expected: p.expected, span: *span, maxWindow: ret.keep}
+		srv := &server{db: db, rules: p.rules, grace: *grace, expected: p.expected, span: *span, maxWindow: ret.keep}
+		if p.rules.Alerts != nil {
+			// A channel that cannot be set up (a missing variable) turns this
+			// project's alerts off and says so; the view keeps serving.
+			if err := startAlerter(ctx, srv, os.Getenv("HOPWAKE_PUBLIC_URL"), os.Getenv); err != nil {
+				log.Printf("project %s: alerts are OFF: %v", p.name, err)
+			}
+		}
+		return srv
 	}, http.FileServerFS(web))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := db.Ping(r.Context()); err != nil {
@@ -909,11 +930,23 @@ func (s *server) fleet(w http.ResponseWriter, r *http.Request) {
 		}
 		window = d
 	}
+
+	out, err := s.fleetView(r.Context(), window)
+	if err != nil {
+		httpError(w, err)
+		return
+	}
+	writeJSON(w, out)
+}
+
+// fleetView judges every device seen in the window, as the fleet page and
+// the alerter see it. Its "devices" entry is a []fleetDevice.
+func (s *server) fleetView(ctx context.Context, window time.Duration) (map[string]any, error) {
 	now := time.Now()
 	// Last sightings from hop events, which may be sampled, and from
 	// counters, which cover all traffic but arrive every few seconds.
 	// Counters carry no message type, so they count only for the untyped route.
-	rows, err := s.db.Query(r.Context(), `
+	rows, err := s.db.Query(ctx, `
 		SELECT device, hop, message_type, max(t) FROM (
 			SELECT device, hop, message_type, max(last) AS t FROM hop_last_seen
 			WHERE tenant = ? AND day >= toDate(?)
@@ -925,8 +958,7 @@ func (s *server) fleet(w http.ResponseWriter, r *http.Request) {
 			GROUP BY device, hop)
 		GROUP BY device, hop, message_type`, s.rules.Tenant, now.Add(-window), now.Add(-window), counterType, s.rules.Tenant, now.Add(-window), now.Add(-window))
 	if err != nil {
-		httpError(w, err)
-		return
+		return nil, err
 	}
 	last := map[string]map[string]time.Time{}             // device → hop → last seen, any type
 	typed := map[string]map[string]map[string]time.Time{} // device → type → hop → last seen
@@ -934,8 +966,7 @@ func (s *server) fleet(w http.ResponseWriter, r *http.Request) {
 		var device, hopName, msgType string
 		var at time.Time
 		if err := rows.Scan(&device, &hopName, &msgType, &at); err != nil {
-			httpError(w, err)
-			return
+			return nil, err
 		}
 		if last[device] == nil {
 			last[device] = map[string]time.Time{}
@@ -961,21 +992,19 @@ func (s *server) fleet(w http.ResponseWriter, r *http.Request) {
 	}
 	unrouted := unroutedTypes(s.rules, typed)
 	changed := map[string]bool{}
-	crows, err := s.db.Query(r.Context(), `
+	crows, err := s.db.Query(ctx, `
 		SELECT DISTINCT device FROM (
 			SELECT device, hop, message_type FROM hop_events
 			WHERE tenant = ? AND ts >= ? AND schema_fp != ''
 			GROUP BY device, hop, message_type
 			HAVING uniqExact(schema_fp) > 1)`, s.rules.Tenant, now.Add(-min(window, shapeWindow)))
 	if err != nil {
-		httpError(w, err)
-		return
+		return nil, err
 	}
 	for crows.Next() {
 		var d string
 		if err := crows.Scan(&d); err != nil {
-			httpError(w, err)
-			return
+			return nil, err
 		}
 		changed[d] = true
 	}
@@ -987,21 +1016,19 @@ func (s *server) fleet(w http.ResponseWriter, r *http.Request) {
 	}
 	invalid := map[string]uint64{}
 	breaks := map[string]map[string]schemaBreak{}
-	irows, err := s.db.Query(r.Context(), `
+	irows, err := s.db.Query(ctx, `
 		SELECT device, hop, count(), max(ts), argMax(reason, ts) FROM hop_events
 		WHERE tenant = ? AND ts >= ? AND op = 'error'
 		GROUP BY device, hop`, s.rules.Tenant, now.Add(-window))
 	if err != nil {
-		httpError(w, err)
-		return
+		return nil, err
 	}
 	for irows.Next() {
 		var d, h, reason string
 		var n uint64
 		var at time.Time
 		if err := irows.Scan(&d, &h, &n, &at, &reason); err != nil {
-			httpError(w, err)
-			return
+			return nil, err
 		}
 		invalid[d] += n
 		if breaks[d] == nil {
@@ -1016,24 +1043,21 @@ func (s *server) fleet(w http.ResponseWriter, r *http.Request) {
 		expected[d] = true
 	}
 	out := make([]fleetDevice, 0, len(last)+len(s.expected))
-	blind, err := s.blindness(r.Context(), now.Add(-window), now)
+	blind, err := s.blindness(ctx, now.Add(-window), now)
 	if err != nil {
-		httpError(w, err)
-		return
+		return nil, err
 	}
 	// Only watched devices have payloads, so only they can break a mapping.
 	wrong, watchedNow := map[string]int{}, map[string]bool{}
-	ws, err := s.activeWatches(r.Context(), "")
+	ws, err := s.activeWatches(ctx, "")
 	if err != nil {
-		httpError(w, err)
-		return
+		return nil, err
 	}
 	for _, wd := range ws {
 		watchedNow[wd.Device] = true
-		fs, err := s.findings(r.Context(), wd.Device, now.Add(-window))
+		fs, err := s.findings(ctx, wd.Device, now.Add(-window))
 		if err != nil {
-			httpError(w, err)
-			return
+			return nil, err
 		}
 		for _, f := range fs {
 			wrong[wd.Device] += f.Broken
@@ -1041,10 +1065,9 @@ func (s *server) fleet(w http.ResponseWriter, r *http.Request) {
 	}
 	// When each device last sent each type, over the whole retention: an
 	// expected channel with nothing in the window is silent since then.
-	ever, err := s.everByType(r.Context(), "")
+	ever, err := s.everByType(ctx, "")
 	if err != nil {
-		httpError(w, err)
-		return
+		return nil, err
 	}
 	routes := s.rules.AllRoutes()
 	for device, all := range last {
@@ -1124,19 +1147,17 @@ func (s *server) fleet(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(missing) > 0 {
 		ever := map[string]time.Time{}
-		mrows, err := s.db.Query(r.Context(), `
+		mrows, err := s.db.Query(ctx, `
 			SELECT device, max(ts) FROM hop_events
 			WHERE tenant = ? AND device IN ? GROUP BY device`, s.rules.Tenant, missing)
 		if err != nil {
-			httpError(w, err)
-			return
+			return nil, err
 		}
 		for mrows.Next() {
 			var d string
 			var at time.Time
 			if err := mrows.Scan(&d, &at); err != nil {
-				httpError(w, err)
-				return
+				return nil, err
 			}
 			ever[d] = at
 		}
@@ -1151,10 +1172,9 @@ func (s *server) fleet(w http.ResponseWriter, r *http.Request) {
 			out = append(out, fd)
 		}
 	}
-	kids, err := s.children(r.Context(), "", now.Add(-window), now, blind, out)
+	kids, err := s.children(ctx, "", now.Add(-window), now, blind, out)
 	if err != nil {
-		httpError(w, err)
-		return
+		return nil, err
 	}
 	out = append(out, kids...)
 	sort.Slice(out, func(i, j int) bool {
@@ -1176,12 +1196,11 @@ func (s *server) fleet(w http.ResponseWriter, r *http.Request) {
 	for _, rt := range s.rules.AllRoutes() {
 		rs = append(rs, routeHops{Name: rt.Name, Types: rt.Types, Hops: rt.Hops(), Via: viaOf(rt), Optional: rt.Optional(), Labels: rt.Labels(), Color: rt.Color})
 	}
-	changes, err := s.shapeChanges(r.Context(), now.Add(-window))
+	changes, err := s.shapeChanges(ctx, now.Add(-window))
 	if err != nil {
-		httpError(w, err)
-		return
+		return nil, err
 	}
-	writeJSON(w, map[string]any{"tenant": s.rules.Tenant, "route": s.rules.Hops(), "routes": rs, "changes": changes, "optional": s.optional(), "via": s.via(), "tap": blindList(blind), "window": window.String(), "retention_hours": int(s.maxWindow.Hours()), "expected": len(s.expected), "kinds": s.kinds(), "unrouted": unrouted, "devices": out})
+	return map[string]any{"tenant": s.rules.Tenant, "route": s.rules.Hops(), "routes": rs, "changes": changes, "optional": s.optional(), "via": s.via(), "tap": blindList(blind), "window": window.String(), "retention_hours": int(s.maxWindow.Hours()), "expected": len(s.expected), "kinds": s.kinds(), "unrouted": unrouted, "devices": out}, nil
 }
 
 func (s *server) journey(w http.ResponseWriter, r *http.Request) {

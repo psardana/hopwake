@@ -66,6 +66,9 @@ type Config struct {
 	ProfileFiles []string     `yaml:"profiles"`
 	Devices      []DeviceKind `yaml:"devices"`
 
+	// Alerts tells people when a device stops (ADR 0034); nil sends nothing.
+	Alerts *Alerts `yaml:"alerts"`
+
 	Dir      string              `yaml:"-"` // the rules file's directory; schema paths are relative to it
 	profiles map[string]*Profile // by name, base included
 }
@@ -484,6 +487,9 @@ func ParseConfig(b []byte) (*Config, error) {
 	}
 	if err := c.check(); err != nil {
 		return nil, fmt.Errorf("journey rules: %w", err)
+	}
+	if err := c.Alerts.check(); err != nil {
+		return nil, fmt.Errorf("journey rules: alerts: %w", err)
 	}
 	c.profiles = map[string]*Profile{Base.Name: &Base}
 	if len(c.ProfileFiles) == 0 {

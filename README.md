@@ -76,7 +76,7 @@ DEVICES=50 docker compose -f reference/compose.yaml up -d --build
 docker compose -f deploy/compose.yaml up -d --build
 ```
 
-Open the journey view at http://localhost:8090 and sign in with the local test user `owner@hopwake.test`, password `hopwake-owner` (see `docs/access.md`): the fleet, problems first, and for each device a verdict, the route and its recent readings.
+Open the journey view at http://localhost:8090 and sign in with the local test user `owner@hopwake.test`, password `hopwake-owner` (see `docs/access.md`): the fleet, problems first, and for each device a verdict, the route and its recent readings. A project can also tell a team when a device stops, by e-mail, Teams, Slack or any webhook (`docs/alerts.md`).
 
 Break one device at the bridge, then ask where its data stops:
 

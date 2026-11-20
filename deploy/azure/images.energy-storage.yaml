@@ -14,6 +14,7 @@ services:
   measurements-api: {<<: *restart, image: "${REGISTRY:?}/es-measurements-api:${TAG:?}", ports: !reset []}
   app-proxy: {<<: *restart, image: "${REGISTRY:?}/es-app-proxy:${TAG:?}", ports: !reset []}
   portal-backend: {<<: *restart, image: "${REGISTRY:?}/es-portal-backend:${TAG:?}", ports: !reset []}
+  webhook-sink: {<<: *restart, image: "${REGISTRY:?}/es-webhook-sink:${TAG:?}", ports: ["${DATA_IP:?}:8099:8099"]}
   # The pipeline's infrastructure comes back after the VM restarts too.
   mosquitto: *restart
   kafka: *restart

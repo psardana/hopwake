@@ -85,7 +85,7 @@ check "compose: files are valid" sh -c '
 # in their secrets (ADR 0032, 0033). Test and example domains are fine.
 check "e-mail: only test addresses" sh -c '
   hits=$(git grep -n -I -o -E "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}" -- . ":!*.lock" ":!*-lock.json" ":!go.sum" \
-    | grep -v -E "@(hopwake\.test|example\.(org|com|net))$" || true)
+    | grep -v -E "@([A-Za-z0-9-]+\.)*(hopwake\.test|example\.(org|com|net))$" || true)
   [ -z "$hits" ] || { echo "e-mail addresses that are not test ones:"; echo "$hits"; exit 1; }'
 
 # Words that must not appear in tracked files or in the commit messages not

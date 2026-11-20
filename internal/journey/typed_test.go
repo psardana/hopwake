@@ -174,3 +174,27 @@ func TestRouteColorsAndHopLabels(t *testing.T) {
 		}
 	}
 }
+
+func TestAlertsSection(t *testing.T) {
+	base := "tenant: t\nsources:\n  - {name: s, kind: mqtt, match: a/#, device_from_topic: 'a/{device}', seq_field: seq}\nroute: [mqtt:a/#]\n"
+	c, err := ParseConfig([]byte(base + "alerts:\n  send:\n    - {kind: webhook, url_env: HOOK}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Alerts.After != DefaultAlertAfter || c.Alerts.QuietAfterStart != DefaultAlertQuiet {
+		t.Errorf("defaults: %+v", c.Alerts)
+	}
+	for _, bad := range []string{
+		"alerts:\n  send: []\n",
+		"alerts:\n  send:\n    - {kind: pager, url_env: X}\n",
+		"alerts:\n  send:\n    - {kind: slack}\n",
+		"alerts:\n  send:\n    - {kind: email, to: [ops@example.org], from: hopwake@example.org}\n",
+		"alerts:\n  send:\n    - {kind: email, to: [not-an-address], from: hopwake@example.org, smtp_env: S}\n",
+		"alerts:\n  send:\n    - {kind: webhook, url_env: H, to: [ops@example.org]}\n",
+		"alerts:\n  after: -1m\n  send:\n    - {kind: webhook, url_env: H}\n",
+	} {
+		if _, err := ParseConfig([]byte(base + bad)); err == nil {
+			t.Errorf("accepted:\n%s", bad)
+		}
+	}
+}

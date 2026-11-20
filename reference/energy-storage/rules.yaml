@@ -15,6 +15,15 @@ time_precision: 1s
 profiles: [profiles/wallbox.yaml, profiles/controller.yaml]
 devices:
   - {match: "EMS*", profile: controller}
+# Tell the team when a controller stops (ADR 0034). Short times, so the
+# faults planted at 150 s show within minutes; a fleet would keep the
+# defaults (5m, 10m). The URL comes from the environment; the scenario's
+# webhook-sink stands in for the team's endpoint.
+alerts:
+  after: 2m
+  quiet_after_start: 3m
+  send:
+    - {kind: webhook, url_env: HOPWAKE_ALERT_WEBHOOK_URL}
 sources:
   - name: what the controllers say they sent
     kind: device
