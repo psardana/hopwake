@@ -25,7 +25,6 @@ import (
 
 	"github.com/psardana/hopwake/internal/access"
 	"github.com/psardana/hopwake/internal/alias"
-	"github.com/psardana/hopwake/internal/fleet"
 	"github.com/psardana/hopwake/internal/journey"
 	"github.com/psardana/hopwake/internal/shape"
 	"github.com/psardana/hopwake/internal/verdict"
@@ -298,6 +297,7 @@ func main() {
 	fleetPath := flag.String("fleet", env("JOURNEY_FLEET", ""), "file listing the devices that should report, one per line (optional)")
 	keepFlag := flag.String("retention", env("HOPWAKE_RETENTION", "30d"), "how long hop events, counters and tap health are kept, and the longest window the view offers: 30d, 72h, …")
 	rawFlag := flag.String("raw-retention", env("HOPWAKE_RAW_RETENTION", "1d"), "how long the raw spans are kept; only the views that copy them into hop events read them, so a day is enough")
+	projectsPath := flag.String("projects", env("JOURNEY_PROJECTS", ""), "projects file: several projects (tenants) in one service, each with its rules and fleet; without it, one project from -rules and -fleet")
 	accessPath := flag.String("access", env("HOPWAKE_ACCESS", ""), "access file: who may read and watch which project, and the machine tokens (ADR 0032); required")
 	payloadFlag := flag.String("payload-retention", env("HOPWAKE_PAYLOAD_RETENTION", "24h"), "how long payloads captured in watch mode are kept")
 	flag.Parse()
@@ -314,19 +314,21 @@ func main() {
 		log.Fatalf("payload-retention: %v", err)
 	}
 
-	rules, err := journey.LoadConfig(*rulesPath)
-	if err != nil {
-		log.Fatal(err)
-	}
-	ret := retention{keep: keep, raw: raw, payloads: payloads}
-	for _, rt := range rules.AllRoutes() {
-		if len(rt.Steps) < 2 {
-			log.Fatalf("route %s needs at least two hops", rt.Name)
+	specs := []projectSpec{{Rules: *rulesPath, Fleet: *fleetPath}}
+	if *projectsPath != "" {
+		if specs, err = loadProjects(*projectsPath); err != nil {
+			log.Fatal(err)
 		}
 	}
-	if len(rules.AllRoutes()) == 0 {
-		log.Fatal("the rules file needs a route: route, or routes by message type")
+	var projects []project
+	for _, spec := range specs {
+		p, err := spec.load()
+		if err != nil {
+			log.Fatal(err)
+		}
+		projects = append(projects, p)
 	}
+	ret := retention{keep: keep, raw: raw, payloads: payloads}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -346,44 +348,14 @@ func main() {
 	}
 	log.Printf("keeping hop events %s, raw spans %s, watched payloads %s", ret.keep, ret.raw, ret.payloads)
 
-	var expected []string
-	if *fleetPath != "" {
-		if expected, err = fleet.Load(*fleetPath); err != nil {
-			log.Fatal(err)
-		}
-		log.Printf("expecting %d devices from %s", len(expected), *fleetPath)
-	}
-	s := &server{db: db, rules: rules, grace: *grace, expected: expected, span: *span, maxWindow: ret.keep}
-	g, err := newGuard(ctx, *accessPath, rules.Tenant)
+	g, err := newGuard(ctx, *accessPath)
 	if err != nil {
 		log.Fatal(err)
 	}
-	mux := http.NewServeMux()
 	web, _ := fs.Sub(webFiles, "web")
-	static := http.FileServerFS(web)
-	mux.HandleFunc("GET /", g.page(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Embedded files carry no modification time: make browsers ask again.
-		w.Header().Set("Cache-Control", "no-cache")
-		static.ServeHTTP(w, r)
-	})))
-	if g.signin != nil {
-		g.signin.Routes(mux)
-	}
-	mux.HandleFunc("GET /auth/signed-out", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write([]byte(signedOutPage))
-	})
-	mux.HandleFunc("GET /auth/me", g.me)
-	mux.HandleFunc("GET /api/fleet", g.need(s.fleet, access.Viewer))
-	mux.HandleFunc("GET /api/devices/{device}", g.need(s.device, access.Viewer))
-	mux.HandleFunc("GET /api/journeys/{id}", g.need(s.journey, access.Viewer))
-	mux.HandleFunc("GET /api/watches", g.need(s.watches, access.Viewer, access.Tap))
-	mux.HandleFunc("GET /api/aliases", g.need(s.aliases, access.Viewer, access.Tap))
-	mux.HandleFunc("GET /api/mappings", g.need(s.mappings, access.Viewer))
-	mux.HandleFunc("GET /api/windows", g.need(s.windows, access.Viewer))
-	mux.HandleFunc("GET /api/windows/{key}/{start}", g.need(s.windowDetail, access.Viewer))
-	mux.HandleFunc("POST /api/devices/{device}/watch", g.need(s.watch, access.Watcher))
-	mux.HandleFunc("DELETE /api/devices/{device}/watch", g.need(s.unwatch, access.Watcher))
+	mux := newMux(g, projects, func(p project) *server {
+		return &server{db: db, rules: p.rules, grace: *grace, expected: p.expected, span: *span, maxWindow: ret.keep}
+	}, http.FileServerFS(web))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := db.Ping(r.Context()); err != nil {
 			http.Error(w, err.Error(), http.StatusServiceUnavailable)
@@ -398,7 +370,7 @@ func main() {
 		defer cancel()
 		_ = srv.Shutdown(c)
 	}()
-	log.Printf("journey service on %s, route %s", *listen, strings.Join(rules.Hops(), " → "))
+	log.Printf("journey service on %s, %d project(s)", *listen, len(projects))
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}
@@ -1203,8 +1175,8 @@ func (s *server) journey(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.db.Query(r.Context(), `
 		SELECT e.device, e.seq, e.hop, e.op, e.ts, e.bytes, e.reason, p.payload
 		FROM hop_events AS e
-		LEFT JOIN (SELECT hop, ts, payload FROM payload_samples WHERE journey_id = ?) AS p ON p.hop = e.hop AND p.ts = e.ts
-		WHERE e.journey_id = ? ORDER BY e.ts`, id, id)
+		LEFT JOIN (SELECT hop, ts, payload FROM payload_samples WHERE tenant = ? AND journey_id = ?) AS p ON p.hop = e.hop AND p.ts = e.ts
+		WHERE e.tenant = ? AND e.journey_id = ? ORDER BY e.ts`, s.rules.Tenant, id, s.rules.Tenant, id)
 	if err != nil {
 		httpError(w, err)
 		return
@@ -1723,4 +1695,60 @@ func unroutedTypes(rules *journey.Config, typed map[string]map[string]map[string
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Type < out[j].Type })
 	return out
+}
+
+// projectMux serves one project's view and API, each route needing its role
+// in that project (ADR 0032).
+func projectMux(s *server, g *guard, static http.Handler) *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /", g.page(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Embedded files carry no modification time: make browsers ask again.
+		w.Header().Set("Cache-Control", "no-cache")
+		static.ServeHTTP(w, r)
+	})))
+	mux.HandleFunc("GET /api/me", g.me)
+	mux.HandleFunc("GET /api/fleet", g.need(s.fleet, access.Viewer))
+	mux.HandleFunc("GET /api/devices/{device}", g.need(s.device, access.Viewer))
+	mux.HandleFunc("GET /api/journeys/{id}", g.need(s.journey, access.Viewer))
+	mux.HandleFunc("GET /api/watches", g.need(s.watches, access.Viewer, access.Tap))
+	mux.HandleFunc("GET /api/aliases", g.need(s.aliases, access.Viewer, access.Tap))
+	mux.HandleFunc("GET /api/mappings", g.need(s.mappings, access.Viewer))
+	mux.HandleFunc("GET /api/windows", g.need(s.windows, access.Viewer))
+	mux.HandleFunc("GET /api/windows/{key}/{start}", g.need(s.windowDetail, access.Viewer))
+	mux.HandleFunc("POST /api/devices/{device}/watch", g.need(s.watch, access.Watcher))
+	mux.HandleFunc("DELETE /api/devices/{device}/watch", g.need(s.unwatch, access.Watcher))
+	return mux
+}
+
+// newMux serves sign-in, each project under /p/<name>/ (and at the root when
+// there is only one), and, with several, a picker at the root.
+func newMux(g *guard, projects []project, mk func(project) *server, static http.Handler) *http.ServeMux {
+	mux := http.NewServeMux()
+	if g.signin != nil {
+		g.signin.Routes(mux)
+	}
+	mux.HandleFunc("GET /auth/signed-out", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write([]byte(signedOutPage))
+	})
+	var names []string
+	for _, p := range projects {
+		names = append(names, p.name)
+		if len(p.expected) > 0 {
+			log.Printf("%s: expecting %d devices", p.name, len(p.expected))
+		}
+		pm := projectMux(mk(p), g.forProject(p.name), static)
+		mux.Handle("/p/"+p.name+"/", http.StripPrefix("/p/"+p.name, pm))
+		if len(projects) == 1 {
+			// One project is also served at the root, as before projects.
+			mux.Handle("/", pm)
+		}
+		log.Printf("project %s at /p/%s/, route %s", p.name, p.name, strings.Join(p.rules.Hops(), " → "))
+	}
+	if len(projects) > 1 {
+		// Plain "/" (no method): "GET /" would clash with the /p/<name>/ mounts.
+		mux.HandleFunc("/", g.picker(names))
+	}
+	mux.HandleFunc("GET /api/projects", g.projects(names))
+	return mux
 }

@@ -29,7 +29,7 @@ type principalKey struct{}
 
 // newGuard loads the access file and, when an issuer is set, sign-in. The
 // service does not start without an access file: nothing is open by default.
-func newGuard(ctx context.Context, path, project string) (*guard, error) {
+func newGuard(ctx context.Context, path string) (*guard, error) {
 	if path == "" {
 		return nil, errors.New("no access file: set HOPWAKE_ACCESS (ADR 0032); nothing is open without one")
 	}
@@ -37,10 +37,7 @@ func newGuard(ctx context.Context, path, project string) (*guard, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, ok := f.Projects[project]; !ok {
-		log.Printf("access: %s names no project %s, so nobody may use it", path, project)
-	}
-	g := &guard{access: f, project: project}
+	g := &guard{access: f}
 	cfg, on, err := signin.FromEnv()
 	if err != nil {
 		return nil, err
@@ -59,6 +56,16 @@ func newGuard(ctx context.Context, path, project string) (*guard, error) {
 		log.Printf("sign-in is not configured: machine tokens only")
 	}
 	return g, nil
+}
+
+// forProject is the guard of one project.
+func (g *guard) forProject(name string) *guard {
+	if _, ok := g.access.Projects[name]; !ok {
+		log.Printf("access: the access file names no project %s, so nobody may use it", name)
+	}
+	c := *g
+	c.project = name
+	return &c
 }
 
 // who returns the principal of a request, if it has one.

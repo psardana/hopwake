@@ -35,6 +35,28 @@ tokens:                               # machine tokens, kept only as SHA-256
   project; during a rotation two may be valid.
 - A watch records who turned it on from the session or the token's name.
 
+## Several projects in one journey service
+
+A projects file lists each project's rules and fleet; each project's name is
+its rules file's tenant:
+
+```yaml
+projects:
+  - {name: azure-iothub, rules: azure/rules.yaml, fleet: azure/fleet.txt}
+  - {name: energy-storage, rules: ems/rules.yaml, fleet: ems/fleet.txt}
+```
+
+Start the journey service with `JOURNEY_PROJECTS=<the file>` (`-projects`).
+Each project is served under `/p/<name>/`: its view, and its API at
+`/p/<name>/api/...`. The root lists the projects a person may see (or goes
+straight to the only one), and the view's header switches between them.
+`/api/projects` lists them for a token or session. Point each project's tap
+and hooks at its base: `TAP_CONTROL=http://journey:8090/p/<name>`,
+`HOPWAKE_API=http://journey:8090/p/<name>`; scripts take `API` the same way.
+Every query is scoped to the project's tenant, and a token or person without
+a role in a project is refused there. Without a projects file the service
+has one project, from `JOURNEY_RULES`, served at the root as well.
+
 ## Sign-in settings
 
 | Setting | Meaning |

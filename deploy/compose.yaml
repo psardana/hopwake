@@ -69,7 +69,7 @@ services:
       TAP_KAFKA_PASSWORD: ${TAP_KAFKA_PASSWORD:-}
       TAP_KAFKA_TLS: ${TAP_KAFKA_TLS:-}
       TAP_KAFKA_MAX_VERSION: ${TAP_KAFKA_MAX_VERSION:-}
-      TAP_CONTROL: http://journey:8090
+      TAP_CONTROL: ${TAP_CONTROL:-http://journey:8090}
       # The tap's token for the watch list and aliases (ADR 0032); the
       # default is the test token in access.dev.yaml.
       TAP_TOKEN: ${TAP_TOKEN:-hopwake-dev-tap}
@@ -121,6 +121,9 @@ services:
       JOURNEY_RULES: /etc/hopwake/journey-rules.yaml
       JOURNEY_CLICKHOUSE: clickhouse:9000
       JOURNEY_FLEET: /etc/hopwake/fleet.txt
+      # Several projects in one service: a projects file under
+      # HOPWAKE_PROJECTS_DIR, mounted at /etc/hopwake/projects.
+      JOURNEY_PROJECTS: ${JOURNEY_PROJECTS:-}
       # Who may do what (ADR 0032), and sign-in through the local Dex. All
       # defaults are test values for this machine.
       HOPWAKE_ACCESS: /etc/hopwake/access.yaml
@@ -141,6 +144,7 @@ services:
       - ${HOPWAKE_PROFILES:-../reference/profiles}:/etc/hopwake/profiles:ro
       - ${HOPWAKE_FLEET:-../reference/fleet.txt}:/etc/hopwake/fleet.txt:ro
       - ${HOPWAKE_ACCESS_FILE:-./access.dev.yaml}:/etc/hopwake/access.yaml:ro
+      - ${HOPWAKE_PROJECTS_DIR:-../reference}:/etc/hopwake/projects:ro
     ports:
       - "8090:8090"
     depends_on:

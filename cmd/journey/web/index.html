@@ -39,6 +39,7 @@
   .sidehead { margin-top: 20px; padding: 0 10px 4px; font-size: 11px; color: var(--quiet); font-weight: 500; }
   .me { margin-top: auto; padding: 8px 4px 10px; font-size: 12px; color: var(--soft); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; overflow-wrap: anywhere; }
   .me:not([hidden]) + .tapcard { margin-top: 0; }
+  .projsel { font: inherit; font-size: 11px; color: var(--soft); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 1px 4px; max-width: 120px; }
   .linkbtn { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; }
   .tapcard { margin-top: auto; padding: 12px; border: 1px solid var(--line); border-radius: 10px; display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; font-size: 12px; line-height: 1.45; color: var(--soft); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--done); flex: none; display: inline-block; }
@@ -226,12 +227,24 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const icon = (name, size = 18, style = '') => `<svg class="i" width="${size}" height="${size}" aria-hidden="true"${style ? ` style="${style}"` : ''}><use href="#i-${name}"/></svg>`;
 // A session that has ended sends the person to sign in again, back to this view.
-const signIn = () => { location.href = '/auth/login?next=' + encodeURIComponent('/' + location.hash); };
-const get = async p => { const r = await fetch(p); if (r.status === 401) { signIn(); throw new Error('sign in'); } if (!r.ok) throw new Error(`${r.status} ${await r.text()}`); return r.json(); };
+// The project this view belongs to: served under /p/<project>/, or at the root.
+const BASE = (location.pathname.match(/^\/p\/[^/]+/) || [''])[0];
+const signIn = () => { location.href = '/auth/login?next=' + encodeURIComponent(BASE + '/' + location.hash); };
+const get = async p => { const r = await fetch(p.startsWith('/api/') ? BASE + p : p); if (r.status === 401) { signIn(); throw new Error('sign in'); } if (!r.ok) throw new Error(`${r.status} ${await r.text()}`); return r.json(); };
 // Who is signed in and what they may do here (ADR 0032).
 let me = { user: '', roles: [] };
 const canWatch = () => me.roles.includes('watcher');
-fetch('/auth/me').then(r => r.ok ? r.json() : null).then(m => { if (m) { me = m; renderMe(); if (location.hash.startsWith('#/device/') && canWatch()) route(); } }).catch(() => {});
+fetch(BASE + '/api/me').then(r => r.ok ? r.json() : null).then(m => { if (m) { me = m; renderMe(); if (location.hash.startsWith('#/device/') && canWatch()) route(); } }).catch(() => {});
+// Several projects: the name in the header switches between them.
+fetch('/api/projects').then(r => r.ok ? r.json() : []).then(list => {
+  if (!Array.isArray(list) || list.length < 2) return;
+  const here = BASE.slice(3);
+  const sel = document.createElement('select');
+  sel.className = 'projsel'; sel.setAttribute('aria-label', 'Project');
+  sel.innerHTML = list.map(n => `<option value="${esc(n)}"${n === here ? ' selected' : ''}>${esc(n)}</option>`).join('');
+  sel.onchange = () => { location.href = '/p/' + encodeURIComponent(sel.value) + '/'; };
+  const t = document.getElementById('tenant'); t.replaceWith(sel); sel.id = 'tenant';
+}).catch(() => {});
 function renderMe() {
   const el = document.getElementById('me');
   if (!el || !me.user) return;
@@ -335,7 +348,7 @@ async function loadFleet() {
   fleet = await get(`/api/fleet?window=${win()}`);
   // Offer no window longer than the store keeps.
   for (const o of $('window').options) o.hidden = parseInt(o.value) > (fleet.retention_hours || 72) && o.value.endsWith('h');
-  $('tenant').textContent = fleet.tenant;
+  if ($('tenant').tagName !== 'SELECT') $('tenant').textContent = fleet.tenant;
   const bad = new Set(fleet.devices.filter(isProblem).map(d => d.device));
   const recent = recentList();
   $('recentHead').hidden = !recent.length;
@@ -670,7 +683,7 @@ async function renderDevice(device, wantRoute) {
   if ($('closeReading')) $('closeReading').onclick = () => { selJourney = null; renderDevice(device); };
   $('watchBtn').onclick = async () => {
     $('watchBtn').disabled = true;
-    try { const r = await fetch(`/api/devices/${encodeURIComponent(device)}/watch`, { method: d.watch ? 'DELETE' : 'POST' }); if (r.status === 401) return signIn(); } catch {}
+    try { const r = await fetch(`${BASE}/api/devices/${encodeURIComponent(device)}/watch`, { method: d.watch ? 'DELETE' : 'POST' }); if (r.status === 401) return signIn(); } catch {}
     renderDevice(device);
   };
   $('copyLink').onclick = async () => { try { await navigator.clipboard.writeText(location.href); $('copyLink').innerHTML = icon('check', 15); } catch {} };
