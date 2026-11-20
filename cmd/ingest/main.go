@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -32,6 +33,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/psardana/hopwake/internal/access"
 	"github.com/psardana/hopwake/internal/hop"
 	"github.com/psardana/hopwake/internal/journey"
 )
@@ -39,7 +41,15 @@ import (
 func main() {
 	rulesPath := flag.String("rules", env("INGEST_RULES", "reference/journey-rules.yaml"), "rules file with a spans section")
 	listen := flag.String("listen", env("INGEST_LISTEN", ":4319"), "OTLP/HTTP address to accept spans on")
+	accessPath := flag.String("access", env("HOPWAKE_ACCESS", ""), "access file (ADR 0032): senders need a token with the writer role in the rules file's project; required")
 	flag.Parse()
+	if *accessPath == "" {
+		log.Fatal("no access file: set HOPWAKE_ACCESS (ADR 0032); nothing is open without one")
+	}
+	acc, err := access.Load(*accessPath)
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	rules, err := journey.LoadConfig(*rulesPath)
 	if err != nil {
@@ -51,8 +61,13 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// Hop events go to OTEL_EXPORTER_OTLP_ENDPOINT, Hopwake's collector.
-	exp, err := otlptracehttp.New(ctx)
+	// Hop events go to OTEL_EXPORTER_OTLP_ENDPOINT, Hopwake's collector, with
+	// the ingest's own token.
+	var expOpts []otlptracehttp.Option
+	if t := os.Getenv("INGEST_TOKEN"); t != "" {
+		expOpts = append(expOpts, otlptracehttp.WithHeaders(map[string]string{"Authorization": "Bearer " + t}))
+	}
+	exp, err := otlptracehttp.New(ctx, expOpts...)
 	if err != nil {
 		log.Fatalf("otlp: %v", err)
 	}
@@ -66,7 +81,7 @@ func main() {
 		defer cancel()
 		_ = tp.Shutdown(c)
 	}()
-	in := &ingester{rules: rules, rec: hop.NewRecorder(tp)}
+	in := &ingester{rules: rules, rec: hop.NewRecorder(tp), access: acc}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/traces", in.serve)
@@ -97,11 +112,23 @@ func main() {
 
 type ingester struct {
 	rules            *journey.Config
+	access           *access.File
 	rec              *hop.Recorder
 	received, mapped atomic.Uint64
 }
 
 func (in *ingester) serve(w http.ResponseWriter, r *http.Request) {
+	// Only a sender with the writer role in this project's tenant (ADR 0032).
+	scheme, tok, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	p, ok := in.access.Token(strings.TrimSpace(tok))
+	if !ok || !strings.EqualFold(scheme, "Bearer") {
+		http.Error(w, "a token is needed", http.StatusUnauthorized)
+		return
+	}
+	if !in.access.Roles(p, in.rules.Tenant)[access.Writer] {
+		http.Error(w, "not allowed", http.StatusForbidden)
+		return
+	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16<<20))
 	if err != nil {
 		http.Error(w, "body too large", http.StatusRequestEntityTooLarge)

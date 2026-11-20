@@ -22,9 +22,9 @@ set -a; . "$1"; set +a
 API=${API:-http://localhost:8090}
 # A token with the viewer and watcher roles (ADR 0032); by default the test
 # token of deploy/access.dev.yaml.
-HOPWAKE_TOKEN=${HOPWAKE_TOKEN:-hopwake-dev-checks}
+HOPWAKE_CHECKS_TOKEN=${HOPWAKE_CHECKS_TOKEN:-hopwake-dev-checks}
 results=()
-api() { curl -sf -H "Authorization: Bearer $HOPWAKE_TOKEN" "$API$1"; }
+api() { curl -sf -H "Authorization: Bearer $HOPWAKE_CHECKS_TOKEN" "$API$1"; }
 
 # check NAME COMMAND...: the command prints a short note and exits 0 on pass.
 check() {
@@ -72,7 +72,7 @@ outage() {
   echo "tap health showed readings missed at $OUTAGE_HOP while the schema source was away"
 }
 mapped() {
-  curl -sf -X POST -H "Authorization: Bearer $HOPWAKE_TOKEN" "$API/api/devices/$WATCH_DEVICE/watch" >/dev/null || { echo "could not watch $WATCH_DEVICE"; return 1; }
+  curl -sf -X POST -H "Authorization: Bearer $HOPWAKE_CHECKS_TOKEN" "$API/api/devices/$WATCH_DEVICE/watch" >/dev/null || { echo "could not watch $WATCH_DEVICE"; return 1; }
   local i out=""
   for i in $(seq 1 40); do
     out=$(api /api/mappings | python3 -c "
@@ -83,7 +83,7 @@ for e in d['edges']:
 sys.exit(1)") && break
     sleep 10
   done
-  curl -sf -X DELETE -H "Authorization: Bearer $HOPWAKE_TOKEN" "$API/api/devices/$WATCH_DEVICE/watch" >/dev/null
+  curl -sf -X DELETE -H "Authorization: Bearer $HOPWAKE_CHECKS_TOKEN" "$API/api/devices/$WATCH_DEVICE/watch" >/dev/null
   [ -n "$out" ] || { echo "no proposals for $WATCH_FROM → $WATCH_TO"; return 1; }
   echo "proposed: $out"
 }

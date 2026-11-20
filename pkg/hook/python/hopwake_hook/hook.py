@@ -44,6 +44,14 @@ def _precision_ns(p) -> int:
     raise TypeError("time_precision is a duration string, a timedelta or nanoseconds")
 
 
+def _headers(h: Dict[str, str]) -> Dict[str, str]:
+    """Adds the hook's token (HOPWAKE_TOKEN), when set: the writer and tap roles for its project."""
+    token = os.environ.get("HOPWAKE_TOKEN")
+    if token:
+        h["Authorization"] = "Bearer " + token
+    return h
+
+
 class _Aliases:
     """A copy of the alias list, refreshed from {base}/api/aliases."""
 
@@ -65,10 +73,7 @@ class _Aliases:
 
     def fetch(self) -> bool:
         try:
-            req = urllib.request.Request(self.url)
-            token = os.environ.get("HOPWAKE_API_TOKEN")
-            if token:
-                req.add_header("Authorization", "Bearer " + token)
+            req = urllib.request.Request(self.url, headers=_headers({}))
             with self._opener.open(req, timeout=SEND_TIMEOUT) as resp:
                 if resp.status != 200:
                     return False
@@ -368,7 +373,7 @@ class Hook:
         req = urllib.request.Request(
             self.endpoint + "/v1/traces",
             data=json.dumps(body, separators=(",", ":")).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            headers=_headers({"Content-Type": "application/json"}),
             method="POST",
         )
         try:

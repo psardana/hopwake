@@ -26,3 +26,4 @@ services:
       DROP_DEVICES: dev-00004
       FAULT_AFTER: ${FAULT_AFTER:-120s}
       HOPWAKE_OTLP_ENDPOINT: http://collector:4318
+      HOPWAKE_TOKEN: ${HOPWAKE_HOOK_TOKEN:-hopwake-dev-tap}

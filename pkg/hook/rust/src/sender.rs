@@ -157,10 +157,11 @@ fn send(agent: &ureq::Agent, url: &str, service: &str, spans: Vec<Value>) {
             "scopeSpans": [{"scope": {"name": "hopwake/hook"}, "spans": spans}],
         }],
     });
-    let resp = agent
-        .post(url)
-        .header("Content-Type", "application/json")
-        .send(body.to_string().as_bytes());
+    let mut req = agent.post(url).header("Content-Type", "application/json");
+    if let Some(token) = crate::token() {
+        req = req.header("Authorization", &format!("Bearer {token}"));
+    }
+    let resp = req.send(body.to_string().as_bytes());
     if let Ok(mut r) = resp {
         // Read the answer so the connection can be used again.
         let _ = r.body_mut().with_config().limit(64 * 1024).read_to_vec();

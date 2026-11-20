@@ -13,11 +13,16 @@ services:
     image: clickhouse/clickhouse-server:24.8
     environment:
       CLICKHOUSE_DB: hopwake
+      # Test passwords for this machine; a deployment sets its own secrets.
       CLICKHOUSE_USER: hopwake
-      CLICKHOUSE_PASSWORD: hopwake
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_ADMIN_PASSWORD:-hopwake}
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+      CLICKHOUSE_COLLECTOR_PASSWORD: ${CLICKHOUSE_COLLECTOR_PASSWORD:-hopwake-collector}
+      CLICKHOUSE_JOURNEY_PASSWORD: ${CLICKHOUSE_JOURNEY_PASSWORD:-hopwake-journey}
+    volumes:
+      - ./clickhouse-init.sh:/docker-entrypoint-initdb.d/hopwake-users.sh:ro
     ports:
-      - "8123:8123"
+      - "127.0.0.1:8123:8123"
     ulimits:
       nofile: { soft: 262144, hard: 262144 }
     healthcheck:
@@ -41,6 +46,10 @@ services:
     command: ["--config=/etc/hopwake/collector.yaml"]
     volumes:
       - ./collector.yaml:/etc/hopwake/collector.yaml:ro
+    environment:
+      HOPWAKE_WRITER_TOKEN: ${HOPWAKE_WRITER_TOKEN:-hopwake-dev-tap}
+      CLICKHOUSE_COLLECTOR_USER: hopwake_collector
+      CLICKHOUSE_COLLECTOR_PASSWORD: ${CLICKHOUSE_COLLECTOR_PASSWORD:-hopwake-collector}
     ports:
       - "4320:4318"
     depends_on:
@@ -101,7 +110,10 @@ services:
     environment:
       INGEST_RULES: /etc/hopwake/journey-rules.yaml
       OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
+      HOPWAKE_ACCESS: /etc/hopwake/access.yaml
+      INGEST_TOKEN: ${INGEST_TOKEN:-hopwake-dev-tap}
     volumes:
+      - ${HOPWAKE_ACCESS_FILE:-./access.dev.yaml}:/etc/hopwake/access.yaml:ro
       - ${HOPWAKE_RULES:-../reference/journey-rules.yaml}:/etc/hopwake/journey-rules.yaml:ro
       - ${HOPWAKE_SCHEMAS:-../reference/schemas}:/etc/hopwake/schemas:ro
       - ${HOPWAKE_PROTOS:-../reference/schemas}:/etc/hopwake/protos:ro
@@ -120,6 +132,8 @@ services:
     environment:
       JOURNEY_RULES: /etc/hopwake/journey-rules.yaml
       JOURNEY_CLICKHOUSE: clickhouse:9000
+      JOURNEY_USER: hopwake_journey
+      JOURNEY_PASSWORD: ${CLICKHOUSE_JOURNEY_PASSWORD:-hopwake-journey}
       JOURNEY_FLEET: /etc/hopwake/fleet.txt
       # Several projects in one service: a projects file under
       # HOPWAKE_PROJECTS_DIR, mounted at /etc/hopwake/projects.

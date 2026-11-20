@@ -64,6 +64,7 @@ services:
       BRIDGE_KAFKA: kafka:29092
       OTEL_SERVICE_NAME: bridge
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_HEADERS:-Authorization=Bearer%20hopwake-dev-tap}
       OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED:-true}
       OTEL_TRACES_SAMPLER: parentbased_traceidratio
       OTEL_TRACES_SAMPLER_ARG: ${OTEL_SAMPLE:-1}
@@ -91,6 +92,7 @@ services:
       # NORMALISER_OTEL_ENDPOINT sends only the normaliser's spans somewhere,
       # e.g. to Hopwake's ingest, while the other services stay untraced.
       OTEL_EXPORTER_OTLP_ENDPOINT: ${NORMALISER_OTEL_ENDPOINT:-${OTEL_ENDPOINT:-}}
+      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_HEADERS:-Authorization=Bearer%20hopwake-dev-tap}
       OTEL_SDK_DISABLED: ${NORMALISER_OTEL_DISABLED:-${OTEL_SDK_DISABLED:-true}}
       OTEL_TRACES_SAMPLER: parentbased_traceidratio
       OTEL_TRACES_SAMPLER_ARG: ${OTEL_SAMPLE:-1}
@@ -113,6 +115,7 @@ services:
       AGGREGATOR_KAFKA: kafka:29092
       OTEL_SERVICE_NAME: aggregator
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_HEADERS:-Authorization=Bearer%20hopwake-dev-tap}
       OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED:-true}
       OTEL_TRACES_SAMPLER: parentbased_traceidratio
       OTEL_TRACES_SAMPLER_ARG: ${OTEL_SAMPLE:-1}
@@ -150,8 +153,10 @@ services:
       RECORDER_KAFKA: kafka:29092
       RECORDER_DB: postgres://hopwake:hopwake@postgres:5432/reference
       HOPWAKE_OTLP_ENDPOINT: ${HOPWAKE_OTLP_ENDPOINT:-}
+      HOPWAKE_TOKEN: ${HOPWAKE_HOOK_TOKEN:-hopwake-dev-tap}
       OTEL_SERVICE_NAME: recorder
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_HEADERS:-Authorization=Bearer%20hopwake-dev-tap}
       OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED:-true}
       OTEL_TRACES_SAMPLER: parentbased_traceidratio
       OTEL_TRACES_SAMPLER_ARG: ${OTEL_SAMPLE:-1}
@@ -172,8 +177,10 @@ services:
     environment:
       API_DB: postgres://hopwake:hopwake@postgres:5432/reference
       HOPWAKE_OTLP_ENDPOINT: ${HOPWAKE_OTLP_ENDPOINT:-}
+      HOPWAKE_TOKEN: ${HOPWAKE_HOOK_TOKEN:-hopwake-dev-tap}
       OTEL_SERVICE_NAME: api
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_HEADERS:-Authorization=Bearer%20hopwake-dev-tap}
       OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED:-true}
       OTEL_TRACES_SAMPLER: parentbased_traceidratio
       OTEL_TRACES_SAMPLER_ARG: ${OTEL_SAMPLE:-1}

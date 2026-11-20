@@ -80,7 +80,7 @@ hk.MarkWindow(ctx, hook.Window{
 | service, the `service.name` on the spans | | the hop name |
 | time precision, as `time_precision` in the rules file | `HOPWAKE_TIME_PRECISION` (`1s`, `500ms`, `1m`) | none: the time as given |
 | aliases, the journey service's base URL | `HOPWAKE_API` | none: `markTimeAlias` always says unknown |
-| token for the alias list, a machine token with the `tap` role ([access.md](access.md)); Go, Java, Python and Rust | `HOPWAKE_API_TOKEN` | none: the journey service refuses the list |
+| token, a machine token with the `writer` and `tap` roles for the project ([access.md](access.md)), sent with every mark and alias look-up | `HOPWAKE_TOKEN` | none: a Hopwake that requires tokens refuses the marks and the alias list |
 
 A setting given in code wins over the environment.
 

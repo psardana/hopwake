@@ -102,7 +102,12 @@ func New(ctx context.Context, c Config) (*Hook, error) {
 	if c.Service == "" {
 		c.Service = c.Hop
 	}
-	exp, err := otlptracehttp.New(ctx, otlptracehttp.WithEndpointURL(c.Endpoint+"/v1/traces"))
+	opts := []otlptracehttp.Option{otlptracehttp.WithEndpointURL(c.Endpoint + "/v1/traces")}
+	if t := os.Getenv("HOPWAKE_TOKEN"); t != "" {
+		// The hook's token, with the writer role for its project (ADR 0032).
+		opts = append(opts, otlptracehttp.WithHeaders(map[string]string{"Authorization": "Bearer " + t}))
+	}
+	exp, err := otlptracehttp.New(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +125,7 @@ func New(ctx context.Context, c Config) (*Hook, error) {
 		c.Aliases = os.Getenv("HOPWAKE_API")
 	}
 	if c.Aliases != "" {
-		h.aliases = alias.NewResolver(context.Background(), c.Aliases, os.Getenv("HOPWAKE_API_TOKEN"), 5*time.Second)
+		h.aliases = alias.NewResolver(context.Background(), c.Aliases, os.Getenv("HOPWAKE_TOKEN"), 5*time.Second)
 	}
 	return h, nil
 }

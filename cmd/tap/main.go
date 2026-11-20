@@ -161,8 +161,13 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// Hop events go to OTEL_EXPORTER_OTLP_ENDPOINT (default http://localhost:4318).
-	exp, err := otlptracehttp.New(ctx)
+	// Hop events go to OTEL_EXPORTER_OTLP_ENDPOINT (default http://localhost:4318),
+	// with the tap's token (ADR 0032).
+	var expOpts []otlptracehttp.Option
+	if t := os.Getenv("TAP_TOKEN"); t != "" {
+		expOpts = append(expOpts, otlptracehttp.WithHeaders(map[string]string{"Authorization": "Bearer " + t}))
+	}
+	exp, err := otlptracehttp.New(ctx, expOpts...)
 	if err != nil {
 		log.Fatalf("otlp: %v", err)
 	}

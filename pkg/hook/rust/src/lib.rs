@@ -340,3 +340,9 @@ fn span_id() -> String {
 
 #[cfg(test)]
 mod tests;
+
+/// The hook's token (`HOPWAKE_TOKEN`), when set: the writer and tap roles for
+/// its project (ADR 0032).
+pub(crate) fn token() -> Option<String> {
+    std::env::var("HOPWAKE_TOKEN").ok().filter(|t| !t.is_empty())
+}

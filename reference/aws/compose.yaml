@@ -59,4 +59,5 @@ services:
       <<: *aws
       DROP_DEVICES: dev-00004
       HOPWAKE_OTLP_ENDPOINT: ${HOPWAKE_OTLP_ENDPOINT:-http://collector:4318}
+      HOPWAKE_TOKEN: ${HOPWAKE_HOOK_TOKEN:-hopwake-dev-tap}
     depends_on: [kinesis]

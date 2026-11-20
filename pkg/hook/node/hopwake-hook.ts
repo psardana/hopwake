@@ -375,7 +375,7 @@ export class Hook {
     try {
       const res = await fetch(`${this.endpoint}/v1/traces`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...authHeader() },
         body: JSON.stringify(body),
         signal: stop.signal,
       });
@@ -394,7 +394,7 @@ export class Hook {
     this.aliasAbort = stop;
     const timer = setTimeout(() => stop.abort(), SEND_TIMEOUT_MS);
     timer.unref();
-    fetch(`${this.aliasURL}/api/aliases`, { signal: stop.signal })
+    fetch(`${this.aliasURL}/api/aliases`, { signal: stop.signal, headers: authHeader() })
       .then(async (res) => {
         if (!res.ok) {
           await res.arrayBuffer();
@@ -418,4 +418,11 @@ export class Hook {
         this.aliasTimer.unref();
       });
   }
+}
+
+// The hook's token (HOPWAKE_TOKEN), when set: the writer and tap roles for
+// its project (ADR 0032).
+function authHeader(): Record<string, string> {
+  const token = process.env.HOPWAKE_TOKEN;
+  return token ? { authorization: `Bearer ${token}` } : {};
 }

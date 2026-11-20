@@ -66,10 +66,8 @@ fn run(shared: &Shared, agent: &ureq::Agent, url: &str) {
 
 fn fetch(agent: &ureq::Agent, url: &str) -> Option<HashMap<String, String>> {
     let mut req = agent.get(url);
-    if let Ok(token) = std::env::var("HOPWAKE_API_TOKEN") {
-        if !token.is_empty() {
-            req = req.header("Authorization", &format!("Bearer {token}"));
-        }
+    if let Some(token) = crate::token() {
+        req = req.header("Authorization", &format!("Bearer {token}"));
     }
     let mut resp = req.call().ok()?;
     if resp.status() != 200 {

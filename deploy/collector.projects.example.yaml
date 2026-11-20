@@ -1,0 +1,50 @@
+# The collector for several projects in one deployment (ADR 0032): one OTLP
+# receiver per project, each with its own tokens, and a pipeline that sets
+# hopwake.tenant to that project, so a token cannot write events that claim
+# another project. Tokens come from the environment, never from this file.
+# Checked on collector 0.164.0: a wrong token, or another project's, is
+# refused (401).
+extensions:
+  bearertokenauth/azure-iothub:
+    tokens: ["${env:HOPWAKE_TOKEN_AZURE_TAP}", "${env:HOPWAKE_TOKEN_AZURE_HOOKS}"]
+  bearertokenauth/energy-storage:
+    tokens: ["${env:HOPWAKE_TOKEN_EMS_TAP}", "${env:HOPWAKE_TOKEN_EMS_HOOKS}", "${env:HOPWAKE_TOKEN_EMS_INGEST}"]
+
+receivers:
+  otlp/azure-iothub:
+    protocols:
+      http: {endpoint: 0.0.0.0:4318, auth: {authenticator: bearertokenauth/azure-iothub}}
+  otlp/energy-storage:
+    protocols:
+      http: {endpoint: 0.0.0.0:4328, auth: {authenticator: bearertokenauth/energy-storage}}
+
+processors:
+  batch: {timeout: 2s, send_batch_size: 5000}
+  attributes/azure-iothub:
+    actions: [{key: hopwake.tenant, value: azure-iothub, action: upsert}]
+  attributes/energy-storage:
+    actions: [{key: hopwake.tenant, value: energy-storage, action: upsert}]
+
+exporters:
+  clickhouse:
+    endpoint: tcp://clickhouse:9000?dial_timeout=10s
+    database: hopwake
+    username: ${env:CLICKHOUSE_COLLECTOR_USER}
+    password: ${env:CLICKHOUSE_COLLECTOR_PASSWORD}
+    traces_table_name: otel_traces
+    create_schema: true
+    ttl: 72h
+    timeout: 10s
+    retry_on_failure: {enabled: true, initial_interval: 2s, max_interval: 30s}
+
+service:
+  extensions: [bearertokenauth/azure-iothub, bearertokenauth/energy-storage]
+  pipelines:
+    traces/azure-iothub:
+      receivers: [otlp/azure-iothub]
+      processors: [attributes/azure-iothub, batch]
+      exporters: [clickhouse]
+    traces/energy-storage:
+      receivers: [otlp/energy-storage]
+      processors: [attributes/energy-storage, batch]
+      exporters: [clickhouse]

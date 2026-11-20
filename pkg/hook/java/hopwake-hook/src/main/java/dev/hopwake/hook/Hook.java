@@ -330,11 +330,15 @@ public final class Hook implements AutoCloseable {
             }
             body.append("]}]}]}");
             try {
-                HttpRequest req = HttpRequest.newBuilder(traces)
+                HttpRequest.Builder b = HttpRequest.newBuilder(traces)
                         .timeout(Duration.ofSeconds(3))
                         .header("Content-Type", "application/json")
-                        .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
-                        .build();
+                        .POST(HttpRequest.BodyPublishers.ofString(body.toString()));
+                String token = System.getenv("HOPWAKE_TOKEN");
+                if (token != null && !token.isEmpty()) {
+                    b.header("Authorization", "Bearer " + token);
+                }
+                HttpRequest req = b.build();
                 HttpResponse<Void> resp = http.send(req, HttpResponse.BodyHandlers.discarding());
                 if (resp.statusCode() / 100 == 2) {
                     sent.addAndGet(batch.size());

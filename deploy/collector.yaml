@@ -1,11 +1,22 @@
 # Stock OpenTelemetry Collector: hop events in over OTLP, out to ClickHouse.
+# Only senders with a token get in (ADR 0032): taps, hooks and the ingest.
+# This local file takes the one test token every local project shares; a
+# deployment with several projects has one receiver per project, each with
+# its own tokens, that sets hopwake.tenant to its project
+# (deploy/collector.projects.example.yaml).
+extensions:
+  bearertokenauth:
+    tokens: ["${env:HOPWAKE_WRITER_TOKEN}"]
+
 receivers:
   otlp:
     protocols:
       http:
         endpoint: 0.0.0.0:4318
+        auth: {authenticator: bearertokenauth}
       grpc:
         endpoint: 0.0.0.0:4317
+        auth: {authenticator: bearertokenauth}
 
 processors:
   batch:
@@ -16,8 +27,8 @@ exporters:
   clickhouse:
     endpoint: tcp://clickhouse:9000?dial_timeout=10s
     database: hopwake
-    username: hopwake
-    password: hopwake
+    username: ${env:CLICKHOUSE_COLLECTOR_USER}
+    password: ${env:CLICKHOUSE_COLLECTOR_PASSWORD}
     traces_table_name: otel_traces
     create_schema: true
     # Only for creating the table: the journey service sets the retention
@@ -30,6 +41,7 @@ exporters:
       max_interval: 30s
 
 service:
+  extensions: [bearertokenauth]
   pipelines:
     traces:
       receivers: [otlp]

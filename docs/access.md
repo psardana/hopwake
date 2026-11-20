@@ -96,8 +96,26 @@ file names people by.
 | Sender | Setting | Used for |
 | --- | --- | --- |
 | Tap | `TAP_TOKEN` | The watch list and aliases (`tap` role) |
-| Hooks | `HOPWAKE_API_TOKEN` | Alias look-ups (`tap` role) |
-| Scripts | `HOPWAKE_TOKEN` | The journey API (`viewer`, `watcher`) |
+| Hooks | `HOPWAKE_TOKEN` | Marks to the collector (`writer`) and alias look-ups (`tap`) |
+| Scripts | `HOPWAKE_CHECKS_TOKEN` | The journey API (`viewer`, `watcher`) |
+| Ingest | `INGEST_TOKEN` | Hop events to the collector (`writer`) |
+| Services that trace | `OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer%20<token>` | Spans to the ingest (`writer`) |
+
+The tap sends its token to the collector too. The collector checks every
+sender's token with its stock `bearertokenauth` extension; the ingest checks
+that the token holds `writer` in its rules file's project. A deployment with
+several projects gives the collector one receiver per project, which sets
+`hopwake.tenant` to that project, so a token cannot write into another
+(`deploy/collector.projects.example.yaml`).
+
+## ClickHouse
+
+ClickHouse is never published beyond the deployment (locally only on
+`127.0.0.1`). `deploy/clickhouse-init.sh` creates two users: the collector's
+(`hopwake_collector`), which may create and write its span tables and read
+nothing else, and the journey service's (`hopwake_journey`), which owns the
+`hopwake` database. Their passwords come from `CLICKHOUSE_COLLECTOR_PASSWORD`
+and `CLICKHOUSE_JOURNEY_PASSWORD`; the admin user is for setting them up.
 
 ## Locally
 

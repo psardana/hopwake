@@ -285,7 +285,14 @@ public sealed class Hook : IDisposable, IAsyncDisposable
             cts.CancelAfter(SendTimeout);
             using var content = new ByteArrayContent(Otlp.Encode(_service, _tenant, _hop, batch));
             content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-            using var resp = await _http.PostAsync(_traces, content, cts.Token).ConfigureAwait(false);
+            using var req = new HttpRequestMessage(HttpMethod.Post, _traces) { Content = content };
+            var token = Environment.GetEnvironmentVariable("HOPWAKE_TOKEN");
+            if (!string.IsNullOrEmpty(token))
+            {
+                // The hook's token: the writer role for its project (ADR 0032).
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            }
+            using var resp = await _http.SendAsync(req, cts.Token).ConfigureAwait(false);
             return resp.IsSuccessStatusCode;
         }
         catch (Exception)
