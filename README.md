@@ -33,7 +33,7 @@ See [docs/architecture.md](docs/architecture.md) and [docs/hop-event.md](docs/ho
 
 | Path | What |
 | --- | --- |
-| `docs/` | Architecture and data model; the rules file (`rules.md`), the tap (`tap.md`), hooks (`hooks.md`), and AWS IoT Core and Azure IoT Hub end to end (`clouds.md`) |
+| `docs/` | Architecture and data model; the rules file (`rules.md`), the tap (`tap.md`), hooks (`hooks.md`), sign-in and access (`access.md`), and AWS IoT Core and Azure IoT Hub end to end (`clouds.md`) |
 | `internal/journey/` | Journey IDs and the per-source rules file: where each source keeps the device and sequence number, and the expected route |
 | `internal/hop/` | Hop events as OTLP spans whose trace ID is the journey ID |
 | `internal/fleet/` | The list of devices that should report, so one that never does is a problem rather than absent |
@@ -74,7 +74,7 @@ DEVICES=50 docker compose -f reference/compose.yaml up -d --build
 docker compose -f deploy/compose.yaml up -d --build
 ```
 
-Open the journey view at http://localhost:8090: the fleet, problems first, and for each device a verdict, the route and its recent readings.
+Open the journey view at http://localhost:8090 and sign in with the local test user `owner@hopwake.test`, password `hopwake-owner` (see `docs/access.md`): the fleet, problems first, and for each device a verdict, the route and its recent readings.
 
 Break one device at the bridge, then ask where its data stops:
 

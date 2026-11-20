@@ -23,6 +23,7 @@ import (
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 
+	"github.com/psardana/hopwake/internal/access"
 	"github.com/psardana/hopwake/internal/alias"
 	"github.com/psardana/hopwake/internal/fleet"
 	"github.com/psardana/hopwake/internal/journey"
@@ -297,6 +298,7 @@ func main() {
 	fleetPath := flag.String("fleet", env("JOURNEY_FLEET", ""), "file listing the devices that should report, one per line (optional)")
 	keepFlag := flag.String("retention", env("HOPWAKE_RETENTION", "30d"), "how long hop events, counters and tap health are kept, and the longest window the view offers: 30d, 72h, …")
 	rawFlag := flag.String("raw-retention", env("HOPWAKE_RAW_RETENTION", "1d"), "how long the raw spans are kept; only the views that copy them into hop events read them, so a day is enough")
+	accessPath := flag.String("access", env("HOPWAKE_ACCESS", ""), "access file: who may read and watch which project, and the machine tokens (ADR 0032); required")
 	payloadFlag := flag.String("payload-retention", env("HOPWAKE_PAYLOAD_RETENTION", "24h"), "how long payloads captured in watch mode are kept")
 	flag.Parse()
 	keep, err := parseRetention(*keepFlag)
@@ -352,24 +354,36 @@ func main() {
 		log.Printf("expecting %d devices from %s", len(expected), *fleetPath)
 	}
 	s := &server{db: db, rules: rules, grace: *grace, expected: expected, span: *span, maxWindow: ret.keep}
+	g, err := newGuard(ctx, *accessPath, rules.Tenant)
+	if err != nil {
+		log.Fatal(err)
+	}
 	mux := http.NewServeMux()
 	web, _ := fs.Sub(webFiles, "web")
 	static := http.FileServerFS(web)
-	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /", g.page(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Embedded files carry no modification time: make browsers ask again.
 		w.Header().Set("Cache-Control", "no-cache")
 		static.ServeHTTP(w, r)
+	})))
+	if g.signin != nil {
+		g.signin.Routes(mux)
+	}
+	mux.HandleFunc("GET /auth/signed-out", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write([]byte(signedOutPage))
 	})
-	mux.HandleFunc("GET /api/fleet", s.fleet)
-	mux.HandleFunc("GET /api/devices/{device}", s.device)
-	mux.HandleFunc("GET /api/journeys/{id}", s.journey)
-	mux.HandleFunc("GET /api/watches", s.watches)
-	mux.HandleFunc("GET /api/aliases", s.aliases)
-	mux.HandleFunc("GET /api/mappings", s.mappings)
-	mux.HandleFunc("GET /api/windows", s.windows)
-	mux.HandleFunc("GET /api/windows/{key}/{start}", s.windowDetail)
-	mux.HandleFunc("POST /api/devices/{device}/watch", s.watch)
-	mux.HandleFunc("DELETE /api/devices/{device}/watch", s.unwatch)
+	mux.HandleFunc("GET /auth/me", g.me)
+	mux.HandleFunc("GET /api/fleet", g.need(s.fleet, access.Viewer))
+	mux.HandleFunc("GET /api/devices/{device}", g.need(s.device, access.Viewer))
+	mux.HandleFunc("GET /api/journeys/{id}", g.need(s.journey, access.Viewer))
+	mux.HandleFunc("GET /api/watches", g.need(s.watches, access.Viewer, access.Tap))
+	mux.HandleFunc("GET /api/aliases", g.need(s.aliases, access.Viewer, access.Tap))
+	mux.HandleFunc("GET /api/mappings", g.need(s.mappings, access.Viewer))
+	mux.HandleFunc("GET /api/windows", g.need(s.windows, access.Viewer))
+	mux.HandleFunc("GET /api/windows/{key}/{start}", g.need(s.windowDetail, access.Viewer))
+	mux.HandleFunc("POST /api/devices/{device}/watch", g.need(s.watch, access.Watcher))
+	mux.HandleFunc("DELETE /api/devices/{device}/watch", g.need(s.unwatch, access.Watcher))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := db.Ping(r.Context()); err != nil {
 			http.Error(w, err.Error(), http.StatusServiceUnavailable)

@@ -31,7 +31,7 @@ done
 bold() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 step() { bold "── $*"; }
 wait_key() { if [ "$PAUSE" = 1 ]; then read -r -p "Press Enter to continue… " _; fi; }
-api() { curl -sf "http://localhost:8090$1"; }
+api() { curl -sf -H 'Authorization: Bearer hopwake-dev-checks' "http://localhost:8090$1"; }
 # wait_for SECONDS PATH TEXT: until the API answer at PATH contains TEXT.
 wait_for() { local i; for i in $(seq 1 $(( $1 / 5 ))); do api "$2" 2>/dev/null | grep -q "$3" && return 0; sleep 5; done; echo "  (gave up waiting for $3)"; return 1; }
 quiet() { "$@" 2>&1 | grep -E '^(ERROR|Error)|failed to solve' || true; }

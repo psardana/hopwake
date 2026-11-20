@@ -29,7 +29,12 @@ final class AliasList {
 
     private void refresh() {
         try {
-            HttpRequest req = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(3)).GET().build();
+            HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(3)).GET();
+            String token = System.getenv("HOPWAKE_API_TOKEN");
+            if (token != null && !token.isEmpty()) {
+                b.header("Authorization", "Bearer " + token);
+            }
+            HttpRequest req = b.build();
             HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString());
             if (resp.statusCode() != 200) {
                 return;

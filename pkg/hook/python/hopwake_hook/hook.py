@@ -65,7 +65,11 @@ class _Aliases:
 
     def fetch(self) -> bool:
         try:
-            with self._opener.open(self.url, timeout=SEND_TIMEOUT) as resp:
+            req = urllib.request.Request(self.url)
+            token = os.environ.get("HOPWAKE_API_TOKEN")
+            if token:
+                req.add_header("Authorization", "Bearer " + token)
+            with self._opener.open(req, timeout=SEND_TIMEOUT) as resp:
                 if resp.status != 200:
                     return False
                 data = json.load(resp)

@@ -9,13 +9,18 @@ import (
 )
 
 func TestResolverFollowsTheList(t *testing.T) {
+	// The list is served only to the bearer of the token (ADR 0032).
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer tap-secret" {
+			http.Error(w, "sign in", http.StatusUnauthorized)
+			return
+		}
 		_, _ = w.Write([]byte(`[{"kind":"systemId","value":"100042","device":"EMS0000042"}]`))
 	}))
 	defer srv.Close()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	r := NewResolver(ctx, srv.URL, 10*time.Millisecond)
+	r := NewResolver(ctx, srv.URL, "tap-secret", 10*time.Millisecond)
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		if d, ok := r.Device("systemId", "100042"); ok {

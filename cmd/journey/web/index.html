@@ -37,6 +37,9 @@
   .navlink.on svg { color: var(--accent); }
   .navlink.small { padding: 5px 10px; font-size: 12px; }
   .sidehead { margin-top: 20px; padding: 0 10px 4px; font-size: 11px; color: var(--quiet); font-weight: 500; }
+  .me { margin-top: auto; padding: 8px 4px 10px; font-size: 12px; color: var(--soft); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; overflow-wrap: anywhere; }
+  .me:not([hidden]) + .tapcard { margin-top: 0; }
+  .linkbtn { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; }
   .tapcard { margin-top: auto; padding: 12px; border: 1px solid var(--line); border-radius: 10px; display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; font-size: 12px; line-height: 1.45; color: var(--soft); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--done); flex: none; display: inline-block; }
   .dot.bad { background: var(--warn-dot); }
@@ -198,6 +201,7 @@
     <a class="navlink" id="navAggregates" href="#/aggregates"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-agg"/></svg>Aggregates</a>
     <div class="sidehead" id="recentHead" hidden>Recent</div>
     <div id="recent"></div>
+    <div class="me" id="me" hidden></div>
     <div class="tapcard" id="tapcard"></div>
   </nav>
   <main>
@@ -221,7 +225,19 @@
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const icon = (name, size = 18, style = '') => `<svg class="i" width="${size}" height="${size}" aria-hidden="true"${style ? ` style="${style}"` : ''}><use href="#i-${name}"/></svg>`;
-const get = async p => { const r = await fetch(p); if (!r.ok) throw new Error(`${r.status} ${await r.text()}`); return r.json(); };
+// A session that has ended sends the person to sign in again, back to this view.
+const signIn = () => { location.href = '/auth/login?next=' + encodeURIComponent('/' + location.hash); };
+const get = async p => { const r = await fetch(p); if (r.status === 401) { signIn(); throw new Error('sign in'); } if (!r.ok) throw new Error(`${r.status} ${await r.text()}`); return r.json(); };
+// Who is signed in and what they may do here (ADR 0032).
+let me = { user: '', roles: [] };
+const canWatch = () => me.roles.includes('watcher');
+fetch('/auth/me').then(r => r.ok ? r.json() : null).then(m => { if (m) { me = m; renderMe(); if (location.hash.startsWith('#/device/') && canWatch()) route(); } }).catch(() => {});
+function renderMe() {
+  const el = document.getElementById('me');
+  if (!el || !me.user) return;
+  el.innerHTML = `<span class="mono" title="${esc(me.roles.join(', '))} in ${esc(me.project || '')}">${esc(me.user)}</span><form method="post" action="/auth/logout" style="display:inline"><button class="linkbtn" type="submit">Sign out</button></form>`;
+  el.hidden = false;
+}
 const time = iso => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const hm = iso => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const ago = iso => { const s = Math.max(0, Math.round((Date.now() - new Date(iso)) / 1000)); return s < 60 ? `${s} s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 172800 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`; };
@@ -598,7 +614,7 @@ async function renderDevice(device, wantRoute) {
         ${(d.findings || []).map(f => `<p class="lede" style="margin-top:8px"><span class="chip bad" style="margin-right:6px">Wrong values</span>${esc(findingText(d.device, f))}</p>`).join('')}
       </div>
       <div style="display:flex;gap:8px">
-        <button class="btn" type="button" id="watchBtn" title="${d.watch ? 'Stop capturing payloads' : 'Capture full payloads at every hop for one hour; kept 24 hours'}">${icon('eye', 15)}${d.watch ? 'Stop watching' : 'Watch for 1 hour'}</button>
+        <button class="btn" type="button" id="watchBtn" ${canWatch() ? '' : 'hidden'} title="${d.watch ? 'Stop capturing payloads' : 'Capture full payloads at every hop for one hour; kept 24 hours'}">${icon('eye', 15)}${d.watch ? 'Stop watching' : 'Watch for 1 hour'}</button>
         <button class="btn icon" type="button" id="copyLink" aria-label="Copy link">${icon('link', 15)}</button>
       </div>
     </div>
@@ -654,7 +670,7 @@ async function renderDevice(device, wantRoute) {
   if ($('closeReading')) $('closeReading').onclick = () => { selJourney = null; renderDevice(device); };
   $('watchBtn').onclick = async () => {
     $('watchBtn').disabled = true;
-    try { await fetch(`/api/devices/${encodeURIComponent(device)}/watch`, { method: d.watch ? 'DELETE' : 'POST' }); } catch {}
+    try { const r = await fetch(`/api/devices/${encodeURIComponent(device)}/watch`, { method: d.watch ? 'DELETE' : 'POST' }); if (r.status === 401) return signIn(); } catch {}
     renderDevice(device);
   };
   $('copyLink').onclick = async () => { try { await navigator.clipboard.writeText(location.href); $('copyLink').innerHTML = icon('check', 15); } catch {} };

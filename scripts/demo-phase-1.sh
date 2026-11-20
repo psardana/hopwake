@@ -22,7 +22,7 @@ done
 bold() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 step() { bold "── $*"; }
 wait_key() { if [ "$PAUSE" = 1 ]; then read -r -p "Press Enter to continue… " _; fi; }
-verdict() { curl -s "localhost:8090/api/devices/$1" | python3 -c 'import sys,json; print("  " + json.load(sys.stdin)["verdict"]["sentence"])'; }
+verdict() { curl -s -H 'Authorization: Bearer hopwake-dev-checks' "localhost:8090/api/devices/$1" | python3 -c 'import sys,json; print("  " + json.load(sys.stdin)["verdict"]["sentence"])'; }
 wait_for() { # wait_for <seconds> <command…>: retry until it succeeds
   local limit=$1; shift
   for _ in $(seq 1 "$limit"); do "$@" >/dev/null 2>&1 && return 0; sleep 1; done
@@ -41,7 +41,7 @@ echo "Hopwake reads copies only: an MQTT subscription and its own Kafka consumer
 "${REF[@]}" up -d --build --quiet-pull 2>&1 | grep -E 'Error|error' || true
 "${HOP[@]}" up -d --build --quiet-pull 2>&1 | grep -E 'Error|error' || true
 printf 'Waiting for healthy devices in the journey view'
-wait_for 300 sh -c "curl -s localhost:8090/api/fleet | grep -q '\"state\":\"ok\"'"
+wait_for 300 sh -c "curl -s -H 'Authorization: Bearer hopwake-dev-checks' localhost:8090/api/fleet | grep -q '\"state\":\"ok\"'"
 echo
 echo "Open http://localhost:8090 — the fleet, problems first: dev-00048 and dev-00049 have never reported."
 wait_key
@@ -56,9 +56,9 @@ NORMALISER_FAULT_DEVICES=dev-00043 NORMALISER_FAULT_RENAME=1 \
 echo "Restarting the two services to change their settings drops a few readings for every device:"
 echo "their MQTT session does not survive a restart. Hopwake sees that loss too, for about 15 seconds."
 # Wait for the verdicts that name the right hops, not just any stop.
-wait_for 180 sh -c "curl -s localhost:8090/api/devices/dev-00042 | grep -q '\"stopped_after\":\"mqtt:plant/+/+/telemetry\"'"
-wait_for 180 sh -c "curl -s localhost:8090/api/devices/dev-00043 | grep -q '\"stopped_after\":\"kafka:telemetry.raw\"'"
-wait_for 180 sh -c "curl -s localhost:8090/api/devices/dev-00044 | grep -q '\"state\":\"ok\"'"
+wait_for 180 sh -c "curl -s -H 'Authorization: Bearer hopwake-dev-checks' localhost:8090/api/devices/dev-00042 | grep -q '\"stopped_after\":\"mqtt:plant/+/+/telemetry\"'"
+wait_for 180 sh -c "curl -s -H 'Authorization: Bearer hopwake-dev-checks' localhost:8090/api/devices/dev-00043 | grep -q '\"stopped_after\":\"kafka:telemetry.raw\"'"
+wait_for 180 sh -c "curl -s -H 'Authorization: Bearer hopwake-dev-checks' localhost:8090/api/devices/dev-00044 | grep -q '\"state\":\"ok\"'"
 echo "Both named at the right hop $(( $(date +%s) - start )) seconds after the faults started; the rest of the fleet is healthy again."
 wait_key
 

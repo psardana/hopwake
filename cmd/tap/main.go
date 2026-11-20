@@ -200,7 +200,7 @@ func main() {
 	var aliases *alias.Resolver
 	if *control != "" {
 		go watched.follow(ctx, strings.TrimRight(*control, "/")+"/api/watches", 5*time.Second)
-		aliases = alias.NewResolver(ctx, *control, 5*time.Second)
+		aliases = alias.NewResolver(ctx, *control, os.Getenv("TAP_TOKEN"), 5*time.Second)
 	}
 
 	ctr := &counters{hops: map[string]map[string]hop.Count{}, from: time.Now()}

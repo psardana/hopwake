@@ -24,7 +24,7 @@ step() { bold "── $*"; }
 # DEMO_STEP_GAP=<seconds> holds each step that long when running with --no-pause,
 # for example while recording the demo.
 wait_key() { if [ "$PAUSE" = 1 ]; then read -r -p "Press Enter to continue… " _; elif [ -n "${DEMO_STEP_GAP:-}" ]; then sleep "$DEMO_STEP_GAP"; fi; }
-api() { curl -sf "localhost:8090$1"; }
+api() { curl -sf -H 'Authorization: Bearer hopwake-dev-checks' "localhost:8090$1"; }
 say() { python3 -c "import sys,json; d=json.load(sys.stdin); $1"; }
 verdict() { api "/api/devices/$1" | say 'print("  " + d["verdict"]["sentence"])'; }
 wait_for() { # wait_for <seconds> <command…>: retry until it succeeds
@@ -66,7 +66,7 @@ wait_key
 
 step "2. Watch three devices: full payloads at every hop, for an hour"
 for d in dev-00010 dev-00044 dev-00045; do
-  curl -sf -X POST -H 'X-Hopwake-User: demo' "localhost:8090/api/devices/$d/watch" | say 'print("  watching " + d["device"] + " until " + d["until"])'
+  curl -sf -X POST -H 'Authorization: Bearer hopwake-dev-checks' "localhost:8090/api/devices/$d/watch" | say 'print("  watching " + d["device"] + " until " + d["until"])'
 done
 echo "Payloads are redacted in the tap (the rules file's redact list) and kept 24 hours; nothing else leaves the tap."
 wait_key

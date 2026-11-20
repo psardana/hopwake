@@ -23,7 +23,7 @@ echo "Starting the broker, the cluster and Hopwake"
 "${HOP[@]}" down -v >/dev/null 2>&1
 DEVICES=100 INTERVAL=2s "${QA[@]}" up -d --build --wait mosquitto kafka kafka-setup bridge devices >/dev/null 2>&1 || true
 "${HOP[@]}" up -d --build collector clickhouse journey tap >/dev/null 2>&1
-until curl -sf localhost:8090/api/fleet >/dev/null; do sleep 2; done
+until curl -sf -H 'Authorization: Bearer hopwake-dev-checks' localhost:8090/api/fleet >/dev/null; do sleep 2; done
 
 out=()
 for rate in $RATES; do

@@ -26,6 +26,16 @@ services:
       timeout: 5s
       retries: 20
 
+  # A local OpenID Connect provider with test users (deploy/dex.dev.yaml).
+  # Browsers reach it at localhost:5556; the journey service at dex:5556.
+  dex:
+    image: ghcr.io/dexidp/dex:v2.41.1
+    command: ["dex", "serve", "/etc/dex/config.yaml"]
+    volumes:
+      - ./dex.dev.yaml:/etc/dex/config.yaml:ro
+    ports:
+      - "5556:5556"
+
   collector:
     image: otel/opentelemetry-collector-contrib:0.164.0
     command: ["--config=/etc/hopwake/collector.yaml"]
@@ -60,6 +70,9 @@ services:
       TAP_KAFKA_TLS: ${TAP_KAFKA_TLS:-}
       TAP_KAFKA_MAX_VERSION: ${TAP_KAFKA_MAX_VERSION:-}
       TAP_CONTROL: http://journey:8090
+      # The tap's token for the watch list and aliases (ADR 0032); the
+      # default is the test token in access.dev.yaml.
+      TAP_TOKEN: ${TAP_TOKEN:-hopwake-dev-tap}
       TAP_SAMPLE: ${TAP_SAMPLE:-1}
       # Kinesis sources: the region, a local stand-in's endpoint, and read-only
       # AWS credentials the usual way.
@@ -108,6 +121,15 @@ services:
       JOURNEY_RULES: /etc/hopwake/journey-rules.yaml
       JOURNEY_CLICKHOUSE: clickhouse:9000
       JOURNEY_FLEET: /etc/hopwake/fleet.txt
+      # Who may do what (ADR 0032), and sign-in through the local Dex. All
+      # defaults are test values for this machine.
+      HOPWAKE_ACCESS: /etc/hopwake/access.yaml
+      HOPWAKE_OIDC_ISSUER: ${HOPWAKE_OIDC_ISSUER:-http://localhost:5556/dex}
+      HOPWAKE_OIDC_BACKCHANNEL: ${HOPWAKE_OIDC_BACKCHANNEL-http://dex:5556/dex}
+      HOPWAKE_OIDC_CLIENT_ID: ${HOPWAKE_OIDC_CLIENT_ID:-hopwake}
+      HOPWAKE_OIDC_CLIENT_SECRET: ${HOPWAKE_OIDC_CLIENT_SECRET:-hopwake-dev-client-secret}
+      HOPWAKE_PUBLIC_URL: ${HOPWAKE_PUBLIC_URL:-http://localhost:8090}
+      HOPWAKE_SESSION_KEY: ${HOPWAKE_SESSION_KEY:-bG9jYWwtdGVzdC1zZXNzaW9uLWtleS0zMi1ieXRlcyE=}
       # How long the store keeps hop events (and the longest window the view
       # offers), and the raw spans they are copied from.
       HOPWAKE_RETENTION: ${HOPWAKE_RETENTION:-30d}
@@ -118,6 +140,7 @@ services:
       - ${HOPWAKE_PROTOS:-../reference/schemas}:/etc/hopwake/protos:ro
       - ${HOPWAKE_PROFILES:-../reference/profiles}:/etc/hopwake/profiles:ro
       - ${HOPWAKE_FLEET:-../reference/fleet.txt}:/etc/hopwake/fleet.txt:ro
+      - ${HOPWAKE_ACCESS_FILE:-./access.dev.yaml}:/etc/hopwake/access.yaml:ro
     ports:
       - "8090:8090"
     depends_on:

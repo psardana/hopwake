@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"os"
 	"sync"
 	"time"
 )
@@ -36,6 +37,9 @@ func (w *watchList) follow(ctx context.Context, url string, every time.Duration)
 	last := ""
 	for {
 		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		if token := os.Getenv("TAP_TOKEN"); token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
 		if resp, err := client.Do(req); err == nil {
 			var list []struct {
 				Device string    `json:"device"`

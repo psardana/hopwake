@@ -120,7 +120,7 @@ func New(ctx context.Context, c Config) (*Hook, error) {
 		c.Aliases = os.Getenv("HOPWAKE_API")
 	}
 	if c.Aliases != "" {
-		h.aliases = alias.NewResolver(context.Background(), c.Aliases, 5*time.Second)
+		h.aliases = alias.NewResolver(context.Background(), c.Aliases, os.Getenv("HOPWAKE_API_TOKEN"), 5*time.Second)
 	}
 	return h, nil
 }

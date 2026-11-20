@@ -98,9 +98,14 @@ func (s *server) unwatch(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) recordWatch(w http.ResponseWriter, r *http.Request, device string, until time.Time, note string) {
-	by := r.Header.Get("X-Hopwake-User")
-	if by == "" {
-		by = r.RemoteAddr
+	// Who turned it on is the signed-in person or the token's name, never a
+	// header the caller sets.
+	by := "unknown"
+	if p, ok := principal(r); ok {
+		by = p.Name
+		if !p.Person {
+			by = "token:" + p.Name
+		}
 	}
 	if len(note) > 200 {
 		note = note[:200]

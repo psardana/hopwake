@@ -1,0 +1,26 @@
+# A local OpenID Connect provider for development and demos (ADR 0032).
+# Test users only; the passwords are throwaway values for this machine:
+#   owner@hopwake.test  / hopwake-owner   (viewer and watcher everywhere)
+#   viewer@hopwake.test / hopwake-viewer  (viewer only)
+issuer: http://localhost:5556/dex
+storage:
+  type: memory
+web:
+  http: 0.0.0.0:5556
+oauth2:
+  skipApprovalScreen: true
+enablePasswordDB: true
+staticPasswords:
+  - email: owner@hopwake.test
+    hash: "$2y$10$ld6Q0HDeE3xHqAIVaOiJre2yFkVAo8hIxfLJC2z56aWdI87GKxT7m"
+    username: owner
+    userID: 0b7c1f0e-0000-4000-8000-000000000001
+  - email: viewer@hopwake.test
+    hash: "$2y$10$DKCmcdHxhtvwWeK7T2m0deCq32q6NAu3eLCfqz3iGmvlqmE5sKT0e"
+    username: viewer
+    userID: 0b7c1f0e-0000-4000-8000-000000000002
+staticClients:
+  - id: hopwake
+    secret: hopwake-dev-client-secret
+    name: Hopwake (local)
+    redirectURIs: ["http://localhost:8090/auth/callback"]

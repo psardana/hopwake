@@ -32,14 +32,16 @@ func Parse(s string) (kind, value string, ok bool) {
 
 // Resolver looks aliases up in a list it refreshes from the journey service.
 type Resolver struct {
+	token string
 	url   string
 	mu    sync.RWMutex
 	pairs map[string]string // kind:value → device
 }
 
-// NewResolver follows the alias list at base + "/api/aliases" until ctx ends.
-func NewResolver(ctx context.Context, base string, every time.Duration) *Resolver {
-	r := &Resolver{url: strings.TrimRight(base, "/") + "/api/aliases", pairs: map[string]string{}}
+// NewResolver follows the alias list at base + "/api/aliases" until ctx ends,
+// sending token as a bearer token when it is set (ADR 0032).
+func NewResolver(ctx context.Context, base, token string, every time.Duration) *Resolver {
+	r := &Resolver{url: strings.TrimRight(base, "/") + "/api/aliases", token: token, pairs: map[string]string{}}
 	go r.follow(ctx, every)
 	return r
 }
@@ -64,6 +66,9 @@ func (r *Resolver) follow(ctx context.Context, every time.Duration) {
 	logged := false
 	for {
 		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, r.url, nil)
+		if r.token != "" {
+			req.Header.Set("Authorization", "Bearer "+r.token)
+		}
 		if resp, err := client.Do(req); err == nil {
 			var list []Pair
 			if resp.StatusCode == http.StatusOK && json.NewDecoder(resp.Body).Decode(&list) == nil {
