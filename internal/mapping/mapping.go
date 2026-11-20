@@ -194,7 +194,10 @@ type Proposal struct {
 // pairs give no relations.
 func Propose(pairs []Pair, minPairs int, share float64) Proposal {
 	p := Proposal{Pairs: len(pairs), Relations: []Relation{}, Dropped: []string{}, New: []string{}}
-	if len(pairs) == 0 {
+	// Too few pairs say nothing either way: no relations, and no field is
+	// called dropped or new on so little (an edge whose messages are rare,
+	// like status changes, would otherwise show every field as both).
+	if len(pairs) == 0 || len(pairs) < minPairs {
 		return p
 	}
 	ins, outs := keys(pairs, true), keys(pairs, false)
@@ -202,17 +205,15 @@ func Propose(pairs []Pair, minPairs int, share float64) Proposal {
 	for _, o := range outs {
 		var best *Relation
 		bestIn := ""
-		if len(pairs) >= minPairs {
-			for _, in := range ins {
-				r, ok := relate(pairs, in, o, share)
-				if !ok {
-					continue
-				}
-				// Prefer equal over offset over scale, then the same name, then a better fit.
-				if best == nil || rank(r, in, o) > rank(*best, bestIn, o) {
-					rr := r
-					best, bestIn = &rr, in
-				}
+		for _, in := range ins {
+			r, ok := relate(pairs, in, o, share)
+			if !ok {
+				continue
+			}
+			// Prefer equal over offset over scale, then the same name, then a better fit.
+			if best == nil || rank(r, in, o) > rank(*best, bestIn, o) {
+				rr := r
+				best, bestIn = &rr, in
 			}
 		}
 		if best == nil {

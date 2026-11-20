@@ -97,3 +97,24 @@ func TestPartialRelationNamesTheOddDevice(t *testing.T) {
 	}
 	t.Fatal("no relation for temperature_k")
 }
+
+// Fewer pairs than the minimum decide nothing: no relation, and no field is
+// called dropped or new, even when the fields on both sides are the same.
+func TestTooFewPairsCallNothingDroppedOrNew(t *testing.T) {
+	var pairs []Pair
+	for i := 0; i < 3; i++ {
+		v := Values{"state": "charging", "timestamp": float64(1000 + i)}
+		pairs = append(pairs, Pair{In: v, Out: v})
+	}
+	p := Propose(pairs, 20, 0.95)
+	if p.Pairs != 3 || len(p.Relations) != 0 || len(p.Dropped) != 0 || len(p.New) != 0 {
+		t.Fatalf("3 pairs of 20: %+v", p)
+	}
+	for i := 3; i < 20; i++ {
+		v := Values{"state": "charging", "timestamp": float64(1000 + i)}
+		pairs = append(pairs, Pair{In: v, Out: v})
+	}
+	if p := Propose(pairs, 20, 0.95); len(p.Relations) == 0 || len(p.New) != 0 {
+		t.Fatalf("20 equal pairs: %+v", p)
+	}
+}
