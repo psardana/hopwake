@@ -74,44 +74,63 @@ sources:
 routes:
   - name: measurements
     types: [energy.measurements]
+    color: "#2f6fdb"
     steps:
       - hop: device:device.sent
+        label: Controller
         optional: true
       - hop: mqtt:fleet/+/telemetry
+        label: MQTT
         via: device link
       - hop: kafka:device.measurements
+        label: Measurements topic
         via: mqtt-kafka-bridge
       - hop: hook:measurements-service.received
+        label: Measurements service
         via: measurements-service
       - hop: hook:lvc.stored
+        label: Last values
         via: measurements-service
       - hop: kafka:series.points
+        label: Series points
         via: measurements-service
       - hop: hook:tsdb.stored
+        label: Time-series store
         via: tsdb-ingest
       - hop: hook:api.served
+        label: Measurements API
         via: measurements-api
         optional: true
       - hop: hook:appproxy.served
+        label: App
         via: app-proxy
         optional: true
       - hop: hook:portal.served
+        label: Partner portal
         via: portal-backend
         optional: true
   - name: status
     types: [energy.status]
+    color: "#7a5ae0"
     steps:
       - hop: mqtt:fleet/+/telemetry
+        label: MQTT
       - hop: kafka:device.all
+        label: All messages
         via: mqtt-kafka-bridge
       - hop: kafka:device.status
+        label: Status topic
         via: type-router
   - name: wallbox
     types: [energy.wallbox]
+    color: "#b83c8c"
     steps:
       - hop: mqtt:fleet/+/telemetry
+        label: MQTT
       - hop: kafka:device.all
+        label: All messages
         via: mqtt-kafka-bridge
       - hop: kafka:device.wallbox
+        label: Wallbox topic
         via: type-router
 redact: []

@@ -98,6 +98,20 @@ type TypedRoute struct {
 	Name  string   `yaml:"name"`
 	Types []string `yaml:"types"` // empty: every type (the untyped route)
 	Steps []Step   `yaml:"steps"`
+	// Color is the channel's color in the journey view, "#rrggbb";
+	// optional, routes without one take a color by their order.
+	Color string `yaml:"color"`
+}
+
+// Labels maps each hop that has a label to it.
+func (r TypedRoute) Labels() map[string]string {
+	out := map[string]string{}
+	for _, s := range r.Steps {
+		if s.Label != "" {
+			out[s.Hop] = s.Label
+		}
+	}
+	return out
 }
 
 // Hops returns the route's hop names in order.
@@ -221,6 +235,10 @@ func (c *Config) allSteps() []Step {
 type Step struct {
 	Hop string `yaml:"hop"`
 	Via string `yaml:"via"` // the service between the previous hop and this one; optional
+	// Label is the hop's name in the journey view, in plain words
+	// ("Measurements topic"); optional, the view shortens the hop name
+	// without one.
+	Label string `yaml:"label"`
 	// Mapping is how the service maps fields from the previous hop, as a
 	// person confirmed it: output field → "input", "input + 273.15", ...
 	Mapping map[string]string `yaml:"mapping"`
@@ -664,6 +682,9 @@ func (c *Config) check() error {
 				return fmt.Errorf("%s: types is required (route: is the route for every type)", where)
 			}
 		}
+		if r.Color != "" && !isColor(r.Color) {
+			return fmt.Errorf("%s: color %q is not a #rrggbb color", where, r.Color)
+		}
 		if err := checkSteps(where, r.Steps, known); err != nil {
 			return err
 		}
@@ -734,6 +755,14 @@ func required(steps []Step) bool {
 		}
 	}
 	return false
+}
+
+// isColor reports whether s is a color written as #rrggbb.
+func isColor(s string) bool {
+	if len(s) != 7 || s[0] != '#' {
+		return false
+	}
+	return strings.Trim(strings.ToLower(s[1:]), "0123456789abcdef") == ""
 }
 
 // checkSteps checks one route's steps.

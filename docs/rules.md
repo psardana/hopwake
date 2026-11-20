@@ -260,6 +260,7 @@ route:
 | `hop` | A source's hop name, or a span rule's hop |
 | `via` | The service that carries readings here from the hop before; stops are reported at it |
 | `mapping` | How that service maps fields, as a person confirmed it: output field, then an input field optionally followed by `+ - * /` and a number |
+| `label` | The hop's name in the journey view, in plain words ("Measurements topic"); the hop name is shown beneath it. Optional: without one the view shortens the hop name |
 | `optional` | At the end of a route: happens only on demand (serving a reading to someone who asks); shown when it happens, never a reason for a stop. At the start: a hop only some devices report, such as their own marks; a device that reports it is judged from it. Optional hops come first or last, around at least one required hop. |
 
 A step may also be written as just the hop name.
@@ -287,6 +288,7 @@ A type that no route covers is seen but never judged. The fleet API lists each s
 ignore_types: [sparkplug.NBIRTH, sparkplug.DBIRTH]   # Sparkplug's own messages
 ```
 
+A typed route may set `color: "#2f6fdb"`, the channel's color in the journey view; routes without one take a color by their order.
 
 `route:` stays valid and means every type. Each route is a **channel** in the journey view: the fleet shows how many devices are in trouble on each channel and can be narrowed to one, and the device page has one tab per channel. A device can be healthy on one channel and stopped on another. The Mappings page in the journey view proposes mappings from watched devices' readings, one channel at a time: each channel is paired only on its own message types, since channels that share a hop carry different fields. It shows them as YAML to paste on that route's step; a confirmed mapping belongs to the route it is written on.
 

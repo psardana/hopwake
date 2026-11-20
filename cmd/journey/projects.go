@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"html"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -122,7 +121,8 @@ func (g *guard) projects(names []string) http.HandlerFunc {
 }
 
 // picker is the start page when one journey service serves several
-// projects: a link to each project the person may see.
+// projects: an overview of each project the person may see, drawn by
+// web/projects.html from each project's fleet.
 func (g *guard) picker(names []string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
@@ -135,9 +135,7 @@ func (g *guard) picker(names []string) http.HandlerFunc {
 		}
 		person, ok := g.signin.Session(r)
 		if !ok {
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.WriteHeader(http.StatusUnauthorized)
-			_, _ = fmt.Fprintf(w, signInPage, "/auth/login?next=%2F")
+			serveSmall(w, http.StatusUnauthorized, g.signInHTML("/auth/login?next=%2F"))
 			return
 		}
 		p := access.Principal{Person: true, Name: person.User, Groups: person.Groups}
@@ -152,22 +150,17 @@ func (g *guard) picker(names []string) http.HandlerFunc {
 			http.Redirect(w, r, "/p/"+visible[0]+"/", http.StatusFound)
 			return
 		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		if len(visible) == 0 {
-			w.WriteHeader(http.StatusForbidden)
-			_, _ = w.Write([]byte(notAllowedPage))
+			serveSmall(w, http.StatusForbidden, notAllowedHTML(person.User, ""))
 			return
 		}
-		var b strings.Builder
-		for _, n := range visible {
-			fmt.Fprintf(&b, `<li><a href="/p/%s/">%s</a></li>`, html.EscapeString(n), html.EscapeString(n))
+		page, err := webFiles.ReadFile("web/projects.html")
+		if err != nil {
+			http.Error(w, "no overview page", http.StatusInternalServerError)
+			return
 		}
-		_, _ = fmt.Fprintf(w, pickerPage, html.EscapeString(person.User), b.String())
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		_, _ = w.Write(page)
 	}
 }
-
-const pickerPage = `<!doctype html><meta charset="utf-8"><title>Hopwake</title>
-<body style="font:15px system-ui,sans-serif;max-width:560px;margin:80px auto;color:#1b1d24">
-<h1 style="font-size:22px">Projects</h1><p style="color:#63666f">Signed in as %s</p>
-<ul style="line-height:2">%s</ul>
-<form method="post" action="/auth/logout"><button>Sign out</button></form></body>`

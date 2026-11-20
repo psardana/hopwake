@@ -56,10 +56,10 @@ check "go: tests" sh -c 'go test -count=1 $(go list ./... | grep -v /scenarios/)
 check "go: tests with the race detector" sh -c 'go test -race -count=1 ./internal/... ./cmd/...'
 check "go: builds every command" go build -o /dev/null ./cmd/...
 
-# The journey view is one page; its script must parse.
+# The journey view and the projects overview: their scripts must parse.
 check "page: script parses" node -e '
   const fs = require("fs");
-  for (const f of ["cmd/journey/web/index.html"]) {
+  for (const f of ["cmd/journey/web/index.html", "cmd/journey/web/projects.html"]) {
     const html = fs.readFileSync(f, "utf8");
     for (const [, js] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Function(js);
   }'

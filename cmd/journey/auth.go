@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log"
 	"net/http"
 	"net/url"
@@ -19,10 +18,11 @@ import (
 // session cookie; with neither, or without the role a route needs, it is
 // refused. Nothing is open by default.
 type guard struct {
-	access  *access.File
-	signin  *signin.Signin // nil: people cannot sign in, machine tokens only
-	project string
-	origin  string // scheme://host browsers use; changes must come from it
+	access   *access.File
+	signin   *signin.Signin // nil: people cannot sign in, machine tokens only
+	project  string
+	origin   string // scheme://host browsers use; changes must come from it
+	provider string // the sign-in provider's name for the button, where known
 }
 
 type principalKey struct{}
@@ -51,6 +51,7 @@ func newGuard(ctx context.Context, path string) (*guard, error) {
 			return nil, err
 		}
 		g.origin = u.Scheme + "://" + u.Host
+		g.provider = providerName(cfg.Issuer)
 		log.Printf("sign-in through %s, for %s", cfg.Issuer, cfg.PublicURL)
 	} else {
 		log.Printf("sign-in is not configured: machine tokens only")
@@ -131,16 +132,11 @@ func (g *guard) page(h http.Handler) http.HandlerFunc {
 			// Browsers never send the part after #, which names the view
 			// (#/device/…): a small page adds it before going to sign in.
 			next := "/auth/login?next=" + url.QueryEscape(r.URL.RequestURI())
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.Header().Set("Cache-Control", "no-store")
-			w.WriteHeader(http.StatusUnauthorized)
-			_, _ = fmt.Fprintf(w, signInPage, next)
+			serveSmall(w, http.StatusUnauthorized, g.signInHTML(next))
 			return
 		}
 		if len(g.access.Roles(access.Principal{Person: true, Name: person.User, Groups: person.Groups}, g.project)) == 0 {
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.WriteHeader(http.StatusForbidden)
-			_, _ = w.Write([]byte(notAllowedPage))
+			serveSmall(w, http.StatusForbidden, notAllowedHTML(person.User, g.project))
 			log.Printf("sign-in: %s has no role in %s", person.User, g.project)
 			return
 		}
@@ -168,18 +164,3 @@ func principal(r *http.Request) (access.Principal, bool) {
 	p, ok := r.Context().Value(principalKey{}).(access.Principal)
 	return p, ok
 }
-
-const notAllowedPage = `<!doctype html><meta charset="utf-8"><title>Hopwake</title>
-<body style="font:15px system-ui,sans-serif;max-width:560px;margin:80px auto;color:#1b1d24">
-<h1 style="font-size:22px">You are signed in, but not to this project</h1>
-<p>Ask whoever runs this Hopwake to add you to its access file.</p>
-<form method="post" action="/auth/logout"><button>Sign out</button></form></body>`
-
-// signInPage sends the browser to sign in, keeping the view it asked for.
-const signInPage = `<!doctype html><meta charset="utf-8"><title>Hopwake</title>
-<script>location.replace("/auth/login?next=" + encodeURIComponent(location.pathname + location.search + location.hash))</script>
-<body style="font:15px system-ui,sans-serif;max-width:560px;margin:80px auto;color:#1b1d24"><p><a href="%s">Sign in</a></p></body>`
-
-const signedOutPage = `<!doctype html><meta charset="utf-8"><title>Hopwake</title>
-<body style="font:15px system-ui,sans-serif;max-width:560px;margin:80px auto;color:#1b1d24">
-<h1 style="font-size:22px">Signed out</h1><p><a href="/auth/login">Sign in again</a></p></body>`

@@ -4,20 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hopwake</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235e6ad2'/%3E%3Cpath d='M6 19c3.3 0 3.3-6.5 6.7-6.5S16 19 19.3 19s3.4-6.5 6.7-6.5' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Cpath d='M6 18c3.3-6.5 6.7-6.5 10 0s6.7 6.5 10 0' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg:#fbfbfa; --panel:#ffffff; --line:#ececef; --line2:#f1f1f3; --ink:#1b1c22; --soft:#555965; --quiet:#6b6f7b; --faint:#9a9ea8;
-    --accent:#5e6ad2; --accent-bg:#eff0fb; --warn:#a84a0a; --warn-dot:#c2570c; --warn-bg:#fdf2ea; --ok:#2e7d4f; --ok-bg:#edf6f0;
-    --done:#c9cbd3; --off:#ececef; --well:#f4f4f6; --dot:#1b1c22;
+    --bg:#fbfbfa; --panel:#ffffff; --ink:#17181c; --soft:#4f5361; --quiet:#646875; --hollow:#c3c5ce; --line:#e8e8ec; --line2:#f1f1f3;
+    --brand:#0f766e; --brand-bg:#e3f1ef; --break:#c2570c; --break-ink:#a84a0a; --break-bg:#fdf2ea;
+    --c1:#2f6fdb; --c2:#7a5ae0; --c3:#b83c8c; --c4:#5b7f2a;
     --mono:'JetBrains Mono', ui-monospace, Menlo, monospace;
   }
   :root[data-theme=dark] {
-    --bg:#0f0f12; --panel:#16161b; --line:#25252c; --line2:#1d1d23; --ink:#ececf1; --soft:#b4b6c2; --quiet:#9b9ba8; --faint:#6c6c78;
-    --accent:#8c94ff; --accent-bg:#1c1e33; --warn:#f39a5c; --warn-dot:#f08a4b; --warn-bg:#2a1b12; --ok:#7fc79a; --ok-bg:#15241b;
-    --done:#4a4d5a; --off:#2a2a32; --well:#1d1d23; --dot:#ececf1;
+    --bg:#0e0f11; --panel:#16171a; --ink:#ececf1; --soft:#b4b6c2; --quiet:#9b9ba8; --hollow:#4a4d5a; --line:#26272d; --line2:#1c1d22;
+    --brand:#2dd4bf; --brand-bg:#10302c; --break:#f08a4b; --break-ink:#f39a5c; --break-bg:#2a1b12;
+    --c1:#6ea1ff; --c2:#a994ff; --c3:#e57cc0; --c4:#9cc46a;
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
@@ -25,167 +25,241 @@
   body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
   .mono { font-family: var(--mono); font-size: 12px; }
   button, input, select { font: inherit; color: inherit; }
-  a { color: inherit; text-decoration: none; }
-  svg.i { flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  a { color: var(--brand); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .quiet { color: var(--quiet); }
+  .soft { color: var(--soft); }
+  .bad { color: var(--break-ink); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  svg.i { flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* Frame */
   .app { display: flex; flex-wrap: wrap; min-height: 100%; }
-  nav.side { flex: 0 0 232px; padding: 24px 16px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
-  .brand { display: flex; align-items: center; gap: 10px; padding: 0 8px 20px; font-weight: 600; font-size: 15px; }
-  .brand .t { margin-left: auto; color: var(--quiet); font-size: 12px; font-weight: 400; }
-  .navlink { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; color: var(--soft); cursor: pointer; }
-  .navlink:hover { background: var(--line2); color: var(--ink); }
-  .navlink.on { background: var(--accent-bg); color: var(--ink); font-weight: 500; }
-  .navlink.on svg { color: var(--accent); }
-  .navlink.small { padding: 5px 10px; font-size: 12px; }
-  .sidehead { margin-top: 20px; padding: 0 10px 4px; font-size: 11px; color: var(--quiet); font-weight: 500; }
-  .me { margin-top: auto; padding: 8px 4px 10px; font-size: 12px; color: var(--soft); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; overflow-wrap: anywhere; }
-  .me:not([hidden]) + .tapcard { margin-top: 0; }
-  .projsel { font: inherit; font-size: 11px; color: var(--soft); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 1px 4px; max-width: 120px; }
-  .linkbtn { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; }
-  .tapcard { margin-top: auto; padding: 12px; border: 1px solid var(--line); border-radius: 10px; display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; font-size: 12px; line-height: 1.45; color: var(--soft); }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--done); flex: none; display: inline-block; }
-  .dot.bad { background: var(--warn-dot); }
-  .dot.ok { background: var(--ok); }
-  .dot.hollow { background: transparent; box-shadow: inset 0 0 0 1.5px var(--faint); }
-  main { flex: 999 1 640px; min-width: 0; padding: 28px 48px 56px; }
+  nav.side { flex: 1 0 216px; max-width: 100%; padding: 22px 14px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 0 8px 18px; font-weight: 600; font-size: 15px; color: var(--ink); }
+  .brand:hover { text-decoration: none; }
+  .projrow { display: flex; gap: 6px; margin-bottom: 14px; position: relative; }
+  details.proj { flex: 1; min-width: 0; position: relative; }
+  details.proj > summary, .projname { list-style: none; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-weight: 500; font-size: 13px; cursor: pointer; }
+  .projname { cursor: default; }
+  details.proj > summary::-webkit-details-marker { display: none; }
+  details.proj > summary span, .projname span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .menu { position: absolute; z-index: 5; top: 42px; left: 0; min-width: 100%; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: 0 8px 24px rgba(0,0,0,.08); display: flex; flex-direction: column; }
+  .menu a { padding: 7px 10px; border-radius: 6px; color: var(--ink); font-size: 13px; }
+  .menu a:hover { background: var(--line2); text-decoration: none; }
+  .menu a.on { font-weight: 600; }
+  .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+  .sdot { flex: none; width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .sdot span { width: 9px; height: 9px; border-radius: 50%; background: var(--brand); }
+  .sdot.warn span { background: var(--bg); box-shadow: inset 0 0 0 2px var(--break); }
+  .status { margin: -6px 0 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-size: 12px; line-height: 1.5; color: var(--soft); display: flex; flex-direction: column; gap: 8px; }
+  .status b { color: var(--ink); font-weight: 600; }
+  .navlink { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border-radius: 8px; color: var(--soft); }
+  .navlink:hover { background: var(--line2); color: var(--ink); text-decoration: none; }
+  .navlink.on { background: var(--brand-bg); color: var(--ink); font-weight: 500; }
+  .navlink.on svg { color: var(--brand); }
+  .navlink.small { height: 30px; font-size: 12px; font-family: var(--mono); }
+  .sidehead { margin-top: 22px; padding: 0 10px 6px; font-size: 11px; color: var(--quiet); font-weight: 500; }
+  .me { margin-top: auto; padding: 24px 10px 0; font-size: 12px; color: var(--quiet); display: flex; gap: 8px; flex-wrap: wrap; overflow-wrap: anywhere; }
+  .linkbtn { background: none; border: 0; padding: 0; color: var(--brand); font: inherit; cursor: pointer; }
+  main { flex: 999 1 640px; min-width: 0; padding: 24px 48px 64px; }
   .top { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 36px; }
-  .search { flex: 0 1 380px; height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--faint); }
+  .search { flex: 0 1 400px; height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--quiet); }
   .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); }
   kbd { font-family: inherit; font-size: 11px; color: var(--quiet); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
   .btn { height: 38px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
-  .btn:hover { border-color: var(--faint); }
+  .btn:hover { border-color: var(--hollow); }
   .btn.icon { width: 38px; padding: 0; justify-content: center; }
-  .content { display: flex; flex-direction: column; gap: 28px; max-width: 1240px; }
-  .quiet { color: var(--quiet); }
+  .content { display: flex; flex-direction: column; gap: 40px; max-width: 1200px; }
   .eyebrow { margin: 0 0 8px; font-size: 13px; color: var(--quiet); }
   h1 { margin: 0; font-size: 30px; line-height: 1.2; font-weight: 600; letter-spacing: -0.4px; }
-  h1.mono { font-size: 22px; letter-spacing: 0; }
   h2 { margin: 0; font-size: 15px; font-weight: 600; }
   .lede { margin: 10px 0 0; font-size: 15px; line-height: 1.55; color: var(--soft); max-width: 780px; }
-  .chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 500; background: var(--line2); color: var(--soft); white-space: nowrap; }
-  .chip.bad { background: var(--warn-bg); color: var(--warn); font-weight: 600; }
-  .chip.ok { background: var(--ok-bg); color: var(--ok); }
-  .chip.shape { background: var(--accent-bg); color: var(--accent); }
-  .chip .dot { width: 6px; height: 6px; }
-  .panel { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
-  .card { border: 1px solid var(--line); border-radius: 16px; background: var(--panel); padding: 24px; }
-  .card h2 { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-  .card h2 svg { color: var(--accent); }
-  .cols { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
-  /* Channels */
-  .chans { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 4px; }
-  .chan { flex: 1 0 180px; max-width: 280px; text-align: left; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); padding: 14px 16px; cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
-  .chan:hover { border-color: var(--faint); }
-  .chan.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-  .chan .cn { display: flex; align-items: center; gap: 8px; font-weight: 600; }
-  .chan .cn svg { color: var(--quiet); }
-  .chan.on .cn svg { color: var(--accent); }
-  .chan .cm { font-size: 12px; color: var(--quiet); }
-  .chan .cs { font-size: 12px; font-weight: 500; color: var(--ok); }
-  .chan .cs.bad { color: var(--warn); }
-  .meter { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: var(--line2); }
-  .meter span { display: block; height: 100%; }
+  .hint { margin: 2px 0 12px; font-size: 13px; color: var(--quiet); }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }
+  .tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--soft); white-space: nowrap; }
+  .pill { font-size: 11px; padding: 1px 8px; border-radius: 6px; background: var(--line2); color: var(--soft); }
+  .err { padding: 12px 14px; border-radius: 10px; background: var(--break-bg); color: var(--break-ink); }
+  .empty { padding: 14px 4px; color: var(--quiet); border-top: 1px solid var(--line2); }
+  .rule { border-top: 1px solid var(--line); padding-top: 20px; }
+
+  /* State marks: told apart by shape */
+  .mk { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--ink); }
+  .mk.hollow { background: var(--bg); border: 1.5px solid var(--hollow); }
+  .mk.opt { width: 10px; height: 10px; background: var(--bg); border: 1.5px dotted var(--hollow); }
+  .mk.next { background: var(--bg); border: 2px solid var(--break); }
+  .mk.cross { width: 14px; height: 14px; background: var(--break-bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2.5 2.5l5 5M7.5 2.5l-5 5' stroke='%23c2570c' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") center / 70% no-repeat; border: 2px solid var(--break); }
+  .mk.cut { background: var(--bg); border: 2px solid var(--break); }
+  .mk.silent { background: var(--bg); border: 2px dotted var(--quiet); }
+  .mk.wait { background: linear-gradient(90deg, var(--quiet) 50%, var(--bg) 50%); border: 1.5px solid var(--quiet); }
+
+  /* The route: Hopwake's signature drawing */
+  .strip { display: grid; }
+  .hp { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; padding-top: 20px; }
+  .hp .ln { position: absolute; top: 25px; left: 50%; width: 100%; border-top: 2px solid var(--line); }
+  .hp .ln.ch { border-top-color: var(--chc); }
+  .hp .ln.cut { border-top: 2px dashed var(--break); }
+  .hp .ln.dot { border-top: 2px dotted var(--hollow); }
+  .hp .svc { position: absolute; top: 0; left: 50%; width: 100%; padding: 0 10px; font-size: 10.5px; color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+  a.svc:hover { color: var(--brand); text-decoration: none; }
+  .hp .svc.bad { color: var(--break-ink); font-weight: 600; }
+  .hp .x { position: absolute; top: 19px; left: 100%; transform: translateX(-50%); width: 14px; height: 14px; border-radius: 50%; background: var(--bg); display: flex; align-items: center; justify-content: center; z-index: 2; color: var(--break); }
+  .hp .hb { display: flex; flex-direction: column; align-items: center; min-width: 0; max-width: 100%; padding: 0 2px; border: 0; background: none; cursor: pointer; text-align: center; }
+  .hp .hb .mk { position: relative; z-index: 1; margin-top: 0; }
+  .hp .hb .mk.cross { margin-top: -1px; }
+  .hp .hb .mk.opt { margin-top: 1px; }
+  .hp.sel .hb .mk { box-shadow: 0 0 0 3px var(--bg), 0 0 0 4.5px var(--brand); }
+  .hp .nm { margin-top: 10px; font-size: 11.5px; font-weight: 500; line-height: 1.3; }
+  .hp .nm.dim { color: var(--soft); font-weight: 400; }
+  .hp .id { max-width: 100%; font: 10.5px var(--mono); color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hp .meta { margin-top: 4px; font-size: 11.5px; line-height: 1.3; color: var(--quiet); }
+  .hp .meta.bad { color: var(--break-ink); font-weight: 600; }
+  .hp .meta a { font-weight: 500; }
+  .big .hp { padding-top: 24px; }
+  .big .hp .ln { top: 31px; }
+  .big .hp .x { top: 24px; width: 18px; height: 18px; }
+  .big .hp .hb .mk { width: 16px; height: 16px; }
+  .big .hp .hb .mk.cross { width: 18px; height: 18px; }
+  .big .hp .hb .mk.opt, .big .hp .hb .mk.hollow { width: 14px; height: 14px; margin-top: 1px; }
+  .big .hp .nm { font-size: 13px; margin-top: 12px; }
+  .big .hp .id { font-size: 11px; }
+  .big .hp .svc { font-size: 11px; }
+
   /* Fleet */
-  .list { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); overflow: hidden; }
-  .prob { display: flex; align-items: center; gap: 16px; padding: 16px 20px; border-bottom: 1px solid var(--line2); cursor: pointer; }
-  .prob:hover { background: var(--line2); }
-  .prob .dev { flex: 0 0 120px; font: 500 13px var(--mono); overflow: hidden; text-overflow: ellipsis; }
-  .prob .what { flex: 1 1 240px; min-width: 0; }
-  .prob .where { display: block; font-weight: 500; }
-  .prob .why { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--quiet); margin-top: 2px; }
-  .tag { font-size: 11px; font-weight: 500; padding: 1px 8px; border-radius: 6px; background: var(--well); color: var(--soft); }
-  .segs { flex: 0 0 150px; display: flex; gap: 3px; }
-  .segs span { flex: 1; height: 6px; border-radius: 3px; background: var(--line2); }
-  .prob .since { flex: 0 0 64px; text-align: right; font-size: 13px; color: var(--quiet); }
-  .listfoot { display: flex; align-items: center; gap: 16px; padding: 14px 20px; color: var(--quiet); font-size: 13px; background: var(--bg); }
-  .fold { display: flex; align-items: center; gap: 10px; width: 100%; padding: 14px 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); cursor: pointer; text-align: left; }
-  aside.stops { flex: 1 1 300px; min-width: 260px; max-width: 360px; }
-  .barrow { margin-bottom: 14px; font-size: 13px; }
-  .barrow div:first-child { display: flex; justify-content: space-between; margin-bottom: 6px; }
+  .chrow { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; padding: 14px 0 18px; border-top: 1px solid var(--line2); }
+  .chlabel { flex: 0 0 132px; padding-top: 14px; text-align: left; border: 0; background: none; cursor: pointer; }
+  .chlabel b { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .chlabel.on b { text-decoration: underline; text-decoration-color: var(--brand); text-underline-offset: 4px; text-decoration-thickness: 2px; }
+  .chlabel span { display: block; font-size: 12px; color: var(--quiet); margin-top: 2px; }
+  .chlabel span.bad { color: var(--break-ink); font-weight: 600; margin-top: 6px; }
+  .chlabel span.ok { margin-top: 6px; }
+  .chstrip { flex: 1 1 560px; min-width: 0; overflow-x: auto; }
+  .filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--soft); }
+  .prob { display: grid; grid-template-columns: 20px minmax(0, 1fr) 130px 190px 52px 16px; gap: 16px; align-items: center; width: 100%; padding: 14px 4px; border: 0; border-top: 1px solid var(--line2); background: none; color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
+  a.prob:hover, button.prob:hover { background: var(--line2); text-decoration: none; }
+  .prob .mk { width: 16px; height: 16px; margin: auto; }
+  .prob .t { display: block; font-weight: 500; }
+  .prob .d { display: block; font-size: 13px; color: var(--quiet); overflow-wrap: anywhere; }
+  .prob .who { min-width: 0; font-size: 13px; }
+  .prob .who .mono { display: block; font-size: 11px; color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .prob .at { font: 12px var(--mono); color: var(--quiet); text-align: right; }
+  .sub { padding: 0 0 6px 40px; background: var(--line2); }
+  .sub a { display: flex; gap: 16px; padding: 7px 4px; font-size: 13px; color: var(--ink); }
+  .sub a:hover { text-decoration: none; background: var(--line); }
+  .line { display: grid; grid-template-columns: 64px 150px minmax(0, 1fr); gap: 16px; padding: 10px 4px; border-top: 1px solid var(--line2); font-size: 13px; }
+  .fold { display: flex; align-items: center; gap: 10px; width: 100%; padding: 14px 4px; border: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: none; color: var(--ink); text-align: left; cursor: pointer; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 0 12px; height: 38px; border-top: 1px solid var(--line2); white-space: nowrap; }
+  th { color: var(--quiet); font-weight: 500; font-size: 12px; height: 32px; border-top: 0; }
+  tbody tr[data-d], tbody tr[data-w] { cursor: pointer; }
+  tbody tr[data-d]:hover td, tbody tr[data-w]:hover td { background: var(--line2); }
+
   /* Device */
-  .crumb { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--quiet); }
-  .crumb a { display: flex; align-items: center; gap: 6px; color: var(--soft); }
+  .crumb { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--quiet); margin-bottom: -20px; }
+  .idline { margin: 0 0 10px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; font-size: 13px; color: var(--quiet); }
+  .idline .dev { font: 500 15px var(--mono); color: var(--ink); }
   .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; }
   .tab { border: 0; background: none; padding: 10px 14px; color: var(--quiet); cursor: pointer; display: flex; align-items: center; gap: 8px; white-space: nowrap; border-bottom: 2px solid transparent; margin-bottom: -1px; }
-  .tab.on { color: var(--ink); font-weight: 500; border-bottom-color: var(--accent); }
-  .tab .n { font-size: 12px; color: var(--faint); font-weight: 400; }
-  .types { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: var(--quiet); }
-  .route { display: flex; overflow-x: auto; padding: 30px 12px 22px; }
-  .hop { flex: 1 0 104px; display: flex; flex-direction: column; align-items: center; position: relative; background: none; border: 0; padding: 0 4px; cursor: pointer; text-align: center; }
-  .hop .link { position: absolute; top: 22px; left: 50%; width: 100%; border-top: 2px solid var(--off); }
-  .hop .link.done { border-top-color: var(--done); }
-  .hop .link.cut { border-top: 2px dashed var(--warn-dot); }
-  .hop .via { position: absolute; top: -22px; left: 50%; width: 100%; padding: 0 8px; text-align: center; font: 10px var(--mono); color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .hop .via.bad { color: var(--warn); font: 600 11px Inter, sans-serif; }
-  .ring { width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; position: relative; z-index: 1; background: var(--panel); border: 1px dashed var(--done); color: var(--faint); }
-  .ring.done { background: var(--well); border: 1px solid var(--done); color: var(--ink); }
-  .ring.next { border: 1.5px solid var(--warn-dot); color: var(--warn); background: var(--panel); }
-  .hop.sel .ring { box-shadow: 0 0 0 3px var(--accent-bg), 0 0 0 4px var(--accent); }
-  .hop .k { margin-top: 12px; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; line-height: 1.3; }
-  .hop .k.dim { color: var(--faint); }
-  .hop .m { font-size: 11px; color: var(--faint); margin-top: 2px; }
-  .hop .m.bad { color: var(--warn); }
-  .nums { display: flex; gap: 28px; flex-wrap: wrap; margin-bottom: 12px; }
-  .nums b { display: block; font-size: 26px; font-weight: 600; }
-  .nums b.bad { color: var(--warn); }
+  .tab.on { color: var(--ink); font-weight: 500; }
+  .tab .mk { width: 9px; height: 9px; }
+  .tab .mk.cross, .tab .mk.cut { width: 10px; height: 10px; }
+  .tab .n { font-size: 12px; color: var(--quiet); font-weight: 400; }
+  .types { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; font-size: 12px; color: var(--quiet); }
+  .route { overflow-x: auto; }
+  .route .strip { min-width: 960px; }
+  .rail { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--line); text-align: center; font-size: 11px; color: var(--quiet); }
+  .rail.to { border-top-color: var(--brand); margin-left: 10px; }
+  .rail .mono { font-size: 11px; }
+  .at-break { position: relative; margin-top: 22px; padding-left: 18px; max-width: 780px; }
+  .at-break .lead { position: absolute; left: 0; width: 0; border-left: 1.5px solid var(--break); }
+  .at-break .lead.q { border-left: 1.5px dotted var(--quiet); }
+  .at-break h2 { color: var(--break-ink); }
+  .at-break h2.q { color: var(--ink); }
+  .facts { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 10px 16px; margin-top: 14px; font-size: 13px; }
+  .facts > span:nth-child(odd) { color: var(--quiet); }
+  .diff { display: flex; flex-direction: column; margin-top: 6px; font: 12px/1.6 var(--mono); }
+  .diff .rem { color: var(--break-ink); }
+  .diff .add, .diff .ret { color: var(--soft); }
+  .nums { display: flex; gap: 40px; flex-wrap: wrap; align-items: flex-end; }
+  .nums b { display: block; font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .nums b.bad { color: var(--break-ink); }
   .nums span { font-size: 12px; color: var(--quiet); }
+  .hopfacts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 16px; font-size: 13px; }
+  .hopfacts div > span:first-child { display: block; font-size: 12px; color: var(--quiet); }
+  .fields { display: flex; flex-direction: column; gap: 2px; font-family: var(--mono); font-size: 12px; }
+  .fields .add { color: var(--ink); }
+  .fields .rem { color: var(--break-ink); text-decoration: line-through; }
+  .fields .same { color: var(--quiet); }
+  details.more > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); cursor: pointer; }
+  details.more > summary::-webkit-details-marker { display: none; }
+  details.more[open] > summary { border-bottom-color: transparent; }
   .grid { overflow-x: auto; }
-  .grow { display: grid; align-items: center; height: 32px; border-top: 1px solid var(--line2); font-size: 13px; }
-  .grow.head { height: auto; min-height: 30px; padding: 4px 0; line-height: 1.25; color: var(--quiet); font-size: 11px; border-top-color: var(--line); }
-  .grow.head > span { overflow-wrap: break-word; }
+  .grow { display: grid; align-items: center; height: 32px; border-top: 1px solid var(--line2); font-size: 12px; }
+  .grow.head { height: auto; min-height: 30px; padding: 4px 0; line-height: 1.25; color: var(--quiet); font-size: 11px; border-top: 0; border-bottom: 1px solid var(--line); }
   .grow.pick { cursor: pointer; }
   .grow.pick:hover, .grow.pick.on { background: var(--line2); }
   .cell { width: 9px; height: 9px; border-radius: 50%; margin: auto; }
-  .cell.rej { width: auto; height: auto; border-radius: 0; color: var(--warn); font-weight: 600; line-height: 1; }
-  pre.payload { margin: 4px 0 0; padding: 8px; border-radius: 6px; background: var(--well); font-family: var(--mono); font-size: 11px; white-space: pre-wrap; word-break: break-all; }
-  .linkish { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; }
-  .fields { display: flex; flex-direction: column; gap: 2px; font-family: var(--mono); font-size: 12px; }
-  .fields .add { color: var(--ink); }
-  .fields .rem { color: var(--warn); text-decoration: line-through; }
-  .fields .same { color: var(--quiet); }
+  .cell.rej { width: auto; height: auto; border-radius: 0; color: var(--break-ink); font-weight: 600; line-height: 1; }
+  pre.payload { margin: 4px 0 0; padding: 8px; border-radius: 6px; background: var(--line2); font-family: var(--mono); font-size: 11px; white-space: pre-wrap; word-break: break-all; }
+  .side { flex: 1 1 280px; min-width: 0; padding-left: 20px; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
+  .cols { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
   dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; font-size: 13px; }
   dt { color: var(--quiet); }
   dd { margin: 0; text-align: right; font-family: var(--mono); font-size: 12px; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { text-align: left; padding: 0 16px; height: 40px; border-top: 1px solid var(--line2); white-space: nowrap; }
-  th { color: var(--quiet); font-weight: 500; font-size: 12px; height: 34px; border-top: 0; }
-  tbody tr { cursor: pointer; }
-  tbody tr:hover td { background: var(--line2); }
-  details.more { border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
-  details.more > summary { padding: 18px 24px; font-weight: 500; cursor: pointer; }
-  details.more > div { padding: 0 24px 24px; display: flex; flex-direction: column; gap: 20px; }
-  .empty { padding: 18px 20px; color: var(--quiet); }
-  .err { padding: 12px 14px; border-radius: 10px; background: var(--warn-bg); color: var(--warn); }
+
+  /* Mappings and aggregates, opened from the route */
+  .edge { display: flex; flex-direction: column; gap: 12px; padding: 18px 0; border-top: 1px solid var(--line); }
+  .edge.hl { background: linear-gradient(var(--brand-bg), var(--brand-bg)) no-repeat 0 0 / 100% 3px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 500; background: var(--line2); color: var(--soft); white-space: nowrap; }
+  .chip.bad { background: var(--break-bg); color: var(--break-ink); }
+  .chip.ok { background: var(--brand-bg); color: var(--brand); }
+  .meter { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: var(--line2); }
+  .meter span { display: block; height: 100%; }
+
   @media (max-width: 760px) {
-    nav.side { flex-basis: 100%; border-right: 0; border-bottom: 1px solid var(--line); padding: 16px; }
-    .tapcard { display: none; }
-    main { padding: 20px 16px 40px; }
-    .prob { flex-wrap: wrap; } .segs { flex-basis: 100%; order: 3; }
+    nav.side { flex-basis: 100%; flex-direction: row; flex-wrap: wrap; align-items: center; border-right: 0; border-bottom: 1px solid var(--line); padding: 12px 16px; gap: 8px; }
+    .brand { padding: 0 8px 0 0; }
+    .projrow { flex: 1 1 200px; margin: 0; }
+    .status { flex-basis: 100%; margin: 0; }
+    #navFleet, .sidehead, #recent, .me { display: none; }
+    main { padding: 16px 16px 40px; }
+    .top { margin-bottom: 24px; }
     h1 { font-size: 24px; }
+    .content { gap: 32px; }
+    .prob { grid-template-columns: 20px minmax(0, 1fr) 16px; }
+    .prob .tg, .prob .at { display: none; }
+    .prob .who { grid-column: 2; font-size: 12px; } .prob .who .mono { display: inline; margin-left: 6px; }
+    .prob > svg { grid-column: 3; grid-row: 1 / span 2; }
+    .line { grid-template-columns: 52px minmax(0, 1fr); } .line .w { display: none; }
+    .chlabel { flex-basis: 100%; padding-top: 0; }
+    /* The device's route runs top to bottom, the facts at the break. */
+    .route .strip { display: flex !important; flex-direction: column; min-width: 0; }
+    .route .hp { flex-direction: row; align-items: flex-start; text-align: left; padding: 0 0 18px 32px; min-height: 58px; }
+    .route .hp .ln { top: 14px; left: 8px; width: 0; height: 100%; border-top: 0 !important; border-left: 2px solid var(--line); }
+    .route .hp .ln.ch { border-left-color: var(--chc); }
+    .route .hp .ln.cut { border-left: 2px dashed var(--break); }
+    .route .hp .ln.dot { border-left: 2px dotted var(--hollow); }
+    .route .hp .x { left: 9px; top: calc(100% - 18px); transform: translate(-50%, 0); }
+    .route .hp .svc { position: absolute; top: auto; bottom: 2px; left: 32px; width: auto; padding: 0; text-align: left; }
+    .route .hp .hb { flex-direction: column; align-items: flex-start; text-align: left; padding: 0; }
+    .route .hp .hb .mk { position: absolute; left: 0; top: 4px; }
+    .route .hp .hb .mk.hollow, .route .hp .hb .mk.opt { left: 1px; top: 5px; }
+    .route .hp .nm { margin-top: 0; }
+    .route .rail { display: none; }
+    .at-break { margin: 0 0 18px; padding-left: 14px; }
+    .facts { grid-template-columns: 1fr; gap: 2px; } .facts > span:nth-child(even) { margin-bottom: 8px; }
+    .side { padding-left: 0; border-left: 0; }
   }
 </style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="i-fleet" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
-  <symbol id="i-map" viewBox="0 0 24 24"><path d="M4 7h10M4 17h10"/><path d="M14 7c4 0 4 10 0 10"/><circle cx="18.5" cy="12" r="1.5"/></symbol>
-  <symbol id="i-agg" viewBox="0 0 24 24"><path d="M4 6h4M4 12h4M4 18h4"/><path d="M8 6l8 6-8 6M8 12h8"/><circle cx="18" cy="12" r="2"/></symbol>
-  <symbol id="i-device" viewBox="0 0 24 24"><path d="M7 7h10v10H7z M9 3v4 M15 3v4 M9 17v4 M15 17v4 M3 9h4 M3 15h4 M17 9h4 M17 15h4"/></symbol>
-  <symbol id="i-mqtt" viewBox="0 0 24 24"><path d="M12 13v8 M8.5 9.5a5 5 0 0 1 7 0 M5.6 6.6a9 9 0 0 1 12.8 0 M12 11.5v.5"/></symbol>
-  <symbol id="i-kafka" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z M3 13l9 5 9-5 M3 17.5l9 4.5 9-4.5"/></symbol>
-  <symbol id="i-service" viewBox="0 0 24 24"><path d="M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6 M12 2v3 M12 19v3 M2 12h3 M19 12h3 M4.9 4.9l2.1 2.1 M17 17l2.1 2.1 M4.9 19.1L7 17 M17 7l2.1-2.1"/></symbol>
-  <symbol id="i-store" viewBox="0 0 24 24"><path d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6 M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
-  <symbol id="i-api" viewBox="0 0 24 24"><path d="M8 4c-2 0-3 1-3 3v2c0 1.5-1 3-2 3 1 0 2 1.5 2 3v2c0 2 1 3 3 3 M16 4c2 0 3 1 3 3v2c0 1.5 1 3 2 3-1 0-2 1.5-2 3v2c0 2-1 3-3 3"/></symbol>
-  <symbol id="i-app" viewBox="0 0 24 24"><path d="M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M11 18h2"/></symbol>
-  <symbol id="i-portal" viewBox="0 0 24 24"><path d="M3 4h18v12H3z M8 20h8 M12 16v4"/></symbol>
-  <symbol id="i-channel" viewBox="0 0 24 24"><path d="M4 7h16 M4 12h16 M4 17h10"/></symbol>
-  <symbol id="i-all" viewBox="0 0 24 24"><path d="M3 12c3-6 6-6 9 0s6 6 9 0"/></symbol>
-  <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></symbol>
-  <symbol id="i-warn" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/></symbol>
-  <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.7.6 1 1.4 1 2.5h6c0-1.1.3-1.9 1-2.5A6 6 0 0 0 12 3z"/></symbol>
-  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-mark" viewBox="0 0 24 24"><path d="M3 13c3-6 6-6 9 0s6 6 9 0"/><circle cx="3" cy="13" r="1.8" fill="currentColor" stroke="none"/><circle cx="21" cy="13" r="1.8" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-fleet" viewBox="0 0 24 24"><path d="M3 12h4M10 12h4M17 12h4"/><circle cx="7" cy="12" r="1.6"/><circle cx="14" cy="12" r="1.6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 10 10"><path d="M2 2l6 6M8 2l-6 6" stroke-width="2"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1"/><path d="M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></symbol>
-  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></symbol>
   <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
@@ -193,30 +267,32 @@
 </svg>
 <div class="app">
   <nav class="side" aria-label="Main">
-    <div class="brand">
-      <svg class="i" width="22" height="22" style="color:var(--accent)" aria-hidden="true"><use href="#i-all"/></svg>
-      Hopwake <span class="t" id="tenant"></span>
+    <a class="brand" href="#/"><svg class="i" width="22" height="22" style="color:var(--brand)" aria-hidden="true"><use href="#i-mark"/></svg>Hopwake</a>
+    <div class="projrow">
+      <div class="projname" id="proj"><span id="tenant"></span></div>
+      <button type="button" class="sdot" id="sdot" aria-expanded="false" aria-controls="status" aria-label="Hopwake's view of the pipeline"><span></span></button>
     </div>
-    <a class="navlink" id="navFleet" href="#/"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-fleet"/></svg>Fleet</a>
-    <a class="navlink" id="navMappings" href="#/mappings"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-map"/></svg>Mappings</a>
-    <a class="navlink" id="navAggregates" href="#/aggregates"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-agg"/></svg>Aggregates</a>
+    <div class="status" id="status" hidden></div>
+    <a class="navlink" id="navFleet" href="#/"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-fleet"/></svg>Fleet</a>
     <div class="sidehead" id="recentHead" hidden>Recent</div>
     <div id="recent"></div>
     <div class="me" id="me" hidden></div>
-    <div class="tapcard" id="tapcard"></div>
   </nav>
   <main>
     <div class="top">
       <label class="search">
         <svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-search"/></svg>
-        <input id="q" aria-label="Find a device" placeholder="Find a device" autocomplete="off" list="deviceList">
+        <span class="sr">Find a device</span>
+        <input id="q" placeholder="Find a device, serial or system ID" autocomplete="off" list="deviceList">
         <kbd>⌘K</kbd>
       </label>
       <datalist id="deviceList"></datalist>
       <span style="flex:1"></span>
-      <select class="btn" id="window" aria-label="Time window">
-        <option value="15m">Last 15 minutes</option><option value="1h">Last hour</option><option value="6h">Last 6 hours</option><option value="24h">Last 24 hours</option><option value="168h">Last 7 days</option><option value="720h">Last 30 days</option>
-      </select>
+      <label><span class="sr">Time window</span>
+        <select class="btn" id="window">
+          <option value="15m">Last 15 minutes</option><option value="1h">Last hour</option><option value="6h">Last 6 hours</option><option value="24h">Last 24 hours</option><option value="168h">Last 7 days</option><option value="720h">Last 30 days</option>
+        </select>
+      </label>
       <button class="btn icon" id="themeBtn" type="button" aria-label="Switch light and dark"><svg class="i" width="15" height="15" aria-hidden="true"><use href="#i-moon"/></svg></button>
     </div>
     <div class="content" id="view"><div class="empty">Loading…</div></div>
@@ -225,32 +301,34 @@
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const icon = (name, size = 18, style = '') => `<svg class="i" width="${size}" height="${size}" aria-hidden="true"${style ? ` style="${style}"` : ''}><use href="#i-${name}"/></svg>`;
-// A session that has ended sends the person to sign in again, back to this view.
+const icon = (name, size = 16, style = '') => `<svg class="i" width="${size}" height="${size}" aria-hidden="true"${style ? ` style="${style}"` : ''}><use href="#i-${name}"/></svg>`;
 // The project this view belongs to: served under /p/<project>/, or at the root.
 const BASE = (location.pathname.match(/^\/p\/[^/]+/) || [''])[0];
+// A session that has ended sends the person to sign in again, back to this view.
 const signIn = () => { location.href = '/auth/login?next=' + encodeURIComponent(BASE + '/' + location.hash); };
 const get = async p => { const r = await fetch(p.startsWith('/api/') ? BASE + p : p); if (r.status === 401) { signIn(); throw new Error('sign in'); } if (!r.ok) throw new Error(`${r.status} ${await r.text()}`); return r.json(); };
 // Who is signed in and what they may do here (ADR 0032).
 let me = { user: '', roles: [] };
 const canWatch = () => me.roles.includes('watcher');
 fetch(BASE + '/api/me').then(r => r.ok ? r.json() : null).then(m => { if (m) { me = m; renderMe(); if (location.hash.startsWith('#/device/') && canWatch()) route(); } }).catch(() => {});
-// Several projects: the name in the header switches between them.
+// Several projects: the name opens a menu of them and of the overview.
 fetch('/api/projects').then(r => r.ok ? r.json() : []).then(list => {
   if (!Array.isArray(list) || list.length < 2) return;
-  const here = BASE.slice(3);
-  const sel = document.createElement('select');
-  sel.className = 'projsel'; sel.setAttribute('aria-label', 'Project');
-  sel.innerHTML = list.map(n => `<option value="${esc(n)}"${n === here ? ' selected' : ''}>${esc(n)}</option>`).join('');
-  sel.onchange = () => { location.href = '/p/' + encodeURIComponent(sel.value) + '/'; };
-  const t = document.getElementById('tenant'); t.replaceWith(sel); sel.id = 'tenant';
+  const here = decodeURIComponent(BASE.slice(3));
+  const d = document.createElement('details');
+  d.className = 'proj';
+  d.innerHTML = `<summary aria-label="Project"><span id="tenant">${esc(here)}</span>${icon('down', 14, 'margin-left:auto;color:var(--quiet)')}</summary>
+    <div class="menu"><a href="/">All projects</a><hr>${list.map(n => `<a href="/p/${encodeURIComponent(n)}/"${n === here ? ' class="on"' : ''}>${esc(n)}</a>`).join('')}</div>`;
+  $('proj').replaceWith(d); d.id = 'proj';
+  document.addEventListener('click', e => { if (!d.contains(e.target)) d.open = false; });
 }).catch(() => {});
 function renderMe() {
-  const el = document.getElementById('me');
-  if (!el || !me.user) return;
-  el.innerHTML = `<span class="mono" title="${esc(me.roles.join(', '))} in ${esc(me.project || '')}">${esc(me.user)}</span><form method="post" action="/auth/logout" style="display:inline"><button class="linkbtn" type="submit">Sign out</button></form>`;
-  el.hidden = false;
+  if (!me.user) return;
+  $('me').innerHTML = `<span class="mono" title="${esc(me.roles.join(', '))} in ${esc(me.project || '')}">${esc(me.user)}</span><form method="post" action="/auth/logout" style="display:inline"><button class="linkbtn" type="submit">Sign out</button></form>`;
+  $('me').hidden = false;
 }
+$('sdot').onclick = () => { const open = $('status').hidden; $('status').hidden = !open; $('sdot').setAttribute('aria-expanded', open); };
+
 const time = iso => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const hm = iso => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const ago = iso => { const s = Math.max(0, Math.round((Date.now() - new Date(iso)) / 1000)); return s < 60 ? `${s} s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 172800 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`; };
@@ -266,27 +344,18 @@ const hopShort = h => {
   const parts = hopWhere(h).split('.');
   return parts.length >= 3 ? parts.slice(1, -1).join('.') : parts.pop();
 };
-// The picture for a hop, from its kind and, for hooks, what the hop does.
-const hopIcon = h => {
-  const k = hopKind(h), w = hopWhere(h);
-  if (k === 'device') return 'device';
-  if (k === 'mqtt') return 'mqtt';
-  if (k === 'kafka') return 'kafka';
-  if (/stored?$|\.saved?$|\.written$/.test(w)) return 'store';
-  if (/portal/.test(w)) return 'portal';
-  if (/app/.test(w) && /served$/.test(w)) return 'app';
-  if (/served$/.test(w)) return 'api';
-  return 'service';
-};
 const typeShort = t => (t || '').split('.').pop();
 const title = s => s ? s[0].toUpperCase() + s.slice(1) : s;
 // A profile name as words: ems-controller → EMS controller.
 const kindName = k => k === 'base' ? 'Other devices' : k.split('-').map((w, i) => w.length <= 3 ? w.toUpperCase() : i ? w : title(w)).join(' ');
+// An alias kind as words: systemId → system ID.
+const aliasKind = k => k.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/\bid\b/, 'ID');
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const names = list => list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0] || '';
 const BAD = new Set(['stopped', 'silent']);
+const PALETTE = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)'];
 const openGroups = new Set();
-let selKind = null;
-let fleet = null, current = null, selHop = null, timer = null, selJourney = null, selRoute = null, shownRoute = null, showHealthy = false;
+let selKind = null, fleet = null, windowsNow = null, aliases = [], current = null, selHop = null, timer = null, selJourney = null, selRoute = null, shownRoute = null, showHealthy = false, hopFilter = null, diffAll = false;
 const journeyCache = {};
 
 // Theme: follows the system; a manual choice is remembered in this browser.
@@ -304,19 +373,23 @@ function pickChannel(c) { selChannel = c; try { c ? localStorage.setItem('hopwak
 const win = () => $('window').value;
 const winWords = () => $('window').selectedOptions[0].textContent.toLowerCase();
 
-function stateChip(state, after, expected, at, rejected) {
-  if (state === 'stopped') return `<span class="chip bad">${icon('warn', 12)}${rejected && at ? `Rejected at ${esc(at)}` : rejected ? 'Rejected' : at ? `Stops at ${esc(at)}` : after ? `Stops after ${esc(hopShort(after))}` : 'Stopped'}</span>`;
-  if (state === 'unsure') return '<span class="chip" title="the tap did not fully watch a hop this verdict depends on">Waiting for the tap</span>';
-  if (state === 'silent') return `<span class="chip bad">${icon('warn', 12)}Silent</span>`;
-  if (state === 'unknown') return expected ? `<span class="chip bad">${icon('warn', 12)}Never seen</span>` : '<span class="chip">Never seen</span>';
-  return `<span class="chip ok">${icon('check', 12)}Healthy</span>`;
-}
+// The routes, one per channel, each with its color, services and labels.
+const allRoutes = () => fleet.routes && fleet.routes.length ? fleet.routes : [{ name: '', hops: fleet.route, via: fleet.via, optional: fleet.optional, labels: {} }];
+const routeOf = name => allRoutes().find(r => r.name === name) || allRoutes()[0];
+const colorOf = name => { const rs = allRoutes(), i = rs.findIndex(r => r.name === name); return (rs[i] && rs[i].color) || PALETTE[Math.max(0, i) % PALETTE.length]; };
+const chName = name => name ? title(name) : 'Readings';
+// A hop's name in plain words, from the rules file's label, else shortened.
+const labelOf = (h, r) => (r && r.labels && r.labels[h]) || (fleet && allRoutes().map(x => (x.labels || {})[h]).find(Boolean)) || hopShort(h);
+const lower = s => s && !/^[A-Z0-9]{2,}$/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
+// A hop in a sentence: "the measurements topic", but "MQTT".
+const theHop = (h, r) => { const x = labelOf(h, r); return /^[A-Z0-9]{2,}$/.test(x) ? x : `the ${lower(x)}`; };
+
 // What the tap missed at a hop, in local time.
 function tapText(b) {
   const recent = Date.now() - new Date(b.to) < 15000;
-  if (b.away) return `The tap was not watching ${hopShort(b.hop)} from ${time(b.from)}${recent ? '' : ` to ${time(b.to)}`}`;
-  if (b.missed) return `The tap missed ${b.missed} readings at ${hopShort(b.hop)} since ${time(b.from)}`;
-  return `The tap fell ${Math.round(b.behind_ns / 1e9)} s behind at ${hopShort(b.hop)}`;
+  if (b.away) return `Hopwake was not watching ${labelOf(b.hop)} from ${time(b.from)}${recent ? '' : ` to ${time(b.to)}`}`;
+  if (b.missed) return `Hopwake missed ${b.missed} readings at ${labelOf(b.hop)} since ${time(b.from)}`;
+  return `Hopwake fell ${Math.round(b.behind_ns / 1e9)} s behind at ${labelOf(b.hop)}`;
 }
 // One sentence per kind of trouble, hops in route order.
 function tapSummary(list, route) {
@@ -327,198 +400,239 @@ function tapSummary(list, route) {
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(b);
   }
-  const names = bs => { const n = bs.map(b => hopShort(b.hop)); return n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}` : n[0]; };
   return [...groups.values()].map(bs => bs[0].away && bs.length > 1
-    ? `The tap was not watching ${names(bs)} from ${time(bs[0].from)}.`
+    ? `Hopwake was not watching ${names(bs.map(b => labelOf(b.hop)))} from ${time(bs[0].from)}.`
     : `${tapText(bs[0])}.`).join(' ');
 }
 const isProblem = d => BAD.has(d.state) || (d.state === 'unknown' && d.expected);
-const routeOf = name => (fleet.routes || []).find(r => r.name === name) || { name, hops: fleet.route || [] };
-// Where a stopped channel stops, in words: the service if the rules name it.
-function stopWords(c) {
-  if (c.state === 'silent') return c.route && (fleet.routes || []).length > 1 ? `Silent on ${c.route}` : 'Silent';
-  if (c.state === 'unknown') return 'Never reported';
-  if (c.rejected) return c.stopped_at ? `Rejected by the ${c.stopped_at}` : 'Rejected';
-  if (c.stopped_at) return `Stops at the ${c.stopped_at}`;
-  if (c.stopped_after) return `Stops after ${hopShort(c.stopped_after)}`;
-  return 'Stopped';
-}
 
 async function loadFleet() {
   fleet = await get(`/api/fleet?window=${win()}`);
   // Offer no window longer than the store keeps.
   for (const o of $('window').options) o.hidden = parseInt(o.value) > (fleet.retention_hours || 72) && o.value.endsWith('h');
-  if ($('tenant').tagName !== 'SELECT') $('tenant').textContent = fleet.tenant;
+  if ($('tenant') && $('proj').tagName !== 'DETAILS') $('tenant').textContent = fleet.tenant;
   const bad = new Set(fleet.devices.filter(isProblem).map(d => d.device));
   const recent = recentList();
   $('recentHead').hidden = !recent.length;
-  $('recent').innerHTML = recent.map(d => `<a class="navlink small mono" href="#/device/${encodeURIComponent(d)}"><span class="dot ${bad.has(d) ? 'bad' : ''}"></span>${esc(d)}</a>`).join('');
-  $('deviceList').innerHTML = fleet.devices.map(d => `<option value="${esc(d.device)}">`).join('');
-  const hops = new Set((fleet.routes || []).flatMap(r => r.hops));
-  const tap = fleet.tap || [];
-  $('tapcard').innerHTML = tap.length
-    ? `${icon('warn', 16, 'color:var(--warn);margin-top:2px')}<div>${esc(tapSummary(tap, fleet.route))}</div>`
-    : `${icon('check', 16, 'color:var(--ok);margin-top:2px')}<div>Hopwake is watching all ${hops.size || fleet.route.length} hops. Verdicts are its own, not gaps in its view.</div>`;
-  // Message types no channel takes: seen, but never judged. Once per type.
-  const unrouted = fleet.unrouted || [];
+  $('recent').innerHTML = recent.map(d => `<a class="navlink small${current === d ? ' on' : ''}" href="#/device/${encodeURIComponent(d)}"><span class="mk ${bad.has(d) ? 'cut' : 'hollow'}" style="width:8px;height:8px" aria-hidden="true"></span>${esc(d)}</a>`).join('');
+  $('deviceList').innerHTML = fleet.devices.map(d => `<option value="${esc(d.device)}">`).join('') + aliases.map(a => `<option value="${esc(a.value)}" label="${esc(a.device)}">`).join('');
+  // Hopwake's own view: a dot, and a panel saying what it can't see.
+  const hops = new Set(allRoutes().flatMap(r => r.hops));
+  const tap = fleet.tap || [], unrouted = fleet.unrouted || [];
+  $('sdot').classList.toggle('warn', !!(tap.length || unrouted.length));
+  $('sdot').title = tap.length ? 'Hopwake misses part of the pipeline' : 'Hopwake sees every hop';
+  let st = tap.length ? `<div><b>Hopwake misses part of the pipeline.</b> ${esc(tapSummary(tap, fleet.route))}</div>` : `<div><b>Hopwake sees every hop.</b> All ${hops.size} are watched, so verdicts are its own, not gaps in its view.</div>`;
   if (unrouted.length) {
     const devs = unrouted.reduce((n, u) => Math.max(n, u.devices), 0);
-    $('tapcard').innerHTML += `<div style="flex-basis:100%;display:flex;gap:8px;margin-top:8px">${icon('warn', 16, 'color:var(--warn);margin-top:2px')}<div>No channel takes ${unrouted.map(u =>
-      `<span class="mono" title="${u.devices} device(s), seen at ${esc(u.hops.map(hopShort).join(', '))}">${esc(u.type)}</span>`).join(', ')}, which ${devs === 1 ? 'a device sends' : `up to ${devs} devices send`}, so Hopwake judges none of ${unrouted.length === 1 ? 'it' : 'them'}. Add ${unrouted.length === 1 ? 'it' : 'them'} to a route's <span class="mono">types</span>, or to <span class="mono">ignore_types</span>.</div></div>`;
+    st += `<div><b>Not judged:</b> no channel takes ${unrouted.map(u => `<span class="mono" title="${u.devices} device(s), seen at ${esc(u.hops.map(h => labelOf(h)).join(', '))}">${esc(u.type)}</span>`).join(', ')}, which ${devs === 1 ? 'a device sends' : `up to ${devs} devices send`}. Add ${unrouted.length === 1 ? 'it' : 'them'} to a route's <span class="mono">types</span>, or to <span class="mono">ignore_types</span>.</div>`;
   }
+  $('status').innerHTML = st;
+}
+fetch(BASE + '/api/aliases').then(r => r.ok ? r.json() : []).then(a => { aliases = Array.isArray(a) ? a : []; }).catch(() => {});
+
+function setNav(on) { $('navFleet').classList.toggle('on', on); }
+
+// The route, drawn in one style everywhere: hop marks on a line in the
+// channel's color, services riding on the line, the break as an orange cut.
+// hops: [{h, name, id, mark, meta, metaBad, sel, svc, svcHref, seg, extra}],
+// seg is how the line to the next hop reads: ch, cut, dot or plain.
+function strip(hops, color, opts = {}) {
+  const n = hops.length;
+  const cols = opts.of ? `repeat(${n}, minmax(${opts.min || 80}px, 1fr)); width: ${Math.min(100, n / opts.of * 100)}%; min-width: ${n * (opts.min || 80)}px` : `repeat(${n}, minmax(0, 1fr))`;
+  return `<div class="strip" style="grid-template-columns:${cols};--chc:${color}">${hops.map((x, i) => {
+    const last = i === n - 1;
+    return `<div class="hp${x.sel ? ' sel' : ''}" style="order:${i * 2}${opts.after ? ';grid-row:1' : ''}">
+      ${last ? '' : `<span class="ln ${x.seg || ''}" aria-hidden="true"></span>`}
+      ${!last && x.svc ? (x.svcHref ? `<a class="svc${x.seg === 'cut' ? ' bad' : ''}" href="${x.svcHref}" title="${esc(x.svc)}: how it changes the data">${esc(x.svc)}</a>` : `<span class="svc${x.seg === 'cut' ? ' bad' : ''}" title="${esc(x.svc)}">${esc(x.svc)}</span>`) : ''}
+      ${!last && x.seg === 'cut' ? `<span class="x" aria-hidden="true">${icon('x', 10)}</span>` : ''}
+      <button type="button" class="hb" data-i="${i}" title="${esc(x.h || x.name)}"><span class="mk ${x.mark || ''}" aria-hidden="true"></span>
+        <span class="nm${x.dim ? ' dim' : ''}">${esc(x.name)}</span>${x.id ? `<span class="id">${esc(x.id)}</span>` : ''}${x.meta ? `<span class="meta${x.metaBad ? ' bad' : ''}">${esc(x.meta)}</span>` : ''}</button>
+      ${x.extra || ''}
+    </div>`;
+  }).join('')}${opts.after || ''}</div>`;
+}
+// The technical name under a hop's plain one, unless they say the same.
+const idOf = (h, name) => { const w = hopWhere(h); return w.toLowerCase() === String(name).toLowerCase() ? '' : w; };
+
+// A problem's cause: the channel, where readings stop, and why.
+function causeOf(d, c, routeName) {
+  const r = routeOf(c.route);
+  if (d.behind_silent) return { key: `${c.route}|gateway`, mark: 'silent', t: 'Silent because its gateway is silent', why: `Behind ${d.parent}; nothing from the gateway either` };
+  if (c.state === 'silent') return c.route
+    ? { key: `${c.route}|silent`, mark: 'silent', t: `Silent on ${chName(c.route)}`, why: (d.channels || []).some(x => x.route !== c.route && x.state !== 'silent' && x.state !== 'unknown') ? 'Its other channels still arrive' : 'Nothing on this channel' }
+    : { key: '|silent', mark: 'silent', t: 'Silent on every channel', why: 'Nothing at any hop' };
+  if (c.broken) return { key: `${c.route}|broken:${c.broken}|${c.broken_reason || ''}`, mark: 'cross', t: `Can't be read at ${theHop(c.broken, r)}`, why: c.broken_reason || 'They break the declared schema' };
+  const after = c.stopped_after, i = r.hops.indexOf(after), next = i >= 0 ? r.hops[i + 1] : '';
+  if (c.rejected) return { key: `${c.route}|rej:${after}|${c.stopped_at || ''}`, mark: 'cut', t: c.stopped_at ? `Rejected by the ${c.stopped_at}` : `Rejected after ${theHop(after, r)}`, why: `They reach ${theHop(after, r)}; the next service refuses them` };
+  if (c.stopped_at) return { key: `${c.route}|at:${after}|${c.stopped_at}`, mark: 'cut', t: `Lost at the ${c.stopped_at}`, why: `They reach ${theHop(after, r)}, never ${theHop(next, r)}` };
+  if (after) return { key: `${c.route}|after:${after}`, mark: 'cut', t: after === r.hops[0] && hopKind(after) === 'device' ? 'Never reach the broker' : `Stop after ${theHop(after, r)}`, why: next ? `Never at ${theHop(next, r)}` : '' };
+  return { key: `${c.route}|none`, mark: 'cut', t: 'Reach no hop of the route', why: '' };
 }
 
-function setNav(id) { for (const n of ['navFleet', 'navMappings', 'navAggregates']) $(n).classList.toggle('on', n === id); }
-
-// The fleet, channel by channel. A channel is one route: the way one kind of
-// message takes. A device can be healthy on one channel and stopped on another.
+// The fleet: the pipeline first, then one row per cause, then what changed.
 function renderFleet() {
-  setNav('navFleet');
+  setNav(true);
   const kinds = (fleet.kinds || []).filter(k => k.name === 'base' ? fleet.devices.some(d => !d.kind) : fleet.devices.some(d => d.kind === k.name));
   if (selKind && !kinds.some(k => k.name === selKind)) selKind = null;
   const devs = fleet.devices.filter(d => !selKind || (d.kind || 'base') === selKind);
-  const routes = fleet.routes && fleet.routes.length ? fleet.routes : [{ name: '', hops: fleet.route }];
+  const routes = allRoutes();
   const multi = routes.length > 1;
   if (selChannel && !routes.some(r => r.name === selChannel)) pickChannel(null);
+  if (hopFilter && !routes.some(r => r.name === hopFilter.route)) hopFilter = null;
   const chOf = d => d.channels && d.channels.length ? d.channels : [{ route: routes[0].name, state: d.state, stopped_after: d.stopped_after, stopped_at: d.stopped_at, rejected: d.rejected, last: Object.values(d.last_seen || {}).sort().pop() }];
   const seen = devs.filter(d => d.state !== 'unknown' || d.channels);
-  // Per channel: devices on it and how many are in trouble.
-  const stats = routes.map(r => {
-    const on = seen.map(d => chOf(d).find(c => c.route === r.name)).filter(Boolean);
-    return { r, n: on.length, bad: on.filter(c => BAD.has(c.state)).length, unsure: on.filter(c => c.state === 'unsure').length };
-  });
-  // Problems: one row per device and channel in trouble.
+  // One row per device and channel in trouble, then folded into causes.
   const rows = [];
   for (const d of devs) {
     if (d.state === 'unknown' && d.expected) continue;
-    if (d.state === 'silent' && !d.channels) { if (!selChannel) rows.push({ d, c: { route: '', state: 'silent', last: d.last_ever } }); continue; }
-    for (const c of chOf(d)) if (BAD.has(c.state) && (!selChannel || c.route === selChannel)) rows.push({ d, c });
+    if (d.state === 'silent' && !d.channels) { rows.push({ d, c: { route: '', state: 'silent', last: d.last_ever } }); continue; }
+    // Silent on every channel is the device itself: one row, not one per channel.
+    if (!d.behind_silent && d.channels && d.channels.length > 1 && d.channels.every(c => c.state === 'silent')) { rows.push({ d, c: { route: '', state: 'silent', last: d.channels.map(c => c.last).filter(Boolean).sort().pop() } }); continue; }
+    for (const c of chOf(d)) if (BAD.has(c.state)) rows.push({ d, c });
   }
-  rows.sort((a, b) => (a.c.state === 'silent') - (b.c.state === 'silent') || a.d.device.localeCompare(b.d.device) || a.c.route.localeCompare(b.c.route));
+  // Each channel's own count, before silent devices fold into one row.
+  const perChannel = [];
+  for (const d of devs) for (const c of d.channels || []) if (BAD.has(c.state)) perChannel.push({ d, c });
   const never = devs.filter(d => d.state === 'unknown' && d.expected);
   const troubled = new Set(rows.map(x => x.d.device));
-  const scope = selChannel ? seen.filter(d => chOf(d).some(c => c.route === selChannel)) : seen;
-  const healthy = scope.filter(d => !troubled.has(d.device) && chOf(d).filter(c => !selChannel || c.route === selChannel).every(c => c.state === 'ok'));
-  const waiting = scope.filter(d => !troubled.has(d.device) && chOf(d).some(c => c.state === 'unsure' && (!selChannel || c.route === selChannel)));
-  const chName = selChannel ? `the ${selChannel} channel` : '';
-  const head = troubled.size ? `${plural(troubled.size, 'device needs', 'devices need')} attention` : scope.length ? `All ${plural(scope.length, 'device is', 'devices are')} healthy` : 'Nothing seen yet';
-  const sub = [
-    fleet.expected && !selChannel ? `${fleet.expected} expected` : `${plural(scope.length, 'device', 'devices')} seen`,
-    `${healthy.length} healthy`,
-    waiting.length ? `${waiting.length} waiting for the tap` : '',
-    !selChannel && never.length ? `${never.length} never reported` : '',
-    multi ? (selChannel ? `${routeOf(selChannel).hops.length} hops` : `${routes.length} channels`) : `${routes[0].hops.length} hops`,
-  ].filter(Boolean).join(' · ');
+  const healthy = seen.filter(d => !troubled.has(d.device) && chOf(d).every(c => c.state === 'ok'));
+  const waiting = seen.filter(d => !troubled.has(d.device) && chOf(d).some(c => c.state === 'unsure'));
 
-  const total = seen.length || 1;
-  const allBad = new Set(rows.length && !selChannel ? rows.map(x => x.d.device) : seen.filter(d => chOf(d).some(c => BAD.has(c.state))).map(d => d.device)).size;
-  const chanCards = multi ? `<div class="chans" role="tablist" aria-label="Channels">
-    <button type="button" class="chan${selChannel ? '' : ' on'}" role="tab" aria-selected="${!selChannel}" data-c="">
-      <span class="cn">${icon('all', 16)}All channels</span>
-      <span class="cm">${plural(seen.length, 'device', 'devices')} · ${routes.length} channels</span>
-      <span class="meter"><span style="width:${(seen.length - allBad) / total * 100}%;background:var(--done)"></span><span style="width:${allBad / total * 100}%;background:var(--warn-dot)"></span></span>
-      <span class="cs${allBad ? ' bad' : ''}">${allBad ? `${plural(allBad, 'device', 'devices')} in trouble` : 'all healthy'}</span>
-    </button>
-    ${stats.map(s => `<button type="button" class="chan${selChannel === s.r.name ? ' on' : ''}" role="tab" aria-selected="${selChannel === s.r.name}" data-c="${esc(s.r.name)}" title="${esc((s.r.types || []).join(', ') || 'every message type')}">
-      <span class="cn">${icon('channel', 16)}${esc(title(s.r.name))}</span>
-      <span class="cm">${plural(s.n, 'device', 'devices')} · ${s.r.hops.length} hops</span>
-      <span class="meter"><span style="width:${s.n ? (s.n - s.bad) / s.n * 100 : 0}%;background:var(--done)"></span><span style="width:${s.n ? s.bad / s.n * 100 : 0}%;background:var(--warn-dot)"></span></span>
-      <span class="cs${s.bad ? ' bad' : ''}">${!s.n ? 'nothing seen' : s.bad ? `${s.bad} stopped or silent` : s.unsure ? `${s.unsure} waiting for the tap` : 'all healthy'}</span>
-    </button>`).join('')}
-  </div>` : '';
-
-  const segs = c => {
-    const hops = (routeOf(c.route).hops || []).filter(h => hopKind(h) !== 'device' || c.stopped_after === h);
-    const at = c.state === 'silent' ? -1 : hops.indexOf(c.stopped_after);
-    return hops.map((h, i) => `<span title="${esc(hopShort(h))}" style="background:${i <= at ? 'var(--done)' : i === at + 1 ? 'var(--warn-dot)' : 'var(--line2)'}"></span>`).join('');
-  };
-  // Many devices stopping at the same place on one channel is one problem,
-  // not many: fold them into a row that opens.
-  const label = x => x.d.behind_silent ? 'Silent because its gateway is silent' : x.c.broken ? `Breaks the schema at ${hopShort(x.c.broken)}` : stopWords(x.c);
-  const groups = new Map();
-  for (const x of rows) { const k = `${x.c.route}|${label(x)}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(x); }
-  const one = ({ d, c }) => `<a class="prob" href="#/device/${encodeURIComponent(d.device)}${c.route ? `?r=${encodeURIComponent(c.route)}` : ''}">
-      <span class="dot bad" aria-hidden="true"></span>
-      <span class="dev">${esc(d.device)}</span>
-      <span class="what"><span class="where">${esc(label({ d, c }))}</span>
-        <span class="why">${multi && c.route ? `<span class="tag">${esc(title(c.route))}</span>` : ''}${d.parent ? `<span class="tag">behind ${esc(d.parent)}</span>` : ''}${c.last ? `last seen ${esc(ago(c.last))}` : ''}${d.shape_changed ? '<span class="chip shape">shape changed</span>' : ''}${d.invalid ? '<span class="chip bad">breaks schema</span>' : ''}${d.wrong_values ? '<span class="chip bad">wrong values</span>' : ''}</span></span>
-      <span class="segs" aria-hidden="true">${segs(c)}</span>
-      <span class="since">${c.last ? hm(c.last) : ''}</span>
-      ${icon('next', 16, 'color:var(--faint)')}
-    </a>`;
-  const probRows = [...groups.entries()].sort((a, b) => b[1].length - a[1].length).map(([k, xs]) => {
-    if (xs.length < 3) return xs.map(one).join('');
-    const c = xs[0].c, open = openGroups.has(k);
-    const names = xs.slice(0, 3).map(x => x.d.device).join(', ');
-    const first = xs.map(x => x.c.last).filter(Boolean).sort()[0];
-    return `<button type="button" class="prob group" data-g="${esc(k)}" aria-expanded="${open}" style="width:100%;border:0;border-bottom:1px solid var(--line2);background:${open ? 'var(--line2)' : 'transparent'};text-align:left;font:inherit;color:inherit">
-      <span class="dot bad" aria-hidden="true"></span>
-      <span class="dev" style="font-family:Inter,sans-serif;font-weight:600">${xs.length} devices</span>
-      <span class="what"><span class="where">${esc(label(xs[0]))}</span>
-        <span class="why">${multi && c.route ? `<span class="tag">${esc(title(c.route))}</span>` : ''}${esc(names)}${xs.length > 3 ? ` and ${xs.length - 3} more` : ''}</span></span>
-      <span class="segs" aria-hidden="true">${segs(c)}</span>
-      <span class="since">${first ? hm(first) : ''}</span>
-      ${icon('down', 16, `color:var(--faint);transform:rotate(${open ? 180 : 0}deg)`)}
-    </button>${open ? `<div style="background:var(--bg)">${xs.map(one).join('')}</div>` : ''}`;
+  // Per channel and hop: devices that stop there, or can't be read there.
+  const children = new Map();
+  for (const d of fleet.devices) if (d.parent) for (const c of d.channels || []) { if (!children.has(c.route)) children.set(c.route, { kind: d.kind, n: 0, silent: 0 }); const k = children.get(c.route); k.n++; if (c.state === 'silent') k.silent++; }
+  const maxHops = Math.max(...routes.map(r => r.hops.length + (children.has(r.name) ? 1 : 0)));
+  const aggInputs = new Map(); for (const w of (windowsNow && windowsNow.windows) || []) if (w.input_hop) aggInputs.set(w.input_hop, w.key && w.op ? w.op : 'outputs');
+  const pipeline = routes.map(r => {
+    const on = (multi ? perChannel : rows).filter(x => x.c.route === r.name);
+    const stopAt = {}, brokenAt = {}, rejAt = {};
+    let silent = 0, nowhere = 0;
+    for (const { c } of on) {
+      if (c.state === 'silent') silent++;
+      else if (c.broken) brokenAt[c.broken] = (brokenAt[c.broken] || 0) + 1;
+      else if (c.stopped_after) { stopAt[c.stopped_after] = (stopAt[c.stopped_after] || 0) + 1; if (c.rejected) rejAt[c.stopped_after] = (rejAt[c.stopped_after] || 0) + 1; }
+      else nowhere++;
+    }
+    const devOn = seen.filter(d => chOf(d).some(c => c.route === r.name)).length;
+    const opt = new Set(r.optional || []), via = r.via || {};
+    const hops = r.hops.map((h, i) => {
+      const nx = r.hops[i + 1], cut = !!(stopAt[h] || (nx && brokenAt[h]));
+      const notes = [brokenAt[h] ? `${brokenAt[h]} can't be read` : '', stopAt[h] ? (rejAt[h] === stopAt[h] ? `${stopAt[h]} rejected next` : `${stopAt[h]} ${stopAt[h] === 1 ? 'stops' : 'stop'} here`) : ''].filter(Boolean).join(' · ');
+      const name = labelOf(h, r), sel = hopFilter && hopFilter.route === r.name && hopFilter.hop === h;
+      return { h, name, id: idOf(h, name), mark: brokenAt[h] ? 'cross' : opt.has(h) ? 'opt' : '', meta: notes, metaBad: !!notes, sel,
+        svc: nx ? via[nx] || '' : '', svcHref: nx && via[nx] ? `#/mappings?r=${encodeURIComponent(r.name)}&e=${encodeURIComponent(nx)}` : '',
+        seg: cut ? 'cut' : nx && opt.has(nx) ? 'dot' : 'ch',
+        extra: aggInputs.has(h) ? `<a href="#/aggregates" style="font-size:11px;margin-top:2px">outputs ›</a>` : '' };
+    });
+    const kid = children.get(r.name);
+    if (kid) hops.unshift({ h: '', name: kindName(kid.kind || 'device'), id: 'behind its gateway', mark: kid.silent ? 'silent' : '', meta: kid.silent ? `${kid.silent} silent` : '', metaBad: !!kid.silent, seg: 'ch', branch: true });
+    const stops = on.length - silent;
+    const parts = [stops ? `${stops} stopped` : '', silent ? `${silent} silent` : ''].filter(Boolean);
+    return `<div class="chrow">
+      <button type="button" class="chlabel${selChannel === r.name ? ' on' : ''}" data-c="${esc(r.name)}" title="${esc((r.types || []).join(', ') || 'every message type')}">
+        <b><span class="sw" style="background:${colorOf(r.name)}"></span>${esc(chName(r.name))}</b>
+        <span>${plural(devOn, 'device', 'devices')} · ${r.hops.length} hops</span>
+        <span class="${parts.length ? 'bad' : 'ok'}">${parts.length ? esc(parts.join(', ')) : devOn ? 'all through' : 'nothing seen'}</span></button>
+      <div class="chstrip">${strip(hops, colorOf(r.name), { of: maxHops })}</div></div>`;
   }).join('');
-  const neverRow = !selChannel && never.length ? `<div class="listfoot"><span class="dot hollow" aria-hidden="true"></span><span>${never.length <= 3 ? never.map(d => `<a class="mono" href="#/device/${encodeURIComponent(d.device)}">${esc(d.device)}</a>`).join(never.length === 2 ? ' and ' : ', ') : plural(never.length, 'device', 'devices')} ${never.length === 1 ? 'is' : 'are'} expected but ${never.length === 1 ? 'has' : 'have'} never reported.</span></div>` : '';
 
-  // Where readings stop now, by the service between hops.
-  const by = new Map();
-  for (const { c } of rows) { const k = c.state === 'silent' ? 'no readings at all' : c.stopped_at || (c.stopped_after ? `after ${hopShort(c.stopped_after)}` : 'unknown'); by.set(k, (by.get(k) || 0) + 1); }
-  const stopList = [...by.entries()].sort((a, b) => b[1] - a[1]);
-  const maxStop = Math.max(1, ...stopList.map(x => x[1]));
+  // Causes: the same channel, place and reason is one row, however many devices.
+  const shown = rows.filter(x => (!selChannel || x.c.route === selChannel || x.c.route === '') && (!hopFilter || (x.c.route === hopFilter.route && (x.c.broken === hopFilter.hop || (!x.c.broken && x.c.stopped_after === hopFilter.hop)))));
+  const causes = new Map();
+  for (const x of shown) { const k = causeOf(x.d, x.c); if (!causes.has(k.key)) causes.set(k.key, { ...k, route: x.c.route, xs: [] }); causes.get(k.key).xs.push(x); }
+  const absent = (windowsNow && windowsNow.absent) || [];
+  const causeRows = [...causes.values()].sort((a, b) => b.xs.length - a.xs.length || a.t.localeCompare(b.t)).map(k => {
+    const xs = k.xs, one = xs.length === 1, open = openGroups.has(k.key);
+    const first = xs.map(x => x.c.last).filter(Boolean).sort()[0];
+    const d0 = xs[0].d;
+    const extra = one ? [d0.shape_changed ? 'payload shape changed' : '', d0.wrong_values ? 'wrong values' : ''].filter(Boolean) : [];
+    const tag = k.route ? `<span class="tag tg"><span class="sw" style="background:${colorOf(k.route)}"></span>${esc(chName(k.route))}</span>` : `<span class="tag tg"><span class="sw" style="background:var(--hollow)"></span>All channels</span>`;
+    const inner = `<span class="mk ${k.mark}" aria-hidden="true"></span>
+      <span style="min-width:0"><span class="t">${esc(k.t)}</span><span class="d">${esc([k.why, ...extra].filter(Boolean).join(' · '))}</span></span>
+      ${tag}
+      <span class="who">${plural(xs.length, 'device', 'devices')}<span class="mono">${esc(xs.slice(0, 3).map(x => x.d.device).join(', '))}${xs.length > 3 ? ` +${xs.length - 3}` : ''}</span></span>
+      <span class="at">${first ? hm(first) : ''}</span>`;
+    if (one) return `<a class="prob" href="#/device/${encodeURIComponent(d0.device)}${k.route ? `?r=${encodeURIComponent(k.route)}` : ''}">${inner}${icon('next', 14, 'color:var(--quiet)')}</a>`;
+    return `<button type="button" class="prob" data-g="${esc(k.key)}" aria-expanded="${open}">${inner}${icon('down', 14, `color:var(--quiet);transform:rotate(${open ? 180 : 0}deg)`)}</button>${open ? `<div class="sub">${xs.map(({ d, c }) => `<a href="#/device/${encodeURIComponent(d.device)}${c.route ? `?r=${encodeURIComponent(c.route)}` : ''}"><span class="mono" style="color:var(--ink)">${esc(d.device)}</span><span class="quiet">${c.last ? `last seen ${esc(ago(c.last))}` : ''}</span></a>`).join('')}</div>` : ''}`;
+  }).join('');
+  const aggRow = absent.length && !hopFilter ? `<a class="prob" href="#/aggregates"><span class="mk cut" aria-hidden="true"></span>
+      <span style="min-width:0"><span class="t">${plural(absent.length, 'key gets', 'keys get')} no aggregated outputs any more</span><span class="d">The job goes on for other keys</span></span>
+      <span class="tag tg">Aggregates</span><span class="who">${plural(absent.length, 'key', 'keys')}<span class="mono">${esc(absent.slice(0, 4).map(a => a.key).join(', '))}</span></span>
+      <span class="at">${hm(absent.map(a => a.last_end).sort()[0])}</span>${icon('next', 14, 'color:var(--quiet)')}</a>` : '';
+  const neverRow = !selChannel && !hopFilter && never.length ? `<div class="empty" style="display:flex;align-items:center;gap:12px"><span class="mk hollow" style="margin:0 2px" aria-hidden="true"></span><span>${never.length <= 3 ? names(never.map(d => `<a class="mono" href="#/device/${encodeURIComponent(d.device)}">${esc(d.device)}</a>`)) : plural(never.length, 'device', 'devices')} ${never.length === 1 ? 'is' : 'are'} expected but ${never.length === 1 ? 'has' : 'have'} never reported.</span></div>` : '';
+
+  // What changed: new payload shapes and message types no channel takes.
+  const changes = [
+    ...(fleet.changes || []).map(x => ({ at: x.at, who: x.device, href: `#/device/${encodeURIComponent(x.device)}`, what: `Payload shape changed at ${theHop(x.hop)}${x.type ? ` (${typeShort(x.type)})` : ''}` })),
+    ...(fleet.unrouted || []).map(u => ({ at: u.last, who: plural(u.devices, 'device', 'devices'), what: `Sends ${u.type}, which no channel takes` })),
+  ].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 8);
+
+  const nCause = causes.size + (absent.length ? 1 : 0);
+  const head = troubled.size ? `${plural(troubled.size, 'device needs', 'devices need')} attention` : seen.length ? `All ${plural(seen.length, 'device is', 'devices are')} healthy` : 'Nothing seen yet';
+  const sub = [troubled.size ? plural(nCause, 'cause', 'causes') : '', multi ? plural(routes.length, 'channel', 'channels') : '', `${healthy.length} of ${seen.length} healthy`, waiting.length ? `${waiting.length} waiting for Hopwake` : '', never.length ? `${plural(never.length, 'expected device', 'expected devices')} never reported` : ''].filter(Boolean).join(' · ');
+  const filt = selChannel || hopFilter ? `<div class="filter">Showing ${hopFilter ? `${esc(theHop(hopFilter.hop, routeOf(hopFilter.route)))} on ${esc(chName(hopFilter.route))}` : esc(chName(selChannel))} <button type="button" class="linkbtn" id="clearF">Show everything</button></div>` : '';
 
   $('view').innerHTML = `
-    <div class="cols" style="gap:48px">
-      <section style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:24px">
-        <div><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><p class="eyebrow" style="margin:0">Fleet${selKind ? ` · ${esc(kindName(selKind))}` : ''}${selChannel ? ` · ${esc(title(selChannel))} channel` : ''} · ${esc(winWords())}</p>
-          ${kinds.length > 1 ? `<select class="btn" id="kindSel" aria-label="Kind of device" style="height:32px"><option value="">Every kind</option>${kinds.map(k => `<option value="${esc(k.name)}"${selKind === k.name ? ' selected' : ''}>${esc(kindName(k.name))}</option>`).join('')}</select>` : ''}</div>
-          <div style="height:8px"></div>
-          <h1>${esc(head)}</h1>
-          <p class="lede">${esc(sub)}</p></div>
-        ${chanCards}
-        ${rows.length || neverRow ? `<div class="list">${probRows}${neverRow}</div>` : ''}
-        ${scope.length ? `<button type="button" class="fold" id="healthyBtn" aria-expanded="${showHealthy}">${icon('check', 16, 'color:var(--ok)')}<span>${plural(healthy.length, 'healthy device', 'healthy devices')}${chName ? ` on ${esc(chName)}` : ''}</span><span class="quiet">· every required hop reached</span>${icon('down', 16, `margin-left:auto;color:var(--faint);transform:rotate(${showHealthy ? 180 : 0}deg)`)}</button>` : `<div class="list"><div class="empty">No hop events in this window yet. Is the tap running?</div></div>`}
-        ${showHealthy && healthy.length ? `<div class="list" style="overflow-x:auto"><table><thead><tr><th>Device</th>${multi ? '<th>Channels</th>' : ''}<th>Last seen</th></tr></thead><tbody>
-          ${healthy.map(d => `<tr data-d="${esc(d.device)}"><td class="mono">${esc(d.device)}</td>${multi ? `<td>${chOf(d).map(c => `<span class="tag" style="margin-right:4px">${esc(title(c.route))}</span>`).join('')}</td>` : ''}<td class="quiet">${(() => { const t = chOf(d).map(c => c.last).filter(Boolean).sort().pop(); return t ? ago(t) : '—'; })()}</td></tr>`).join('')}
-        </tbody></table></div>` : ''}
-      </section>
-      <aside class="stops" aria-label="Where readings stop">
-        <h2>Where readings stop</h2>
-        <p class="quiet" style="margin:2px 0 18px;font-size:13px">${selChannel ? `${esc(title(selChannel))} channel, now` : 'Devices per place, now'}</p>
-        ${stopList.length ? stopList.map(([k, n]) => `<div class="barrow"><div><span>${esc(k)}</span><span class="quiet">${n}</span></div><div class="meter"><span style="width:${n / maxStop * 100}%;background:var(--done)"></span></div></div>`).join('') : `<p class="quiet" style="font-size:13px;margin:0">Nowhere: every reading reaches every required hop.</p>`}
-        ${multi ? `<div style="margin-top:28px;padding-top:20px;border-top:1px solid var(--line)"><h2 style="margin-bottom:8px">Channels</h2>
-          ${stats.map(s => `<div style="display:flex;justify-content:space-between;gap:12px;font-size:13px;padding:6px 0"><span>${esc(s.r.name)} <span class="quiet">· ${s.r.hops.length} hops</span></span><span style="color:${s.bad ? 'var(--warn)' : 'var(--ok)'}">${!s.n ? '<span class="quiet">nothing seen</span>' : s.bad ? `${s.bad} in trouble` : 'all healthy'}</span></div>`).join('')}</div>` : ''}
-      </aside>
-    </div>`;
+    <header>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><p class="eyebrow" style="margin:0">Fleet${selKind ? ` · ${esc(kindName(selKind))}` : ''} · ${esc(winWords())}</p>
+        ${kinds.length > 1 ? `<label><span class="sr">Kind of device</span><select class="btn" id="kindSel" style="height:32px"><option value="">Every kind</option>${kinds.map(k => `<option value="${esc(k.name)}"${selKind === k.name ? ' selected' : ''}>${esc(kindName(k.name))}</option>`).join('')}</select></label>` : ''}</div>
+      <h1 style="margin-top:8px">${esc(head)}</h1>
+      <p class="lede">${esc(sub)}</p>
+    </header>
+    <section aria-label="The pipeline">
+      ${pipeline || '<div class="empty">No route in the rules file.</div>'}
+      <p class="hint" style="margin-top:6px">Pick a channel or a hop to narrow the problems. A service on the line shows how it changes the data.</p>
+    </section>
+    ${rows.length || never.length || absent.length ? `<section aria-label="Problems">
+      <h2>Problems</h2><p class="hint">One row per cause, most devices first</p>
+      ${filt}
+      ${causeRows || (filt ? '<div class="empty">Nothing in trouble here.</div>' : '')}${aggRow}${neverRow}
+    </section>` : ''}
+    <section aria-label="Recent changes">
+      <h2>Recent changes</h2><p class="hint">Payload shapes and message types, newest first</p>
+      ${changes.length ? changes.map(x => `<div class="line"><span class="mono quiet">${hm(x.at)}</span><span class="mono w">${x.href ? `<a href="${x.href}">${esc(x.who)}</a>` : esc(x.who)}</span><span class="soft">${esc(x.what)}</span></div>`).join('') : `<div class="empty">No payload shape or message type changed ${esc(winWords())}.</div>`}
+    </section>
+    ${seen.length ? `<section aria-label="Healthy devices"><button type="button" class="fold" id="healthyBtn" aria-expanded="${showHealthy}"><span class="mk" style="margin:0 2px" aria-hidden="true"></span>${plural(healthy.length, 'healthy device', 'healthy devices')}<span class="quiet">· every required hop reached</span>${icon('down', 16, `margin-left:auto;color:var(--quiet);transform:rotate(${showHealthy ? 180 : 0}deg)`)}</button>
+      ${showHealthy && healthy.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Device</th>${multi ? '<th>Channels</th>' : ''}<th>Last seen</th></tr></thead><tbody>
+        ${healthy.map(d => `<tr data-d="${esc(d.device)}"><td class="mono">${esc(d.device)}</td>${multi ? `<td>${chOf(d).map(c => `<span class="tag" style="margin-right:12px"><span class="sw" style="background:${colorOf(c.route)}"></span>${esc(chName(c.route))}</span>`).join('')}</td>` : ''}<td class="quiet">${(() => { const t = chOf(d).map(c => c.last).filter(Boolean).sort().pop(); return t ? ago(t) : '—'; })()}</td></tr>`).join('')}
+      </tbody></table></div>` : ''}</section>` : `<div class="empty">No hop events in this window yet. Is the tap running?</div>`}`;
   if ($('kindSel')) $('kindSel').onchange = () => { selKind = $('kindSel').value || null; renderFleet(); };
-  for (const b of document.querySelectorAll('.prob.group')) b.onclick = () => { const k = b.dataset.g; openGroups.has(k) ? openGroups.delete(k) : openGroups.add(k); renderFleet(); };
-  for (const b of document.querySelectorAll('.chan')) b.onclick = () => { pickChannel(b.dataset.c || null); renderFleet(); };
+  if ($('clearF')) $('clearF').onclick = () => { pickChannel(null); hopFilter = null; renderFleet(); };
+  for (const b of document.querySelectorAll('.prob[data-g]')) b.onclick = () => { const k = b.dataset.g; openGroups.has(k) ? openGroups.delete(k) : openGroups.add(k); renderFleet(); };
+  for (const b of document.querySelectorAll('.chlabel')) b.onclick = () => { pickChannel(selChannel === b.dataset.c ? null : b.dataset.c); hopFilter = null; renderFleet(); };
+  document.querySelectorAll('.chrow').forEach((row, ri) => {
+    const r = routes[ri], off = children.has(r.name) ? 1 : 0;
+    for (const b of row.querySelectorAll('.hb')) b.onclick = () => {
+      const h = r.hops[Number(b.dataset.i) - off];
+      if (!h) return;
+      hopFilter = hopFilter && hopFilter.route === r.name && hopFilter.hop === h ? null : { route: r.name, hop: h };
+      pickChannel(null); renderFleet();
+    };
+  });
   if ($('healthyBtn')) $('healthyBtn').onclick = () => { showHealthy = !showHealthy; renderFleet(); };
-  for (const tr of document.querySelectorAll('tbody tr[data-d]')) tr.onclick = () => location.hash = `#/device/${encodeURIComponent(tr.dataset.d)}${selChannel ? `?r=${encodeURIComponent(selChannel)}` : ''}`;
+  for (const tr of document.querySelectorAll('tbody tr[data-d]')) tr.onclick = () => location.hash = `#/device/${encodeURIComponent(tr.dataset.d)}`;
 }
 
 async function renderDevice(device, wantRoute) {
-  setNav('');
+  setNav(false);
   if (current !== device) selRoute = wantRoute || null;
   else if (wantRoute && wantRoute !== selRoute) { selRoute = wantRoute; selHop = null; selJourney = null; }
   const d = await get(`/api/devices/${encodeURIComponent(device)}?window=${win()}${selRoute ? `&route=${encodeURIComponent(selRoute)}` : ''}`);
-  if (current !== device) { selHop = null; selJourney = null; current = device; remember(device); }
+  if (current !== device) { selHop = null; selJourney = null; diffAll = false; current = device; remember(device); }
   if (shownRoute !== d.route_name) { selHop = null; shownRoute = d.route_name; }
   if (selJourney) { try { journeyCache[selJourney] = await get(`/api/journeys/${selJourney}`); } catch { selJourney = null; } }
   d.journeys = d.journeys || [];
   const v = d.verdict, route = d.route, last = route.length - 1;
+  const R = { labels: d.labels || {} };
+  const L = h => labelOf(h, R), l = h => lower(L(h)), t = h => theHop(h, R);
   const settled = d.journeys.find(j => Date.now() - new Date(j.first) >= 15000);
   const reached = settled ? settled.reached : -1;
   const optional = new Set(d.optional || []);
   const stopIdx = v.state === 'stopped' && v.stopped_after ? route.indexOf(v.stopped_after) : -1;
   // A healthy device opens on its last required hop: optional hops happen only on demand.
   const lastRequired = route.reduce((k, h, i) => optional.has(h) ? k : i, last);
-  if (selHop === null) selHop = stopIdx >= 0 ? stopIdx : lastRequired;
   const stat = Object.fromEntries((d.hops || []).map(h => [h.hop, h]));
   const bad = BAD.has(v.state);
-  // The server's sentence uses the server's clock; say it again in local time.
   const lostToo = v.missing - (v.rejected || 0);
   const fd = fleet.devices.find(x => x.device === d.device) || {};
   // Silent on one channel while others still arrive; silent on all is the device itself.
@@ -526,62 +640,107 @@ async function renderDevice(device, wantRoute) {
   const quietChannel = (d.routes || []).length > 1 && v.state === 'silent' && !allQuiet;
   const waiting = v.state === 'unsure' ? (d.tap || []).find(b => b.hop === v.waiting_on) : null;
   // Schema breaks at route hops; errors from traced services are not schema breaks.
-  const broken = (d.hops || []).filter(x => x.invalid > 0 && route.includes(x.hop)).sort((a, b) => route.indexOf(a.hop) - route.indexOf(b.hop))[0];
+  // Where readings stop, if they also break the schema there, else the first hop they break it at.
+  const breaks = (d.hops || []).filter(x => x.invalid > 0 && route.includes(x.hop)).sort((a, b) => route.indexOf(a.hop) - route.indexOf(b.hop));
+  const broken = breaks.find(x => v.state === 'stopped' && x.hop === v.stopped_after) || breaks[0];
   // Readings that reach no hop of the route because they break the schema at one.
   const schemaStop = v.state === 'stopped' && !v.stopped_after && broken;
   // Readings that break the schema at the last hop they reach, and that the
   // service after it then never passes on: the break is the likely cause.
   const breakCause = v.state === 'stopped' && v.stopped_at && v.not_reached && !v.rejected && broken && broken.hop === v.stopped_after;
+  const drawStop = stopIdx >= 0 ? stopIdx : schemaStop ? route.indexOf(broken.hop) : -1;
+  if (selHop === null) selHop = drawStop >= 0 ? drawStop : lastRequired;
   const sentence = waiting ? `${tapText(waiting)}; no verdict until it catches up.`
-    : schemaStop ? `${broken.invalid} readings at ${hopShort(broken.hop)} could not be read: ${broken.invalid_reason}. Readings since ${time(v.since)} reach no hop after it.`
-    : breakCause ? `${broken.invalid} readings at ${hopShort(broken.hop)} could not be read: ${broken.invalid_reason}. ${v.missing} readings since ${time(v.since)} never arrived at ${hopShort(v.not_reached)}, most likely because the ${v.stopped_at} cannot read them either.`
+    : schemaStop ? `${broken.invalid} readings at ${t(broken.hop)} could not be read. Readings since ${time(v.since)} reach no hop after it.`
+    : breakCause ? `${v.missing} readings since ${time(v.since)} reached ${t(broken.hop)} and never arrived at ${t(v.not_reached)}, most likely because the ${v.stopped_at} cannot read them.`
     : v.state === 'stopped' && v.not_reached && v.rejected
-    ? `${v.stopped_at ? `The ${v.stopped_at}` : `A service before ${hopShort(v.not_reached)}`} rejected ${v.rejected} readings since ${time(v.since)}: ${v.reason}.${lostToo > 0 ? ` ${lostToo} more never arrived at ${hopShort(v.not_reached)}.` : ''}`
+    ? `${v.stopped_at ? `The ${v.stopped_at}` : `A service before ${t(v.not_reached)}`} rejected ${v.rejected} readings since ${time(v.since)}.${lostToo > 0 ? ` ${lostToo} more never arrived at ${t(v.not_reached)}.` : ''}`
     : v.state === 'stopped' && v.not_reached
-    ? v.stopped_at ? `${v.missing} readings since ${time(v.since)} reached ${hopShort(v.stopped_after)} and never arrived at ${hopShort(v.not_reached)}.`
-    : `${v.missing} readings since ${time(v.since)} did not reach ${hopShort(v.not_reached)}.`
+    ? v.stopped_at ? `${v.missing} readings since ${time(v.since)} reached ${t(v.stopped_after)} and never arrived at ${t(v.not_reached)}.`
+    : `${v.missing} readings since ${time(v.since)} did not reach ${t(v.not_reached)}.`
     : v.state === 'silent' && quietChannel ? (v.since ? `Nothing on the ${d.route_name} channel since ${time(v.since)}, at any hop. ${title(kindName(d.kind))} devices are expected to send on it.` : `This device has never sent on the ${d.route_name} channel. ${title(kindName(d.kind))} devices are expected to.`)
     : v.state === 'silent' && v.since ? `No readings at any hop since ${time(v.since)}.`
     : v.state === 'ok' && v.median_ns ? `Readings reach every hop, ${ms(v.median_ns)} from first to last.`
     : v.sentence;
-  const headline = breakCause ? `Readings break the schema at ${hopShort(broken.hop)}, and the ${v.stopped_at} drops them`
+  const headline = breakCause ? `Readings can't be read at ${t(broken.hop)}`
     : v.state === 'stopped' && v.stopped_at && v.rejected ? `The ${v.stopped_at} rejects readings`
     : v.state === 'stopped' && v.stopped_at ? `Readings are lost at the ${v.stopped_at}`
-    : v.state === 'stopped' && v.stopped_after ? `Readings stop after ${hopShort(v.stopped_after)}`
-    : schemaStop ? `Readings break the schema at ${hopShort(broken.hop)}`
+    : v.state === 'stopped' && v.stopped_after ? `Readings stop after ${t(v.stopped_after)}`
+    : schemaStop ? `Readings can't be read at ${t(broken.hop)}`
     : v.state === 'stopped' ? 'Readings reach no hop of the route'
     : quietChannel ? `Nothing arrives on the ${d.route_name} channel`
     : v.state === 'silent' ? 'No readings arrive'
-    : v.state === 'unsure' ? 'Waiting for the tap'
+    : v.state === 'unsure' ? 'Waiting for Hopwake to see every hop'
     : v.state === 'ok' ? 'Every reading arrives' : 'Nothing seen yet';
   const shapeBy = Object.fromEntries((d.shapes || []).map(x => [x.hop, x]));
-  const listFields = fs => fs.map(f => f.path).join(', ');
-  const changeText = c => [c.removed && c.removed.length ? `${listFields(c.removed)} removed` : '', c.added && c.added.length ? `${listFields(c.added)} added` : '', c.retyped && c.retyped.length ? `${listFields(c.retyped)} changed type` : ''].filter(Boolean).join(', ');
   // A shape change at or before the stop, no later than 30 s after it began, is the likely cause.
-  const cause = v.state === 'stopped' && v.since ? route.slice(0, stopIdx + 1).map(h => shapeBy[h]).filter(x => x && x.change && new Date(x.current.first) - new Date(v.since) <= 30000)[0] : null;
-  const together = cause && Math.abs(new Date(cause.current.first) - new Date(v.since)) <= 30000;
-  const schemaText = broken && !schemaStop && !breakCause ? ` ${broken.invalid} readings broke the declared schema at ${hopShort(broken.hop)}: ${broken.invalid_reason}.` : '';
-  // The fleet judges silence per channel from the last sighting; say so when
-  // the readings that did come were lost and then nothing more came.
+  const cause = v.state === 'stopped' && v.since ? route.slice(0, drawStop + 1).map(h => shapeBy[h]).filter(x => x && x.change && new Date(x.current.first) - new Date(v.since) <= 30000)[0] : null;
   const chNow = (fd.channels || []).find(c => c.route === d.route_name);
-  const behind = fd.behind_silent ? ` Its gateway ${d.parent} is silent too, so look at the gateway first.` : '';
-  const quietSince = chNow && chNow.state === 'silent' && v.state !== 'silent' && chNow.last ? ` Since ${time(chNow.last)} nothing at all has arrived on this channel.` : '';
-  const fullSentence = (cause ? `${sentence} ${together ? 'At the same moment its' : 'Its'} payload changed at ${hopShort(cause.hop)}${together ? '' : ` at ${time(cause.current.first)}`}: ${changeText(cause.change)}.` : sentence) + schemaText + quietSince + behind;
   const routes = d.routes || [];
+  const rv = routes.find(x => x.name === d.route_name);
+  const color = d.color || colorOf(d.route_name);
+  const kids = (rv && rv.children) || [];
+  const kidsBad = kids.filter(k => BAD.has(k.state));
+  const quietSince = chNow && chNow.state === 'silent' && v.state !== 'silent' && chNow.last ? `Since ${time(chNow.last)} nothing at all has arrived on this channel.` : '';
+  const advice = waiting ? 'Hopwake could not see one of the hops this depends on. The verdict comes back once the tap catches up.'
+    : breakCause ? `What writes to ${t(broken.hop)}: its readings do not fit their schema. The ${v.stopped_at} after it receives them and passes none on; once the writer is fixed, readings should reach ${t(v.not_reached)} again.`
+    : v.state === 'stopped' && v.not_reached ? `${v.stopped_at ? `The ${v.stopped_at}, which carries readings from ${t(v.stopped_after)} to ${t(v.not_reached)}${v.since ? `, from ${hm(v.since)} on` : ''}.` : `Whatever sits between ${t(v.stopped_after)} and ${t(v.not_reached)}.`}`
+    : schemaStop ? `What writes to ${t(broken.hop)}: its readings name a schema that does not fit them or that the schema source does not have.`
+    : v.state === 'silent' && fd.behind_silent ? `Its gateway ${d.parent}, which is silent too: readings from this device reach Hopwake only through it.`
+    : v.state === 'silent' && d.parent ? `This device and its link to the gateway: ${d.parent} is still sending. The gateway's own log may say when it last heard from it.`
+    : quietChannel && kidsBad.length ? `The ${kindName(kidsBad[0].kind || 'device').toLowerCase()} behind it, ${names(kidsBad.map(k => k.device))}, which is silent; this channel carries its readings, and the device's own channels still arrive.`
+    : quietChannel ? `What feeds this channel on the device: its other channels show the device itself is up.`
+    : v.state === 'silent' ? `Whether the device is powered and connected, and the broker's log for it${v.since ? ` since ${hm(v.since)}` : ''}.`
+    : '';
 
-  const hopsHtml = route.map((h, i) => {
-    const isStop = i === stopIdx, done = reached >= i || (optional.has(h) && !!stat[h] && reached >= i - 1);
-    const next = stopIdx >= 0 && i === stopIdx + 1;
-    // A service that carries several hops in a row is named once.
-    const via = i < last && (d.via || {})[route[i + 1]] !== (i > 0 ? (d.via || {})[route[i]] : undefined) ? (d.via || {})[route[i + 1]] : '';
-    const meta = isStop ? 'last hop reached' : next ? 'never arrives' : stat[h] ? `${stat[h].count} · ${ago(stat[h].last_seen)}` : optional.has(h) ? 'on demand' : 'not seen';
-    return `<button type="button" class="hop${i === selHop ? ' sel' : ''}" data-i="${i}" title="${esc(h)}">
-      ${i < last ? `<span class="link ${isStop ? 'cut' : reached > i ? 'done' : ''}" aria-hidden="true"></span>${via ? `<span class="via${isStop ? ' bad' : ''}" title="service between ${esc(hopShort(h))} and ${esc(hopShort(route[i + 1]))}">${esc(via)}</span>` : ''}` : ''}
-      <span class="ring ${next ? 'next' : done || isStop ? 'done' : ''}">${icon(hopIcon(h), 20)}</span>
-      <span class="k${!done && !isStop && !next && reached >= 0 ? ' dim' : ''}">${esc(hopShort(h)).replace(/([.])/g, '$1<wbr>')}</span>
-      <span class="m${next || (stat[h] && stat[h].invalid) || (shapeBy[h] && shapeBy[h].change) ? ' bad' : ''}">${stat[h] && stat[h].invalid ? `${stat[h].invalid} break the schema` : shapeBy[h] && shapeBy[h].change ? `shape changed ${hm(shapeBy[h].current.first)}` : esc(meta)}</span>
-    </button>`;
-  }).join('');
+  // The route, with its marks, the alias rail and devices behind a gateway.
+  const hops = route.map((h, i) => {
+    const isStop = i === drawStop, done = reached >= i || (optional.has(h) && !!stat[h] && reached >= i - 1);
+    const next = drawStop >= 0 && i === drawStop + 1;
+    const cross = broken && broken.hop === h && (schemaStop || breakCause || stat[h].invalid);
+    let mark = next ? 'next' : (done || isStop) ? '' : optional.has(h) && !stat[h] ? 'opt' : 'hollow';
+    if (cross) mark = 'cross';
+    if (v.state === 'silent') mark = i === route.findIndex(x => !optional.has(x)) ? 'silent' : optional.has(h) ? 'opt' : 'hollow';
+    if (waiting && h === v.waiting_on) mark = 'wait';
+    const meta = cross ? `${stat[h].invalid} can't be read` : next ? 'never arrives' : shapeBy[h] && shapeBy[h].change ? `shape changed ${hm(shapeBy[h].current.first)}` : stat[h] ? `${stat[h].count} · ${ago(stat[h].last_seen)}` : optional.has(h) ? 'on demand' : 'not seen';
+    const nx = route[i + 1];
+    const seg = i === drawStop ? 'cut' : v.state === 'silent' ? '' : (drawStop >= 0 ? i < drawStop : reached > i) ? 'ch' : nx && optional.has(nx) ? 'dot' : '';
+    const name = L(h);
+    return { h, name, id: idOf(h, name), mark, meta, metaBad: !!(cross || next || (shapeBy[h] && shapeBy[h].change)), dim: !done && !isStop && !next && reached >= 0 && v.state !== 'silent', sel: i === selHop, seg,
+      svc: nx && (d.via || {})[nx] !== (d.via || {})[h] ? (d.via || {})[nx] || '' : '', svcHref: nx && (d.via || {})[nx] ? `#/mappings?r=${encodeURIComponent(d.route_name)}&e=${encodeURIComponent(nx)}` : '' };
+  });
+  const branch = kids.length ? { h: '', name: kids.length === 1 ? kindName(kids[0].kind || 'device') : plural(kids.length, kindName(kids[0].kind || 'device').toLowerCase(), kindName(kids[0].kind || 'device').toLowerCase() + 's'), id: 'behind this gateway', mark: kids.some(k => BAD.has(k.state)) ? 'silent' : '', seg: 'ch',
+    extra: `<span class="meta">${kids.slice(0, 3).map(k => `<a href="#/device/${encodeURIComponent(k.device)}?r=${encodeURIComponent(d.route_name)}" class="mono" style="font-size:10.5px;${BAD.has(k.state) ? 'color:var(--break-ink)' : ''}">${esc(k.device)}</a>`).join('<br>')}${kids.length > 3 ? `<br>+${kids.length - 3}` : ''}</span>` }
+    : d.parent ? { h: '', name: 'This device', id: `behind ${d.parent}`, mark: v.state === 'silent' ? 'silent' : '', seg: v.state === 'silent' ? '' : 'ch', extra: `<a class="meta" href="#/device/${encodeURIComponent(d.parent)}?r=${encodeURIComponent(d.route_name)}">its gateway</a>` } : null;
+  const all = branch ? [branch, ...hops] : hops;
+  const off = branch ? 1 : 0;
+  // The alias: where the device starts to go by another name.
+  const al = (d.aliases || []).map(a => ({ ...a, at: Math.min(...a.hops.map(h => route.indexOf(h)).filter(i => i >= 0)) })).filter(a => isFinite(a.at))[0];
+  const rail = al && al.at > 0 ? `<div class="rail" style="grid-row:2;grid-column:1 / span ${al.at + off};order:${all.length * 2}">known as <span class="mono soft">${esc(d.device)}</span></div><div class="rail to" style="grid-row:2;grid-column:${al.at + off + 1} / -1;order:${all.length * 2}">from here, <span class="mono" style="color:var(--brand)">${esc(aliasKind(al.kind))} ${esc(al.value)}</span></div>` : '';
+  // The facts sit at the break, under the hop where readings stop.
+  const diff = cause ? [...(cause.change.removed || []).map(f => ['rem', `− ${f.path}`]), ...(cause.change.added || []).map(f => ['add', `+ ${f.path}`]), ...(cause.change.retyped || []).map(f => ['ret', `~ ${f.path} (${f.type})`])] : [];
+  const brk = drawStop >= 0 || v.state === 'silent' || waiting;
+  const brkTitle = waiting ? `Hopwake can't see ${t(v.waiting_on)}`
+    : schemaStop || breakCause ? `Can't be read here since ${hm(v.since)}`
+    : v.state === 'stopped' && v.rejected ? `Rejected here since ${hm(v.since)}`
+    : v.state === 'stopped' ? `Lost here${v.since ? ` since ${hm(v.since)}` : ''}`
+    : v.since ? `Nothing since ${hm(v.since)}` : 'Nothing yet';
+  const why = schemaStop || breakCause ? broken.invalid_reason : v.state === 'stopped' && v.rejected ? v.reason : '';
+  const at = drawStop >= 0 ? drawStop + off + 1 : waiting ? route.indexOf(v.waiting_on) + off : 0;
+  const panelCol = Math.max(1, Math.min(at + 1, all.length - 4));
+  const panel = brk ? `<div class="at-break" id="atBreak" data-at="${at}" style="grid-row:3;grid-column:${panelCol} / -1;order:${(drawStop >= 0 ? drawStop + off : at) * 2 + 1}">
+      <span class="lead${drawStop >= 0 ? '' : ' q'}" id="lead" aria-hidden="true"></span>
+      <h2${drawStop >= 0 ? '' : ' class="q"'}>${esc(brkTitle)}</h2>
+      <p style="margin:4px 0 0" class="soft">${esc([sentence, quietSince].filter(Boolean).join(' '))}</p>
+      <div class="facts">
+        ${why ? `<span>Why</span><span>${esc(why)}</span>` : ''}
+        ${cause ? `<span>What changed</span><span>The payload shape changed at ${esc(t(cause.hop))} at ${hm(cause.current.first)}${cause.current.schema && cause.previous && cause.previous.schema && cause.current.schema !== cause.previous.schema ? `, with the schema: <span class="mono">${esc(cause.previous.schema)}</span> → <span class="mono">${esc(cause.current.schema)}</span>` : ''}.
+          <span class="diff">${(diffAll ? diff : diff.slice(0, 4)).map(([k, t]) => `<span class="${k}">${esc(t)}</span>`).join('')}${diff.length > 4 ? `<button type="button" class="linkbtn" id="diffAll" style="text-align:left;font-family:Inter,sans-serif">${diffAll ? 'Show fewer' : `and ${diff.length - 4} more`}</button>` : ''}</span></span>` : ''}
+        ${(d.findings || []).map(f => `<span>Wrong values</span><span>${esc(findingText(d.device, f))}</span>`).join('')}
+        ${advice ? `<span>Look first</span><span>${esc(advice)}</span>` : ''}
+      </div>
+      <p style="margin:12px 0 0;font-size:12px" class="quiet">${esc((d.tap || []).length ? tapSummary(d.tap, route) : bad ? 'Hopwake watched every hop the whole time, so this is not a gap in its view.' : '')}</p>
+    </div>` : '';
 
   // Readings numbered by their timestamp carry a message type instead of a sequence number.
   const typed = d.journeys.some(j => j.type);
@@ -590,13 +749,13 @@ async function renderDevice(device, wantRoute) {
     const at = new Set(j.hops.map(h => h.hop));
     const young = Date.now() - new Date(j.first) < 15000;
     return `<div class="grow pick${j.journey_id === selJourney ? ' on' : ''}" style="grid-template-columns:${cols}" data-j="${esc(j.journey_id)}" title="journey ${esc(j.journey_id)}">
-      <span class="mono" style="padding-left:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(j.type || '')}">${typed ? esc(typeShort(j.type) || '—') : j.seq}</span><span class="mono quiet">${time(j.first)}</span>
+      <span class="mono" style="padding-left:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(j.type || '')}">${typed ? esc(typeShort(j.type) || '—') : j.seq}</span><span class="mono quiet">${time(j.first)}</span>
       ${route.map((h, i) => {
         const hit = at.has(h);
         const missing = !hit && !young && i === j.reached + 1 && !optional.has(h);
-        if (hit && j.invalid && j.invalid[h]) return `<span class="cell" title="broke the declared schema: ${esc(j.invalid[h])}" style="background:var(--warn-dot)"></span>`;
+        if (hit && j.invalid && j.invalid[h]) return `<span class="cell" title="can't be read: ${esc(j.invalid[h])}" style="background:var(--break)"></span>`;
         if (missing && j.rejected) return `<span class="cell rej" title="rejected: ${esc(j.rejected)}">×</span>`;
-        return `<span class="cell" style="background:${hit ? 'var(--dot)' : 'transparent'};box-shadow:inset 0 0 0 1.5px ${hit ? 'var(--dot)' : missing ? 'var(--warn-dot)' : 'var(--off)'}"></span>`;
+        return `<span class="cell" style="background:${hit ? 'var(--ink)' : 'transparent'};box-shadow:inset 0 0 0 1.5px ${hit ? 'var(--ink)' : missing ? 'var(--break)' : 'var(--line)'}"></span>`;
       }).join('')}</div>`;
   }).join('');
 
@@ -606,80 +765,82 @@ async function renderDevice(device, wantRoute) {
   const reachedHere = settledJ.filter(j => j.hops.some(x => x.hop === h)).length;
   const reachedEnd = stat[route[lastRequired]] ? stat[route[lastRequired]].count : 0;
   const firstHop = route.find(x => stat[x]) || route[0];
-  const advice = waiting ? 'Hopwake could not see one of the hops this depends on. The verdict comes back once the tap catches up.'
-    : breakCause ? `Start with what writes to ${hopShort(broken.hop)}: its readings do not fit their schema. The ${v.stopped_at} after it receives them and passes none on; once the writer is fixed, readings should reach ${hopShort(v.not_reached)} again.`
-    : v.state === 'stopped' && v.not_reached ? `Readings reach ${hopShort(v.stopped_after)} and never arrive at ${hopShort(v.not_reached)}. ${v.stopped_at ? `The ${v.stopped_at} carries them between those two hops: look there first${v.since ? `, from ${hm(v.since)} on` : ''}.` : 'Whatever sits between those two hops is where to look.'}${v.rejected ? ` It says why: ${v.reason}.` : ''}`
-    : schemaStop ? `Look at what writes to ${hopShort(broken.hop)}: its readings name a schema that does not fit them or that the schema source does not have. Compare the writer's schema with the one the source holds.`
-    : v.state === 'silent' && fd.behind_silent ? `Its gateway ${d.parent} is silent too, so start there: readings from this device reach Hopwake only through it. If the gateway comes back and this device does not, look at the device and its link to the gateway.`
-    : v.state === 'silent' && d.parent ? `Its gateway ${d.parent} is still sending, so the gateway is up: look at this device and its link to the gateway. The gateway's own log may say when it last heard from it.`
-    : quietChannel ? `The device is not sending on this channel, or its messages never reach ${hopShort(route[0])}. Its other channels show whether the device itself is up; if they are healthy, look at what feeds this channel on the device.`
-    : v.state === 'silent' ? `Nothing from this device reached any hop${v.since ? ` since ${hm(v.since)}` : ''}. Check that it is powered and connected, and the broker's log for it.`
-    : v.state === 'ok' ? 'Nothing to look at: every reading reached every required hop.'
-    : 'No readings on this channel in this window.';
+  const tapMissed = (d.tap || []).filter(b => b.hop === firstHop && b.missed).reduce((k, b) => k + b.missed, 0);
+  const aliasText = (d.aliases || []).map(a => `${aliasKind(a.kind)} ${a.value}`);
+  const statesMark = st => st === 'ok' ? '' : st === 'silent' ? 'silent' : st === 'stopped' ? 'cut' : st === 'unsure' ? 'wait' : 'hollow';
 
   $('view').innerHTML = `
-    <nav class="crumb" aria-label="Breadcrumb"><a href="#/">${icon('back', 16)}Fleet</a><span aria-hidden="true">/</span>${d.parent ? `<a class="mono" href="#/device/${encodeURIComponent(d.parent)}${d.route_name ? `?r=${encodeURIComponent(d.route_name)}` : ''}">${esc(d.parent)}</a><span aria-hidden="true">/</span>` : ''}<span class="mono" style="color:var(--ink)">${esc(d.device)}</span></nav>
-    <div class="cols" style="justify-content:space-between;gap:24px">
-      <div style="flex:1 1 640px;min-width:0">
-        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:14px">${schemaStop || breakCause ? `<span class="chip bad">${icon('warn', 12)}Breaks schema at ${esc(hopShort(broken.hop))}</span>` : stateChip(v.state, v.stopped_after, fd.expected, v.stopped_at, v.rejected > 0)}<span class="quiet" style="font-size:12px">${d.kind && d.kind !== 'base' ? `${esc(kindName(d.kind))}${d.parent ? ` behind ${esc(d.parent)}` : ''} · ` : d.parent ? `behind ${esc(d.parent)} · ` : ''}${routes.length > 1 ? `${esc(title(d.route_name))} channel · ` : ''}${route.length} hops${v.last_complete ? ` · last complete journey ${time(v.last_complete)}` : ''}</span></div>
+    <nav class="crumb" aria-label="Breadcrumb"><a href="#/">Fleet</a><span aria-hidden="true">/</span>${d.parent ? `<a class="mono" href="#/device/${encodeURIComponent(d.parent)}${d.route_name ? `?r=${encodeURIComponent(d.route_name)}` : ''}">${esc(d.parent)}</a><span aria-hidden="true">/</span>` : ''}<span class="mono" style="color:var(--ink)">${esc(d.device)}</span></nav>
+    <header style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start;justify-content:space-between">
+      <div style="flex:1 1 600px;min-width:0">
+        <p class="idline"><span class="dev">${esc(d.device)}</span>${aliasText.map(a => `<span class="mono">${esc(a)}</span>`).join('')}<span>${[d.kind && d.kind !== 'base' ? kindName(d.kind) : '', d.parent ? `behind ${esc(d.parent)}` : '', routes.length > 1 ? plural(routes.length, 'channel', 'channels') : '', v.last_complete ? `last complete journey ${time(v.last_complete)}` : ''].filter(Boolean).join(' · ')}</span></p>
         <h1>${esc(headline)}</h1>
-        <p class="lede">${esc(fullSentence)}</p>
-        ${(d.findings || []).map(f => `<p class="lede" style="margin-top:8px"><span class="chip bad" style="margin-right:6px">Wrong values</span>${esc(findingText(d.device, f))}</p>`).join('')}
+        <p class="lede">${esc(bad || waiting ? `${routes.length > 1 ? `On the ${chName(d.route_name)} channel` : 'On this route'}${v.since ? ` since ${hm(v.since)}` : ''}.${routes.length > 1 ? ` ${names(routes.filter(r => r.name !== d.route_name).map(r => `${chName(r.name)} ${r.verdict.state === 'ok' ? 'still arrives' : r.verdict.state === 'silent' ? 'is silent too' : 'is in trouble too'}`))}.` : ''}` : sentence)}</p>
       </div>
       <div style="display:flex;gap:8px">
         <button class="btn" type="button" id="watchBtn" ${canWatch() ? '' : 'hidden'} title="${d.watch ? 'Stop capturing payloads' : 'Capture full payloads at every hop for one hour; kept 24 hours'}">${icon('eye', 15)}${d.watch ? 'Stop watching' : 'Watch for 1 hour'}</button>
         <button class="btn icon" type="button" id="copyLink" aria-label="Copy link">${icon('link', 15)}</button>
       </div>
+    </header>
+    ${d.watch ? `<p class="quiet" style="margin:-24px 0 0">Watching since ${time(d.watch.since)} until ${time(d.watch.until)}: full payloads at every hop, redacted in the tap and kept 24 hours. Pick a reading below to see them.</p>` : ''}
+    <div>
+      ${routes.length > 1 ? `<div class="tabs" role="tablist" aria-label="Channels">${routes.map(r => {
+        const on = r.name === d.route_name, st = r.verdict.state;
+        return `<button type="button" role="tab" aria-selected="${on}" class="tab${on ? ' on' : ''}" data-r="${esc(r.name)}" title="${esc((r.types || []).join(', ') || 'every type')}" style="${on ? `border-bottom-color:${r.color || colorOf(r.name)}` : ''}"><span class="sw" style="background:${r.color || colorOf(r.name)}"></span>${esc(chName(r.name))}<span class="mk ${statesMark(st)}" aria-label="${esc(st)}"></span><span class="n">${r.readings}</span></button>`;
+      }).join('')}</div>` : ''}
+      ${(() => { const t = Object.entries((rv && rv.seen_types) || {}).sort((a, b) => b[1] - a[1]); return t.length ? `<div class="types"><span>Message types</span>${t.map(([k, n]) => `<span class="pill mono" title="${esc(k)}">${esc(typeShort(k))} · ${n}</span>`).join('')}</div>` : ''; })()}
     </div>
-    ${d.watch ? `<p class="quiet" style="margin:-12px 0 0">Watching since ${time(d.watch.since)} until ${time(d.watch.until)}: full payloads at every hop, redacted in the tap and kept 24 hours. Pick a reading below to see them.</p>` : ''}
-    ${routes.length > 1 ? `<div style="display:flex;flex-direction:column;gap:12px"><div class="tabs" role="tablist" aria-label="Channels">${routes.map(r => {
-      const on = r.name === d.route_name, badR = BAD.has(r.verdict.state);
-      return `<button type="button" role="tab" aria-selected="${on}" class="tab${on ? ' on' : ''}" data-r="${esc(r.name)}" title="${esc((r.types || []).join(', ') || 'every type')}">${esc(title(r.name))}<span class="dot ${badR ? 'bad' : r.verdict.state === 'ok' ? 'ok' : ''}" aria-label="${esc(r.verdict.state)}"></span><span class="n">${r.readings}</span></button>`;
-    }).join('')}</div>
-      ${(() => { const r = routes.find(x => x.name === d.route_name); const t = Object.entries((r && r.seen_types) || {}).sort((a, b) => b[1] - a[1]); return t.length ? `<div class="types"><span>Message types</span>${t.map(([k, n]) => `<span class="tag mono" title="${esc(k)}">${esc(typeShort(k))} · ${n}</span>`).join('')}</div>` : ''; })()}</div>` : ''}
-    <section class="panel" aria-label="The route" style="border-radius:16px"><div class="route">${hopsHtml}</div></section>
-    ${(() => { const r = routes.find(x => x.name === d.route_name); const kids = (r && r.children) || []; if (!kids.length) return '';
-      const badKids = kids.filter(k => BAD.has(k.state));
-      return `<section class="card" aria-label="Devices behind this gateway"><h2>${icon('device')}${plural(kids.length, 'device', 'devices')} behind this gateway on this channel</h2>
-        <p class="quiet" style="margin:-4px 0 14px;font-size:13px">${badKids.length ? `${badKids.length} in trouble. Each is judged on its own.` : 'All of them healthy. Each is judged on its own.'}</p>
-        <div style="display:flex;flex-wrap:wrap;gap:8px">${kids.map(k => `<a class="chip${BAD.has(k.state) ? ' bad' : k.state === 'ok' ? ' ok' : ''}" href="#/device/${encodeURIComponent(k.device)}?r=${encodeURIComponent(d.route_name)}" title="${esc(k.state)}"><span class="mono">${esc(k.device)}</span> · ${esc(k.state === 'ok' ? 'healthy' : k.behind_silent ? 'silent with its gateway' : stopWords((k.channels || [])[0] || k))}</a>`).join('')}</div></section>`; })()}
-    <div class="cols">
-      <section class="card" style="flex:1 1 420px;min-width:0"><h2>${icon('bulb')}Where to look first</h2><p style="margin:0;color:var(--soft);line-height:1.55">${esc(advice)}</p>
-        ${(d.tap || []).length ? `<p class="quiet" style="margin:12px 0 0;font-size:13px">${esc(tapSummary(d.tap, route))}</p>` : bad ? `<p class="quiet" style="margin:12px 0 0;font-size:13px">The tap watched every hop the whole time, so this is not a gap in Hopwake's view.</p>` : ''}</section>
-      <section class="card" style="flex:1 1 420px;min-width:0"><h2>${icon('clock')}Readings in this window</h2>
-        <div class="nums"><div><b>${stat[firstHop] ? stat[firstHop].count : total}</b><span>at ${esc(hopShort(firstHop))}</span></div><div><b>${reachedEnd}</b><span>reached ${esc(hopShort(route[lastRequired]))}</span></div>${v.missing ? `<div><b class="bad">${v.missing}</b><span>${v.rejected ? 'rejected or lost' : 'lost'}${v.not_reached ? ` before ${esc(hopShort(v.not_reached))}` : ''}</span></div>` : ''}</div>
-        <span class="quiet" style="font-size:13px">${v.median_ns ? `${ms(v.median_ns)} from first to last hop, median` : 'No complete journey in this window yet'}</span>
-        ${(() => { const n = (d.tap || []).filter(b => b.hop === firstHop && b.missed).reduce((k, b) => k + b.missed, 0); return n ? `<span class="quiet" style="font-size:13px;display:block;margin-top:6px">The tap could not read ${n} readings at ${esc(hopShort(firstHop))} in this window, across all devices, so later hops can count more of this device's.</span>` : ''; })()}</section>
-    </div>
-    <details class="more" id="more" ${moreOpen ? 'open' : ''}><summary>Each reading, hop by hop, and the selected hop: ${esc(hopShort(h))}</summary><div>
-      <div class="cols">
-        <section class="panel grid" style="flex:999 1 520px;min-width:0" aria-label="Recent readings">
-          <div style="display:flex;justify-content:space-between;padding:12px 16px;font-weight:500"><span>Recent readings</span><span class="quiet" style="font-weight:400;font-size:13px">each row is one reading</span></div>
-          <div class="grow head" style="grid-template-columns:${cols}"><span style="padding-left:16px">${typed ? 'Message type' : 'Seq'}</span><span>Sent</span>${route.map(x => `<span style="text-align:center">${esc(hopShort(x)).replace(/([.-])/g, '$1<wbr>')}</span>`).join('')}</div>
+    <section class="route big" aria-label="The route">${strip(all, color, { after: rail + panel })}</section>
+    <section class="rule" aria-label="Readings in this window">
+      <h2 style="margin-bottom:14px">Readings in this window</h2>
+      <div class="nums"><div><b>${stat[firstHop] ? stat[firstHop].count : total}</b><span>at ${esc(t(firstHop))}</span></div><div><b>${reachedEnd}</b><span>reached ${esc(t(route[lastRequired]))}</span></div>${v.missing ? `<div><b class="bad">${v.missing}</b><span>${v.rejected ? 'rejected or lost' : 'lost'}${v.not_reached ? ` before ${esc(t(v.not_reached))}` : ''}</span></div>` : ''}
+        <span class="quiet" style="font-size:13px">${v.median_ns ? `${ms(v.median_ns)} from first to last hop, median` : 'No complete journey in this window yet'}</span></div>
+      ${tapMissed ? `<p class="quiet" style="font-size:13px;margin:8px 0 0">Hopwake could not read ${tapMissed} readings at ${esc(t(firstHop))} in this window, across all devices, so later hops can count more of this device's.</p>` : ''}
+    </section>
+    <section class="rule" aria-label="Selected hop">
+      <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:10px;margin-bottom:12px"><h2>${esc(L(h))}</h2><span class="mono quiet">${esc(h)}</span><span class="quiet" style="font-size:12px">· pick another hop on the route</span></div>
+      <div class="hopfacts">
+        <div><span>Readings seen</span>${s ? s.count : 0}</div>
+        ${s && s.counted ? `<div title="hop events are sampled; counters cover every message, in five-minute buckets"><span>Counted, all traffic</span>${s.counted}</div>` : ''}
+        <div><span>Last seen</span><span class="mono">${s ? time(s.last_seen) : '—'}</span></div>
+        <div><span>Got here, of sent</span><span${total && reachedHere < total && !optional.has(h) ? ' class="bad"' : ''}>${total ? `${reachedHere} of ${total}` : '—'}</span></div>
+        ${selHop === stopIdx && v.missing ? `<div><span>Missing after it</span><span class="bad">${v.missing} since ${time(v.since)}</span></div>` : ''}
+        ${s && s.invalid ? `<div><span>Can't be read</span><span class="bad">${s.invalid}</span></div><div style="grid-column:span 2"><span>Latest reason</span><span class="mono bad">${esc(s.invalid_reason)}</span></div>` : ''}
+        ${selHop === stopIdx && v.rejected ? `<div><span>Rejected by the ${esc(v.stopped_at || 'next service')}</span><span class="bad">${v.rejected}</span></div><div style="grid-column:span 2"><span>Reason</span><span class="mono bad">${esc(v.reason)}</span></div>` : ''}
+        ${(d.via || {})[h] ? `<div><span>Brought here by ${esc(d.via[h])}</span><a href="#/mappings?r=${encodeURIComponent(d.route_name)}&e=${encodeURIComponent(h)}">How it changes the data</a></div>` : ''}
+      </div>
+      ${shapePanel(shapeBy[h])}
+    </section>
+    <details class="more" id="more" ${moreOpen ? 'open' : ''}><summary>Each reading, hop by hop <span class="quiet">· ${plural(d.journeys.length, 'reading', 'readings')} in this window, the proof behind the verdict</span>${icon('down', 16, 'margin-left:auto;color:var(--quiet)')}</summary>
+      <div class="cols" style="padding-top:8px">
+        <section class="grid" style="flex:999 1 520px;min-width:0" aria-label="Recent readings">
+          <div class="grow head" style="grid-template-columns:${cols}"><span style="padding-left:4px">${typed ? 'Message type' : 'Seq'}</span><span>Sent</span>${route.map(x => `<span style="text-align:center;padding:0 2px">${esc(L(x))}</span>`).join('')}</div>
           ${rows || '<div class="empty">No readings in this window.</div>'}
         </section>
-        ${selJourney && journeyCache[selJourney] ? readingPanel(journeyCache[selJourney], route) : `<aside class="panel" style="flex:1 1 280px;padding:18px;display:flex;flex-direction:column;gap:14px" aria-label="Hop detail">
-          <div><div class="quiet" style="font-size:12px">Selected hop</div>
-            <div style="font-weight:600;font-size:15px;margin-top:2px">${esc(hopShort(h))}</div>
-            <div class="mono quiet" style="word-break:break-all">${esc(h)}</div></div>
-          <dl>
-            <dt>Readings seen</dt><dd>${s ? s.count : 0}</dd>
-            ${s && s.counted ? `<dt>Counted, all traffic</dt><dd title="hop events are sampled; counters cover every message, in five-minute buckets">${s.counted}</dd>` : ''}
-            <dt>Last seen</dt><dd>${s ? time(s.last_seen) : '—'}</dd>
-            <dt>Readings that got here</dt><dd style="color:${total && reachedHere < total && !optional.has(h) ? 'var(--warn)' : 'inherit'}">${total ? `${reachedHere} of ${total}` : '—'}</dd>
-            ${selHop === stopIdx && v.missing ? `<dt>Missing after it</dt><dd style="color:var(--warn)">${v.missing} since ${time(v.since)}</dd>` : ''}
-            ${s && s.invalid ? `<dt>Broke the declared schema</dt><dd style="color:var(--warn)">${s.invalid}</dd><dt>Latest reason</dt><dd class="mono" style="color:var(--warn)">${esc(s.invalid_reason)}</dd>` : ''}
-            ${selHop === stopIdx && v.rejected ? `<dt>Rejected by the ${esc(v.stopped_at || 'next service')}</dt><dd style="color:var(--warn)">${v.rejected}</dd><dt>Reason</dt><dd class="mono" style="color:var(--warn)">${esc(v.reason)}</dd>` : ''}
-          </dl>
-          ${shapePanel(shapeBy[h])}
-        </aside>`}
+        ${selJourney && journeyCache[selJourney] ? readingPanel(journeyCache[selJourney], route, L) : ''}
       </div>
-    </div></details>
+    </details>
     ${aggregatesPanel(d)}`;
+  // The leader line runs from the cut down to the facts.
+  const pnl = $('atBreak'), lead = $('lead');
+  if (lead && drawStop < 0) lead.hidden = true;
+  else if (pnl && lead) {
+    const cells = document.querySelectorAll('.route .hp');
+    const k = Number(pnl.dataset.at), cell = cells[Math.min(k, cells.length - 1)];
+    const pr = pnl.getBoundingClientRect();
+    if (cell && getComputedStyle(cell).flexDirection !== 'row') {
+      const cr = cell.getBoundingClientRect(), top = cr.top + (drawStop >= 0 ? 40 : 34);
+      const x = drawStop >= 0 ? cr.left : cr.left + cr.width / 2;
+      // Beside the cut, the line reaches the title; further in, it stops at the panel.
+      const inset = x - pr.left;
+      lead.style.left = `${inset}px`; lead.style.top = `${top - pr.top}px`; lead.style.height = `${pr.top - top + (inset < 24 ? 22 : -6)}px`;
+    } else lead.hidden = true;
+  }
   for (const b of document.querySelectorAll('.tab[data-r]')) b.onclick = () => { selRoute = b.dataset.r; selHop = null; selJourney = null; history.replaceState(null, '', `#/device/${encodeURIComponent(device)}?r=${encodeURIComponent(selRoute)}`); renderDevice(device); };
-  for (const b of document.querySelectorAll('.hop')) b.onclick = () => { selHop = Number(b.dataset.i); selJourney = null; moreOpen = true; renderDevice(device); };
+  for (const b of document.querySelectorAll('.route .hb')) b.onclick = () => { const i = Number(b.dataset.i) - off; if (i < 0) return; selHop = i; selJourney = null; renderDevice(device); };
   for (const r of document.querySelectorAll('.grow.pick')) r.onclick = () => { selJourney = selJourney === r.dataset.j ? null : r.dataset.j; renderDevice(device); };
   $('more').ontoggle = () => { moreOpen = $('more').open; };
+  if ($('diffAll')) $('diffAll').onclick = () => { diffAll = !diffAll; renderDevice(device); };
   if ($('closeReading')) $('closeReading').onclick = () => { selJourney = null; renderDevice(device); };
   $('watchBtn').onclick = async () => {
     $('watchBtn').disabled = true;
@@ -692,72 +853,69 @@ let moreOpen = false;
 
 // A confirmed mapping the device's readings broke, in one sentence.
 function findingText(device, f) {
-  const e = f.example, who = f.via ? `The ${f.via}` : `The service before ${hopShort(f.to)}`;
+  const e = f.example, who = f.via ? `The ${f.via}` : `The service before the ${lower(labelOf(f.to))}`;
   const src = e.expr.split(/\s/)[0];
   return `${who} turned ${src} ${e.in} into ${e.field} ${e.got} for ${device} (seq ${f.seq}, ${time(f.last)}); the confirmed mapping ${e.field} = ${e.expr} expects ${e.want}. ${f.broken} of ${f.checked} watched readings since ${time(f.first)}.`;
 }
 
+// How each service changes the data, opened from a service on the route.
 async function renderMappings() {
   current = null;
-  setNav('navMappings');
+  setNav(false);
   const m = await get('/api/mappings');
-  // One card per channel; the selected channel's edges below it.
   const chans = (m.routes || []).map(r => r.name);
   const edgesOf = name => m.edges.filter(e => (e.route || '') === name);
   const want = (location.hash.match(/[?&]r=([^&]+)/) || [])[1];
+  const edge = decodeURIComponent((location.hash.match(/[?&]e=([^&]+)/) || [])[1] || '');
   const pick = want && chans.includes(decodeURIComponent(want)) ? decodeURIComponent(want)
     : chans.find(c => edgesOf(c).some(e => e.relations.length)) || chans[0];
-  const summary = es => {
-    const rels = es.flatMap(e => e.relations), conf = rels.filter(r => r.status === 'confirmed' && !r.partial).length;
-    const broken = rels.filter(r => r.status === 'differs' || r.partial).length, unseen = es.reduce((n, e) => n + Object.keys(e.unseen || {}).length, 0);
-    const pairs = Math.max(0, ...es.map(e => e.pairs));
-    return { rels: rels.length, conf, broken, unseen, pairs };
-  };
-  const chanCard = c => { const x = summary(edgesOf(c)); return `<a class="chan${c === pick ? ' on' : ''}" href="#/mappings?r=${encodeURIComponent(c)}" style="text-decoration:none;color:inherit">
-      <span class="cn">${icon('map', 16)}${esc(title(c))}</span>
-      <span class="cm">${plural(edgesOf(c).length, 'service step', 'service steps')}</span>
-      <span style="font-size:13px;${x.broken ? 'color:var(--warn)' : 'color:var(--soft)'}">${x.broken ? `${plural(x.broken, 'mapping differs', 'mappings differ')}` : x.rels ? `${plural(x.rels, 'field mapped', 'fields mapped')}${x.conf ? `, ${x.conf} confirmed` : ''}` : x.pairs >= m.min_pairs ? 'no field follows consistently' : x.pairs ? `${x.pairs} of ${m.min_pairs} paired readings so far` : 'no watched readings yet'}</span></a>`; };
+  const r = routeOf(pick);
   const shown = edgesOf(pick);
   // Steps into hooks carry no payloads: one line for all of them.
-  const bare = shown.filter(e => !e.relations.length && /^(hook|span):/.test(e.to) && !e.unseen);
+  const bare = shown.filter(e => !e.relations.length && /^(hook|span):/.test(e.to) && !e.unseen && e.to !== edge);
   const full = shown.filter(e => !bare.includes(e));
-  const statusChip = r => r.status === 'confirmed' && r.partial ? `<span class="chip bad">Confirmed, broken by ${esc((r.outliers || []).join(', '))}</span>`
-    : r.status === 'confirmed' ? `<span class="chip ok">${icon('check', 12)}Confirmed</span>`
-    : r.status === 'differs' ? `<span class="chip bad" title="confirmed: ${esc(r.confirmed)}">Differs from ${esc(r.confirmed)}</span>`
-    : '<span class="chip shape">Not confirmed</span>';
+  const statusChip = x => x.status === 'confirmed' && x.partial ? `<span class="chip bad">Confirmed, broken by ${esc((x.outliers || []).join(', '))}</span>`
+    : x.status === 'confirmed' ? `<span class="chip ok">Confirmed</span>`
+    : x.status === 'differs' ? `<span class="chip bad" title="confirmed: ${esc(x.confirmed)}">Differs from ${esc(x.confirmed)}</span>`
+    : '<span class="chip">Not confirmed</span>';
   $('view').innerHTML = `
-    <div><p class="eyebrow">Mappings</p><h1>How each service changes the data</h1><p class="lede">Worked out from the same readings seen on both sides of a service. Only watched devices give paired readings; a proposal needs ${m.min_pairs} of them, 95% agreeing. Confirm one by adding it to the route step in the rules file, where it is reviewed like code; Hopwake then checks every watched reading against it.</p></div>
-    ${chans.length > 1 ? `<div class="chans" role="tablist" aria-label="Channels">${chans.map(chanCard).join('')}</div>` : ''}
-    ${full.map((e, i) => `<section class="card" style="display:flex;flex-direction:column;gap:14px" aria-label="Edge ${i + 1}">
+    <nav class="crumb" aria-label="Breadcrumb"><a href="#/">Fleet</a><span aria-hidden="true">/</span><span style="color:var(--ink)">How the data changes</span></nav>
+    <header><h1>How each service changes the data</h1><p class="lede">Worked out from the same readings seen on both sides of a service. Only watched devices give paired readings; a proposal needs ${m.min_pairs} of them, 95% agreeing. Confirm one by adding it to the route step in the rules file, where it is reviewed like code; Hopwake then checks every watched reading against it.</p></header>
+    ${chans.length > 1 ? `<div class="tabs" role="tablist" aria-label="Channels">${chans.map(c => `<a role="tab" aria-selected="${c === pick}" class="tab${c === pick ? ' on' : ''}" href="#/mappings?r=${encodeURIComponent(c)}" style="text-decoration:none;${c === pick ? `border-bottom-color:${colorOf(c)}` : ''}"><span class="sw" style="background:${colorOf(c)}"></span>${esc(chName(c))}</a>`).join('')}</div>` : ''}
+    <section>
+    ${full.map(e => `<div class="edge${e.to === edge ? ' hl' : ''}" id="edge-${esc(e.to)}">
       <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
-        <span style="font-weight:600;display:flex;align-items:center;gap:8px">${icon(hopIcon(e.from), 16, 'color:var(--quiet)')}<span class="mono">${esc(hopShort(e.from))}</span> → ${icon(hopIcon(e.to), 16, 'color:var(--quiet)')}<span class="mono">${esc(hopShort(e.to))}</span>${e.via ? ` <span class="quiet" style="font-weight:400">via ${esc(e.via)}</span>` : ''}</span>
+        <span style="font-weight:600">${esc(labelOf(e.from, r))} → ${esc(labelOf(e.to, r))}${e.via ? ` <span class="quiet" style="font-weight:400">by ${esc(e.via)}</span>` : ''}</span>
         <span class="quiet" style="font-size:13px">${e.pairs} paired readings from ${e.devices} watched ${e.devices === 1 ? 'device' : 'devices'}, last 24 hours</span>
       </div>
       ${e.relations.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Output field</th><th>Follows from</th><th>Kind</th><th>Fit</th><th>Status</th></tr></thead><tbody>
-        ${e.relations.map(r => `<tr style="cursor:default"><td class="mono">${esc(r.out)}</td><td class="mono">${esc(r.expr)}</td><td class="quiet">${esc(r.kind)}</td><td class="quiet" style="${r.partial ? 'color:var(--warn)' : ''}">${Math.round(r.agree * 100)}%${r.partial && r.outliers ? `, not ${esc(r.outliers.join(', '))}` : ''}</td><td>${statusChip(r)}</td></tr>`).join('')}
-      </tbody></table></div>` : `<div class="quiet">${/^(hook|span):/.test(e.to) ? `No payloads at ${esc(hopShort(e.to))}: ${esc(e.via || 'the service')} marks readings there without them, so there is nothing to map.` : e.pairs < m.min_pairs ? `${e.pairs} of ${m.min_pairs} paired readings so far. Watch a device to collect more.` : 'No field follows from the input consistently.'}</div>`}
-      ${e.new.length ? `<div class="quiet">New at ${esc(hopShort(e.to))}: <span class="mono">${e.new.map(esc).join(', ')}</span></div>` : ''}
-      ${e.dropped.length ? `<div class="quiet">Not carried on from ${esc(hopShort(e.from))}: <span class="mono">${e.dropped.map(esc).join(', ')}</span></div>` : ''}
+        ${e.relations.map(x => `<tr><td class="mono">${esc(x.out)}</td><td class="mono">${esc(x.expr)}</td><td class="quiet">${esc(x.kind)}</td><td class="${x.partial ? 'bad' : 'quiet'}">${Math.round(x.agree * 100)}%${x.partial && x.outliers ? `, not ${esc(x.outliers.join(', '))}` : ''}</td><td>${statusChip(x)}</td></tr>`).join('')}
+      </tbody></table></div>` : `<div class="quiet">${/^(hook|span):/.test(e.to) ? `No payloads at the ${esc(lower(labelOf(e.to, r)))}: ${esc(e.via || 'the service')} marks readings there without them, so there is nothing to map.` : e.pairs < m.min_pairs ? `${e.pairs} of ${m.min_pairs} paired readings so far. Watch a device to collect more.` : 'No field follows from the input consistently.'}</div>`}
+      ${e.new.length ? `<div class="quiet">New at the ${esc(lower(labelOf(e.to, r)))}: <span class="mono">${e.new.map(esc).join(', ')}</span></div>` : ''}
+      ${e.dropped.length ? `<div class="quiet">Not carried on from the ${esc(lower(labelOf(e.from, r)))}: <span class="mono">${e.dropped.map(esc).join(', ')}</span></div>` : ''}
       ${e.unseen ? `<div class="quiet">Confirmed but not seen in the readings: <span class="mono">${Object.entries(e.unseen).map(([f, x]) => esc(`${f} = ${x}`)).join(', ')}</span></div>` : ''}
-      ${e.relations.length ? `<div><div class="quiet" style="font-size:12px;margin-bottom:4px">As it would go on the route step for ${esc(hopShort(e.to))}</div><pre class="payload">${esc(e.yaml)}</pre></div>` : ''}
-    </section>`).join('') || (bare.length ? '' : '<div class="list"><div class="empty">No services seen between two hops yet.</div></div>')}
-    ${bare.length ? `<p class="quiet">${bare.map(e => `<span class="mono">${esc(hopShort(e.to))}</span>`).join(', ')}: ${esc(bare.length === 1 ? 'the service marks readings there' : 'the services mark readings there')} without payloads, so there is nothing to map.</p>` : ''}`;
+      ${e.relations.length ? `<div><div class="quiet" style="font-size:12px;margin-bottom:4px">As it would go on the route step for the ${esc(lower(labelOf(e.to, r)))}</div><pre class="payload">${esc(e.yaml)}</pre></div>` : ''}
+    </div>`).join('') || (bare.length ? '' : '<div class="empty">No services seen between two hops yet.</div>')}
+    ${bare.length ? `<p class="quiet rule" style="margin:0">${esc(names(bare.map(e => labelOf(e.to, r))))}: ${esc(bare.length === 1 ? 'the service marks readings there' : 'the services mark readings there')} without payloads, so there is nothing to map.</p>` : ''}
+    </section>`;
+  const target = edge && document.getElementById(`edge-${edge}`);
+  if (target) target.scrollIntoView({ block: 'center' });
 }
 
 const windowName = w => `${w.key} ${w.op}, ${time(w.start)}`;
 let selWindow = null;
 
+// Aggregated outputs, opened from the route or from a problem.
 async function renderAggregates() {
   current = null;
-  setNav('navAggregates');
+  setNav(false);
   const m = location.hash.match(/^#\/aggregates\/([^/]+)\/(\d+)$/);
   selWindow = m ? { key: decodeURIComponent(m[1]), start: m[2] } : null;
   const resp = await get(`/api/windows?window=${win()}`);
   const list = resp.windows, absent = resp.absent || [];
   const detail = selWindow ? await get(`/api/windows/${encodeURIComponent(selWindow.key)}/${selWindow.start}`).catch(() => null) : null;
-  // A short output: built from fewer readings than its device should have sent.
   const isShort = w => !!w.short;
-  const val = w => { try { const o = JSON.parse(w.output); if (o.median_temperature_k !== undefined) return `${o.median_temperature_k} K · ${o.median_pressure_pa} Pa`; const e = Object.entries(o).filter(([, v]) => typeof v === 'number').slice(0, 2); return e.map(([k, v]) => `${k} ${v}`).join(' · '); } catch { return ''; } };
+  const val = w => { try { const o = JSON.parse(w.output); const e = Object.entries(o).filter(([, v]) => typeof v === 'number').slice(0, 2); return e.map(([k, v]) => `${k} ${v}`).join(' · '); } catch { return ''; } };
   const missingDevs = list.filter(w => w.missing.length).length, short = list.filter(isShort).length, again = list.filter(w => w.made > 1).length;
   const head = !list.length ? 'No outputs yet'
     : short || absent.length || missingDevs ? [short ? `${plural(short, 'output was', 'outputs were')} built from too few readings` : '', absent.length ? `${plural(absent.length, 'key gets', 'keys get')} no outputs any more` : '', missingDevs ? `${plural(missingDevs, 'output is', 'outputs are')} missing devices` : ''].filter(Boolean).join('; ')
@@ -765,17 +923,18 @@ async function renderAggregates() {
   const coverage = w => {
     if (!w.expected) return `<span>${w.inputs}</span>`;
     const pct = Math.min(100, Math.round(w.inputs / w.expected * 100));
-    return `<span style="display:flex;align-items:center;gap:8px"><span style="width:64px" class="meter"><span style="width:${pct}%;background:${isShort(w) ? 'var(--warn-dot)' : 'var(--done)'}"></span></span><span${isShort(w) ? ' style="color:var(--warn)"' : ''}>${w.inputs} of ${w.expected}</span></span>`;
+    return `<span style="display:flex;align-items:center;gap:8px"><span style="width:64px" class="meter"><span style="width:${pct}%;background:${isShort(w) ? 'var(--break)' : 'var(--hollow)'}"></span></span><span${isShort(w) ? ' class="bad"' : ''}>${w.inputs} of ${w.expected}</span></span>`;
   };
   $('view').innerHTML = `
-    <div><p class="eyebrow">Aggregates · ${esc(winWords())}</p><h1>${esc(head)}</h1><p class="lede">Each output stands for many readings. The job that made it says which went in. Hopwake compares that with what each device should have sent, from its kind's cadence, and with the devices that fed the key's earlier outputs.${again ? ` ${plural(again, 'output was', 'outputs were')} made again when late readings arrived; the newest counts.` : ''}</p></div>
-    ${absent.length ? `<section class="card" aria-label="Keys without outputs"><h2>${icon('warn')}No outputs any more</h2>
-      <p class="quiet" style="margin:-4px 0 12px;font-size:13px">The job goes on for other keys, so their readings stopped arriving where it reads them. Each links to its device.</p>
+    <nav class="crumb" aria-label="Breadcrumb"><a href="#/">Fleet</a><span aria-hidden="true">/</span><span style="color:var(--ink)">Aggregates · ${esc(winWords())}</span></nav>
+    <header><h1>${esc(head)}</h1><p class="lede">Each output stands for many readings. The job that made it says which went in. Hopwake compares that with what each device should have sent, from its kind's cadence, and with the devices that fed the key's earlier outputs.${again ? ` ${plural(again, 'output was', 'outputs were')} made again when late readings arrived; the newest counts.` : ''}</p></header>
+    ${absent.length ? `<section aria-label="Keys without outputs"><h2>No outputs any more</h2>
+      <p class="hint">The job goes on for other keys, so their readings stopped arriving where it reads them. Each links to its device.</p>
       <div style="display:flex;flex-wrap:wrap;gap:8px">${absent.map(a => `<a class="chip bad" href="#/device/${encodeURIComponent(a.device || a.key)}" title="${esc(a.device || '')}"><span class="mono">${esc(a.key)}</span> · none since ${esc(hm(a.last_end))}</a>`).join('')}</div></section>` : ''}
     <div class="cols">
-      <section class="list" style="flex:999 1 520px;min-width:0;overflow-x:auto" aria-label="Outputs">
+      <section style="flex:999 1 520px;min-width:0;overflow-x:auto" aria-label="Outputs">
         ${list.length ? `<table><thead><tr><th>Output</th><th>Value</th><th>Readings in</th><th>Devices</th><th>Missing</th></tr></thead><tbody>
-        ${[...list].sort((x, y) => (isShort(y) || y.missing.length > 0) - (isShort(x) || x.missing.length > 0)).map(w => { const id = `${encodeURIComponent(w.key)}/${new Date(w.start).getTime()}`; return `<tr data-w="${id}" style="${selWindow && `${encodeURIComponent(selWindow.key)}/${selWindow.start}` === id ? 'background:var(--line2)' : ''}"><td>${esc(windowName(w))}${w.made > 1 ? ` <span class="chip shape" title="made ${w.made} times; late readings changed it">made again</span>` : ''}</td><td class="mono quiet">${esc(val(w))}</td><td>${coverage(w)}</td><td>${w.device_count === 1 && w.devices && w.devices[0] ? `<a class="mono" href="#/device/${encodeURIComponent(w.devices[0])}">${esc(w.devices[0])}</a>` : w.device_count}</td><td>${w.missing.length ? `<span class="chip bad">${w.missing.length === 1 ? esc(w.missing[0]) : `${w.missing.length} devices`}</span>` : '<span class="quiet">—</span>'}</td></tr>`; }).join('')}
+        ${[...list].sort((x, y) => (isShort(y) || y.missing.length > 0) - (isShort(x) || x.missing.length > 0)).map(w => { const id = `${encodeURIComponent(w.key)}/${new Date(w.start).getTime()}`; return `<tr data-w="${id}" style="${selWindow && `${encodeURIComponent(selWindow.key)}/${selWindow.start}` === id ? 'background:var(--line2)' : ''}"><td>${esc(windowName(w))}${w.made > 1 ? ` <span class="chip" title="made ${w.made} times; late readings changed it">made again</span>` : ''}</td><td class="mono quiet">${esc(val(w))}</td><td>${coverage(w)}</td><td>${w.device_count === 1 && w.devices && w.devices[0] ? `<a class="mono" href="#/device/${encodeURIComponent(w.devices[0])}">${esc(w.devices[0])}</a>` : w.device_count}</td><td>${w.missing.length ? `<span class="chip bad">${w.missing.length === 1 ? esc(w.missing[0]) : `${w.missing.length} devices`}</span>` : '<span class="quiet">—</span>'}</td></tr>`; }).join('')}
         </tbody></table>` : '<div class="empty">No aggregated outputs in this window yet.</div>'}
       </section>
       ${detail ? windowPanel(detail) : ''}
@@ -785,35 +944,35 @@ async function renderAggregates() {
 
 function windowPanel(d) {
   const w = d.window;
-  return `<aside class="card" style="flex:1 1 280px;display:flex;flex-direction:column;gap:12px;min-width:0" aria-label="Output">
+  return `<aside class="side" aria-label="Output">
     <div><div class="quiet" style="font-size:12px">Selected output</div>
       <div style="font-weight:600;font-size:15px;margin-top:2px">${esc(windowName(w))}</div>
-      <div class="mono quiet">${esc(hopShort(w.hop))} · window ${time(w.start)}–${time(w.end)}</div></div>
+      <div class="mono quiet">${esc(labelOf(w.hop))} · window ${time(w.start)}–${time(w.end)}</div></div>
     <p style="margin:0">${w.inputs} readings from ${w.device_count} devices${w.missing.length ? `; missing: <span class="mono">${w.missing.map(esc).join(', ')}</span>` : ''}.</p>
-    <dl>${w.expected ? `<dt>Its device should have sent</dt><dd>${w.expected}</dd><dt>The job counted</dt><dd style="color:${w.short ? 'var(--warn)' : 'inherit'}">${w.inputs}</dd>` : ''}<dt>Hopwake saw at ${esc(hopShort(w.input_hop))}</dt><dd style="color:${d.seen < w.inputs ? 'var(--warn)' : 'inherit'}">${d.seen} of ${w.inputs}</dd>${w.made > 1 ? `<dt>Made</dt><dd>${w.made} times</dd>` : ''}</dl>
-    ${w.short ? `<p style="margin:0;color:var(--warn)">Built from ${Math.round(w.inputs / w.expected * 100)}% of the readings its device should have sent, and shown as if complete.</p>` : w.first && w.expected && w.inputs < w.expected ? `<p class="quiet" style="margin:0">The key's first window: its device or the job began partway through it, so fewer readings are expected.</p>` : ''}
+    <dl>${w.expected ? `<dt>Its device should have sent</dt><dd>${w.expected}</dd><dt>The job counted</dt><dd${w.short ? ' class="bad"' : ''}>${w.inputs}</dd>` : ''}<dt>Hopwake saw at the ${esc(lower(labelOf(w.input_hop)))}</dt><dd${d.seen < w.inputs ? ' class="bad"' : ''}>${d.seen} of ${w.inputs}</dd>${w.made > 1 ? `<dt>Made</dt><dd>${w.made} times</dd>` : ''}</dl>
+    ${w.short ? `<p class="bad" style="margin:0">Built from ${Math.round(w.inputs / w.expected * 100)}% of the readings its device should have sent, and shown as if complete.</p>` : w.first && w.expected && w.inputs < w.expected ? `<p class="quiet" style="margin:0">The key's first window: its device or the job began partway through it, so fewer readings are expected.</p>` : ''}
     ${d.missing.length ? `<div style="border-top:1px solid var(--line2);padding-top:10px;display:flex;flex-direction:column;gap:6px"><span style="font-weight:500">Missing devices</span>
-      ${d.missing.map(a => `<a class="mono" href="#/device/${encodeURIComponent(a.device)}" style="color:var(--warn)">${esc(a.device)}</a><span class="quiet" style="margin-top:-4px">${a.furthest ? `got as far as ${esc(hopShort(a.furthest))} in this window` : 'not seen at any hop in this window'}</span>`).join('')}</div>` : ''}
+      ${d.missing.map(a => `<a class="mono bad" href="#/device/${encodeURIComponent(a.device)}">${esc(a.device)}</a><span class="quiet" style="margin-top:-4px">${a.furthest ? `got as far as the ${esc(lower(labelOf(a.furthest)))} in this window` : 'not seen at any hop in this window'}</span>`).join('')}</div>` : ''}
     <div style="border-top:1px solid var(--line2);padding-top:10px"><span style="font-weight:500">Inputs by device</span>
       <div class="fields" style="margin-top:6px">${d.inputs.map(x => `<span class="same">${esc(x.device)} · ${x.readings}</span>`).join('') || '<span class="quiet">listed only up to 256 devices</span>'}</div></div>
   </aside>`;
 }
 
 // One reading at every hop it reached, with its payload where it was captured.
-function readingPanel(j, route) {
+function readingPanel(j, route, L) {
   const hops = j.hops || [];
   const first = hops[0];
   const order = h => { const i = route.indexOf(h); return i < 0 ? 98 : i; };
   const sorted = [...hops].sort((a, b) => order(a.hop) - order(b.hop) || new Date(a.at) - new Date(b.at));
   const pretty = p => { try { return JSON.stringify(JSON.parse(p), null, 1); } catch { return p; } };
-  return `<aside class="panel" style="flex:1 1 280px;padding:18px;display:flex;flex-direction:column;gap:14px;min-width:0" aria-label="Reading">
+  return `<aside class="side" aria-label="Reading">
     <div style="display:flex;justify-content:space-between;gap:8px"><div><div class="quiet" style="font-size:12px">Selected reading</div>
       <div style="font-weight:600;font-size:15px;margin-top:2px">${first && first.seq ? `seq ${first.seq}` : esc(typeShort(j.type) || 'reading')}</div>
       <div class="mono quiet" style="word-break:break-all">${esc(j.journey_id)}</div></div>
-      <button class="linkish" type="button" id="closeReading">Back to hop</button></div>
+      <button class="linkbtn" type="button" id="closeReading">Close</button></div>
     ${sorted.map(x => `<div style="border-top:1px solid var(--line2);padding-top:10px">
-      <div style="display:flex;justify-content:space-between;gap:8px"><span style="font-weight:500;display:flex;align-items:center;gap:6px">${icon(hopIcon(x.hop), 14, 'color:var(--quiet)')}${esc(hopShort(x.hop))}</span><span class="mono quiet">${time(x.at)}${first ? ` · +${Math.max(0, new Date(x.at) - new Date(first.at))} ms` : ''}</span></div>
-      ${x.op !== 'receive' ? `<div class="mono" style="color:var(--warn)">${esc(x.op === 'drop' ? 'rejected' : x.op === 'error' ? 'broke the schema' : x.op)}${x.reason ? `: ${esc(x.reason)}` : ''}</div>` : ''}
+      <div style="display:flex;justify-content:space-between;gap:8px"><span style="font-weight:500">${esc(L(x.hop))}</span><span class="mono quiet">${time(x.at)}${first ? ` · +${Math.max(0, new Date(x.at) - new Date(first.at))} ms` : ''}</span></div>
+      ${x.op !== 'receive' ? `<div class="mono bad">${esc(x.op === 'drop' ? 'rejected' : x.op === 'error' ? "can't be read" : x.op)}${x.reason ? `: ${esc(x.reason)}` : ''}</div>` : ''}
       ${x.payload ? `<pre class="payload">${esc(pretty(x.payload))}</pre>` : `<div class="quiet" style="font-size:12px">${x.bytes} bytes; payload not captured</div>`}
     </div>`).join('')}
   </aside>`;
@@ -823,11 +982,12 @@ function aggregatesPanel(d) {
   const a = d.aggregates || { fed: [], missing: [] };
   if (!a.fed.length && !a.missing.length) return '';
   const link = w => `#/aggregates/${encodeURIComponent(w.key)}/${new Date(w.start).getTime()}`;
-  return `<section class="card" style="display:flex;flex-direction:column;gap:8px" aria-label="Aggregates">
-    <h2 style="margin:0">${icon('agg')}Aggregates</h2>
-    ${a.missing.length ? `<p style="margin:0;color:var(--warn)">Missing from ${a.missing.length} ${esc(a.missing[0].key)} ${esc(a.missing[0].op)} ${a.missing.length === 1 ? 'output' : 'outputs'} since ${time(a.missing[a.missing.length - 1].start)}: ${a.missing.slice(0, 4).map(w => `<a href="${link(w)}" style="text-decoration:underline">${time(w.start)}</a>`).join(', ')}${a.missing.length > 4 ? ', …' : ''}.</p>` : ''}
-    ${(() => { const sh = a.fed.filter(w => w.short); return sh.length ? `<p style="margin:0;color:var(--warn)">${plural(sh.length, 'output was', 'outputs were')} built from too few of its readings: ${sh.slice(0, 4).map(w => `<a href="${link(w)}" style="text-decoration:underline">${esc(hm(w.start))}, ${w.inputs} of ${w.expected}</a>`).join(', ')}.</p>` : ''; })()}
-    ${a.fed.length ? `<p class="quiet" style="margin:0">Fed ${a.fed.slice(0, 5).map(w => `<a href="${link(w)}" style="text-decoration:underline">${esc(windowName(w))}</a> (${w.inputs} readings, ${w.device_count} devices)`).join(', ')}.</p>` : ''}
+  const sh = a.fed.filter(w => w.short);
+  return `<section aria-label="Aggregates" style="font-size:13px" class="soft">
+    <span style="font-weight:500;color:var(--ink)">Aggregates.</span>
+    ${a.missing.length ? `<span class="bad">Missing from ${a.missing.length} ${esc(a.missing[0].key)} ${esc(a.missing[0].op)} ${a.missing.length === 1 ? 'output' : 'outputs'} since ${time(a.missing[a.missing.length - 1].start)}:</span> ${a.missing.slice(0, 4).map(w => `<a href="${link(w)}">${hm(w.start)}</a>`).join(', ')}${a.missing.length > 4 ? ` and ${a.missing.length - 4} more` : ''}.` : ''}
+    ${sh.length ? `<span class="bad">${plural(sh.length, 'output was', 'outputs were')} built from too few of its readings:</span> ${sh.slice(0, 4).map(w => `<a href="${link(w)}">${esc(hm(w.start))}, ${w.inputs} of ${w.expected}</a>`).join(', ')}.` : ''}
+    ${a.fed.length ? `Fed ${a.fed.slice(0, 4).map(w => `<a href="${link(w)}">${esc(windowName(w))}</a> (${w.inputs} readings)`).join(', ')}.` : ''}
   </section>`;
 }
 
@@ -841,10 +1001,9 @@ function shapePanel(x) {
     ...removed.map(f => `<span class="rem">− ${esc(f)}</span>`),
     ...cur.map(f => changed.has(f) ? `<span class="add">+ ${esc(f)}</span>` : `<span class="same">&nbsp; ${esc(f)}</span>`),
   ];
-  return `<div style="border-top:1px solid var(--line2);padding-top:12px;display:flex;flex-direction:column;gap:8px">
-    <div style="display:flex;justify-content:space-between;gap:8px"><span style="font-weight:500">Payload shape</span><span class="mono quiet">${esc(x.current.fingerprint.slice(0, 6))}</span></div>
-    ${c ? `<div class="quiet">Changed at ${time(x.current.first)}${x.current.schema && x.previous.schema && x.current.schema !== x.previous.schema ? `, with the schema: <span class="mono">${esc(x.previous.schema)}</span> → <span class="mono">${esc(x.current.schema)}</span>` : ''}; before that, shape <span class="mono">${esc(x.previous.fingerprint.slice(0, 6))}</span> until ${time(x.previous.last)}.</div>` : `<div class="quiet">One shape in this window, ${x.current.count} readings${x.current.schema ? `, schema <span class="mono">${esc(x.current.schema)}</span>` : ''}.</div>`}
-    <div class="fields">${lines.join('')}</div></div>`;
+  return `<details style="margin-top:16px"><summary style="cursor:pointer;font-size:13px">Payload shape <span class="mono quiet">${esc(x.current.fingerprint.slice(0, 6))}</span> · ${c ? `changed at ${time(x.current.first)}` : `one shape in this window, ${x.current.count} readings`}${x.current.schema ? `, schema <span class="mono">${esc(x.current.schema)}</span>` : ''}</summary>
+    ${c ? `<p class="quiet" style="font-size:13px;margin:8px 0">Before that, shape <span class="mono">${esc(x.previous.fingerprint.slice(0, 6))}</span> until ${time(x.previous.last)}${x.current.schema && x.previous.schema && x.current.schema !== x.previous.schema ? `, schema <span class="mono">${esc(x.previous.schema)}</span>` : ''}.</p>` : ''}
+    <div class="fields" style="margin-top:8px">${lines.join('')}</div></details>`;
 }
 
 async function route() {
@@ -855,12 +1014,23 @@ async function route() {
     if (m) await renderDevice(decodeURIComponent(m[1]), m[2] ? decodeURIComponent(m[2]) : null);
     else if (location.hash.startsWith('#/mappings')) await renderMappings();
     else if (location.hash.startsWith('#/aggregates')) await renderAggregates();
-    else { current = null; renderFleet(); }
+    else {
+      current = null;
+      windowsNow = await get(`/api/windows?window=${win()}`).catch(() => null);
+      renderFleet();
+    }
   } catch (e) { $('view').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
   timer = setTimeout(route, 5000);
 }
 
-$('q').addEventListener('keydown', e => { if (e.key === 'Enter' && $('q').value.trim()) { location.hash = `#/device/${encodeURIComponent($('q').value.trim())}`; $('q').value = ''; $('q').blur(); } });
+// Find a device by its ID or by another name it goes by, such as a system ID.
+$('q').addEventListener('keydown', e => {
+  const q = $('q').value.trim();
+  if (e.key !== 'Enter' || !q) return;
+  const a = aliases.find(x => x.value === q || `${x.kind}:${x.value}` === q);
+  location.hash = `#/device/${encodeURIComponent(a ? a.device : q)}`;
+  $('q').value = ''; $('q').blur();
+});
 document.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); $('q').focus(); } });
 $('window').onchange = route;
 addEventListener('hashchange', route);

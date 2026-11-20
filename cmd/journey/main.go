@@ -569,6 +569,7 @@ func (s *server) device(w http.ResponseWriter, r *http.Request) {
 		Expected bool            `json:"expected,omitempty"`   // the device's kind expects readings here
 		Verdict  verdict.Verdict `json:"verdict"`
 		Children []fleetDevice   `json:"children,omitempty"` // devices behind this gateway on this channel
+		Color    string          `json:"color,omitempty"`
 	}
 	kind := s.rules.KindOf(device)
 	ever, err := s.everByType(ctx, device)
@@ -631,7 +632,7 @@ func (s *server) device(w http.ResponseWriter, r *http.Request) {
 				seen[j.Type]++
 			}
 		}
-		view := routeView{Name: rt.Name, Types: rt.Types, Hops: rt.Hops(), Readings: len(sub), Seen: seen, Verdict: s.judge(device, rt, sub, now, lastSeen, blind)}
+		view := routeView{Name: rt.Name, Color: rt.Color, Types: rt.Types, Hops: rt.Hops(), Readings: len(sub), Seen: seen, Verdict: s.judge(device, rt, sub, now, lastSeen, blind)}
 		if want, ok := kind.Channels[rt.Name]; ok {
 			lastEver := s.lastOnRoute(ever[device], rt)
 			view.Expected = !want.Optional || !lastEver.IsZero()
@@ -729,6 +730,11 @@ func (s *server) device(w http.ResponseWriter, r *http.Request) {
 	if len(js) > 50 {
 		js = js[:50]
 	}
+	names, err := s.deviceAliases(ctx, device)
+	if err != nil {
+		httpError(w, err)
+		return
+	}
 	writeJSON(w, map[string]any{
 		"tenant":     tenant,
 		"device":     device,
@@ -740,6 +746,9 @@ func (s *server) device(w http.ResponseWriter, r *http.Request) {
 		"routes":     shown,
 		"optional":   rt.Optional(),
 		"via":        viaOf(rt),
+		"labels":     rt.Labels(),
+		"color":      rt.Color,
+		"aliases":    names,
 		"tap":        blindList(blind),
 		"watch":      watching,
 		"findings":   found,
@@ -1155,15 +1164,24 @@ func (s *server) fleet(w http.ResponseWriter, r *http.Request) {
 		return out[i].Device < out[j].Device
 	})
 	type routeHops struct {
-		Name  string   `json:"name"`
-		Types []string `json:"types,omitempty"`
-		Hops  []string `json:"hops"`
+		Name     string            `json:"name"`
+		Types    []string          `json:"types,omitempty"`
+		Hops     []string          `json:"hops"`
+		Via      map[string]string `json:"via"`
+		Optional []string          `json:"optional"`
+		Labels   map[string]string `json:"labels"`
+		Color    string            `json:"color,omitempty"`
 	}
 	var rs []routeHops
 	for _, rt := range s.rules.AllRoutes() {
-		rs = append(rs, routeHops{Name: rt.Name, Types: rt.Types, Hops: rt.Hops()})
+		rs = append(rs, routeHops{Name: rt.Name, Types: rt.Types, Hops: rt.Hops(), Via: viaOf(rt), Optional: rt.Optional(), Labels: rt.Labels(), Color: rt.Color})
 	}
-	writeJSON(w, map[string]any{"tenant": s.rules.Tenant, "route": s.rules.Hops(), "routes": rs, "optional": s.optional(), "via": s.via(), "tap": blindList(blind), "window": window.String(), "retention_hours": int(s.maxWindow.Hours()), "expected": len(s.expected), "kinds": s.kinds(), "unrouted": unrouted, "devices": out})
+	changes, err := s.shapeChanges(r.Context(), now.Add(-window))
+	if err != nil {
+		httpError(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"tenant": s.rules.Tenant, "route": s.rules.Hops(), "routes": rs, "changes": changes, "optional": s.optional(), "via": s.via(), "tap": blindList(blind), "window": window.String(), "retention_hours": int(s.maxWindow.Hours()), "expected": len(s.expected), "kinds": s.kinds(), "unrouted": unrouted, "devices": out})
 }
 
 func (s *server) journey(w http.ResponseWriter, r *http.Request) {
@@ -1201,6 +1219,75 @@ func (s *server) journey(w http.ResponseWriter, r *http.Request) {
 		out = append(out, x)
 	}
 	writeJSON(w, map[string]any{"journey_id": id, "route": s.rules.Hops(), "via": s.via(), "hops": out})
+}
+
+// shapeChange is a payload shape that changed in the window: a device's
+// readings of one message type took a new shape at a hop.
+type shapeChange struct {
+	Device string    `json:"device"`
+	Hop    string    `json:"hop"`
+	Type   string    `json:"type,omitempty"`
+	At     time.Time `json:"at"`     // when the newest shape was first seen
+	Shapes int       `json:"shapes"` // shapes seen in the window
+}
+
+// shapeChanges lists the newest payload shape changes since from, newest
+// first, for the fleet's recent changes.
+func (s *server) shapeChanges(ctx context.Context, from time.Time) ([]shapeChange, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT device, hop, message_type, max(first), count() AS shapes FROM (
+			SELECT device, hop, message_type, schema_fp, min(ts) AS first FROM hop_events
+			WHERE tenant = ? AND ts >= ? AND schema_fp != ''
+			GROUP BY device, hop, message_type, schema_fp)
+		GROUP BY device, hop, message_type HAVING shapes > 1
+		ORDER BY max(first) DESC LIMIT 20`, s.rules.Tenant, from)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []shapeChange{}
+	for rows.Next() {
+		var c shapeChange
+		var n uint64
+		if err := rows.Scan(&c.Device, &c.Hop, &c.Type, &c.At, &n); err != nil {
+			return nil, err
+		}
+		c.Shapes = int(n)
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// deviceAlias is another name a device goes by and the hops that carry it.
+type deviceAlias struct {
+	Kind  string   `json:"kind"`
+	Value string   `json:"value"`
+	Hops  []string `json:"hops"`
+}
+
+// deviceAliases lists the other names one device goes by.
+func (s *server) deviceAliases(ctx context.Context, device string) ([]deviceAlias, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT alias, groupUniqArray(hop) FROM hop_events
+		WHERE tenant = ? AND device = ? AND alias != ''
+		GROUP BY alias ORDER BY alias`, s.rules.Tenant, device)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []deviceAlias{}
+	for rows.Next() {
+		var a string
+		var hops []string
+		if err := rows.Scan(&a, &hops); err != nil {
+			return nil, err
+		}
+		if kind, value, ok := alias.Parse(a); ok {
+			sort.Strings(hops)
+			out = append(out, deviceAlias{Kind: kind, Value: value, Hops: hops})
+		}
+	}
+	return out, rows.Err()
 }
 
 // aliases lists the other names devices go by, as learned at hops that

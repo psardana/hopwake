@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hopwake projects</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Cpath d='M6 18c3.3-6.5 6.7-6.5 10 0s6.7 6.5 10 0' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#fbfbfa; --panel:#fff; --ink:#17181c; --soft:#4f5361; --quiet:#646875; --hollow:#c3c5ce; --line:#e8e8ec; --line2:#f1f1f3; --brand:#0f766e; --break:#c2570c; --break-ink:#a84a0a; --c1:#2f6fdb; --c2:#7a5ae0; --c3:#b83c8c; --c4:#5b7f2a; }
+  :root[data-theme=dark] { --bg:#0e0f11; --panel:#16171a; --ink:#ececf1; --soft:#b4b6c2; --quiet:#9b9ba8; --hollow:#4a4d5a; --line:#26272d; --line2:#1c1d22; --brand:#2dd4bf; --break:#f08a4b; --break-ink:#f39a5c; --c1:#6ea1ff; --c2:#a994ff; --c3:#e57cc0; --c4:#9cc46a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  a { color: var(--brand); text-decoration: none; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 28px 24px 64px; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 44px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; }
+  .me { margin-left: auto; font-size: 12px; color: var(--quiet); display: flex; gap: 10px; align-items: center; }
+  .me button { background: none; border: 0; padding: 0; color: var(--brand); font: inherit; cursor: pointer; }
+  .theme { width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  h1 { margin: 0; font-size: 30px; font-weight: 600; letter-spacing: -0.4px; }
+  .lede { margin: 10px 0 28px; font-size: 15px; color: var(--soft); }
+  .proj { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr) 24px; gap: 24px; align-items: center; padding: 20px 4px; border-top: 1px solid var(--line); color: var(--ink); }
+  .proj:hover { background: var(--line2); text-decoration: none; }
+  .proj b { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; }
+  .proj .s { display: block; margin-top: 4px; font-size: 13px; color: var(--quiet); }
+  .proj .s.bad { color: var(--break-ink); font-weight: 600; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--brand); flex: none; }
+  .dot.warn { background: var(--bg); box-shadow: inset 0 0 0 2px var(--break); }
+  .chs { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .ch { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 12px; align-items: center; font-size: 12px; color: var(--soft); }
+  .ch span { display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sw { width: 9px; height: 9px; border-radius: 3px; flex: none; }
+  .err { color: var(--quiet); font-size: 13px; }
+  @media (max-width: 760px) { .theme { margin-left: auto; } .me { order: 3; flex-basis: 100%; margin-left: 0; } .proj { grid-template-columns: minmax(0, 1fr) 24px; } .chs { grid-column: 1 / -1; grid-row: 2; } .ch { grid-template-columns: 116px minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar">
+    <span class="brand"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--brand)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 13c3-6 6-6 9 0s6 6 9 0"/><circle cx="3" cy="13" r="1.8" fill="var(--brand)" stroke="none"/><circle cx="21" cy="13" r="1.8" fill="var(--brand)" stroke="none"/></svg>Hopwake</span>
+    <span class="me" id="me"></span>
+    <button class="theme" id="themeBtn" type="button" aria-label="Switch light and dark"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+  </div>
+  <h1>Projects</h1>
+  <p class="lede" id="lede">Each project's channels, and where readings stop in the last 15 minutes.</p>
+  <div id="list"></div>
+</div>
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const PALETTE = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)'];
+// Theme: follows the system; a choice made here or on any Hopwake page is remembered in this browser.
+function applyTheme(t) { document.documentElement.dataset.theme = t; }
+let saved = null; try { saved = localStorage.getItem('hopwake-theme'); } catch {}
+const mq = matchMedia('(prefers-color-scheme: dark)');
+applyTheme(saved || (mq.matches ? 'dark' : 'light'));
+mq.addEventListener('change', e => { if (!saved) applyTheme(e.matches ? 'dark' : 'light'); });
+document.getElementById('themeBtn').onclick = () => { saved = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; applyTheme(saved); try { localStorage.setItem('hopwake-theme', saved); } catch {} };
+const title = s => s ? s[0].toUpperCase() + s.slice(1) : 'Readings';
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+// One channel's route, small: a mark per hop, the break as an orange cut.
+function mini(r, color, stopAt, brokenAt, of) {
+  const n = r.hops.length, step = 26, w = (of - 1) * step + 16;
+  const x = i => 8 + i * step, opt = new Set(r.optional || []);
+  let out = '';
+  for (let i = 0; i < n - 1; i++) {
+    const cut = stopAt[r.hops[i]] || brokenAt[r.hops[i]];
+    out += `<line x1="${x(i)}" y1="10" x2="${x(i + 1)}" y2="10" stroke="${cut ? 'var(--break)' : opt.has(r.hops[i + 1]) ? 'var(--hollow)' : color}" stroke-width="2"${cut ? ' stroke-dasharray="4 3"' : opt.has(r.hops[i + 1]) ? ' stroke-dasharray="2 3"' : ''}/>`;
+  }
+  r.hops.forEach((h, i) => {
+    out += brokenAt[h] ? `<circle cx="${x(i)}" cy="10" r="5" fill="var(--bg)" stroke="var(--break)" stroke-width="2"/>`
+      : opt.has(h) ? `<circle cx="${x(i)}" cy="10" r="3.5" fill="var(--bg)" stroke="var(--hollow)" stroke-width="1.5"/>`
+      : `<circle cx="${x(i)}" cy="10" r="4" fill="var(--ink)"/>`;
+  });
+  return `<svg viewBox="0 0 ${w} 20" width="${w}" height="20" style="max-width:100%" role="img" aria-label="${esc(title(r.name))}: ${n} hops">${out}</svg>`;
+}
+
+async function load() {
+  const names = await fetch('/api/projects').then(r => r.ok ? r.json() : []);
+  if (names.length) fetch(`/p/${encodeURIComponent(names[0])}/api/me`).then(r => r.ok ? r.json() : null).then(m => {
+    if (m) document.getElementById('me').innerHTML = `<span style="font-family:'JetBrains Mono',monospace">${esc(m.user)}</span><form method="post" action="/auth/logout"><button type="submit">Sign out</button></form>`;
+  }).catch(() => {});
+  const rows = await Promise.all(names.map(async n => {
+    const href = `/p/${encodeURIComponent(n)}/`;
+    try {
+      const f = await fetch(`${href}api/fleet?window=15m`).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+      const routes = f.routes && f.routes.length ? f.routes : [{ name: '', hops: f.route, optional: f.optional }];
+      const bad = new Set(), stop = {}, broke = {}, silent = {};
+      for (const d of f.devices) {
+        if (d.state === 'unknown') continue;
+        for (const c of d.channels || [{ route: routes[0].name, state: d.state, stopped_after: d.stopped_after }]) {
+          if (c.state !== 'stopped' && c.state !== 'silent') continue;
+          bad.add(d.device);
+          const k = c.route || '';
+          if (c.state === 'silent') silent[k] = (silent[k] || 0) + 1;
+          else if (c.broken) (broke[k] = broke[k] || {})[c.broken] = 1;
+          else if (c.stopped_after) (stop[k] = stop[k] || {})[c.stopped_after] = 1;
+        }
+      }
+      const seen = f.devices.filter(d => d.state !== 'unknown' || d.channels).length;
+      const of = Math.max(...routes.map(r => r.hops.length));
+      const warn = (f.tap || []).length || (f.unrouted || []).length;
+      return `<a class="proj" href="${href}">
+        <span><b><span class="dot${warn ? ' warn' : ''}" title="${warn ? 'Hopwake misses part of this pipeline' : 'Hopwake sees every hop'}"></span>${esc(n)}</b>
+          <span class="s${bad.size ? ' bad' : ''}">${bad.size ? `${plural(bad.size, 'device needs', 'devices need')} attention` : seen ? `All ${plural(seen, 'device', 'devices')} healthy` : 'Nothing seen yet'}</span></span>
+        <span class="chs">${routes.map((r, i) => `<span class="ch"><span><span class="sw" style="background:${r.color || PALETTE[i % 4]}"></span>${esc(title(r.name))}${silent[r.name || ''] ? ` · ${silent[r.name || '']} silent` : ''}</span>${mini(r, r.color || PALETTE[i % 4], stop[r.name || ''] || {}, broke[r.name || ''] || {}, of)}</span>`).join('')}</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--quiet)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>`;
+    } catch {
+      return `<a class="proj" href="${href}"><span><b><span class="dot warn"></span>${esc(n)}</b><span class="s">Could not read its fleet</span></span><span class="err">Open it to see why.</span><span></span></a>`;
+    }
+  }));
+  document.getElementById('list').innerHTML = rows.join('') || '<p class="err">No projects.</p>';
+}
+load();
+setInterval(load, 15000);
+</script>
+</body>
+</html>

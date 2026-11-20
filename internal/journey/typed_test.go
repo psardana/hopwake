@@ -156,3 +156,21 @@ func TestNumericDeviceField(t *testing.T) {
 		t.Fatal("a fractional device ID was accepted")
 	}
 }
+
+func TestRouteColorsAndHopLabels(t *testing.T) {
+	rules := strings.ReplaceAll(typedRules, "      - fleet/+/up/#", "      - mqtt:fleet/+/up/#")
+	rules = strings.Replace(rules, "{hop: kafka:readings.in, via: router}", "{hop: kafka:readings.in, via: router, label: Readings topic}", 1)
+	c, err := ParseConfig([]byte(strings.Replace(rules, "    types: [plant.readings]\n", "    types: [plant.readings]\n    color: \"#2F6FDB\"\n", 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := c.AllRoutes()[0]
+	if r.Color != "#2F6FDB" || r.Labels()["kafka:readings.in"] != "Readings topic" || len(r.Labels()) != 1 {
+		t.Fatalf("color %q, labels %v", r.Color, r.Labels())
+	}
+	for _, bad := range []string{"blue", "#12345", "#12345g", "#1234567"} {
+		if _, err := ParseConfig([]byte(strings.Replace(rules, "    types: [plant.readings]\n", "    types: [plant.readings]\n    color: \""+bad+"\"\n", 1))); err == nil {
+			t.Errorf("color %q was accepted", bad)
+		}
+	}
+}
