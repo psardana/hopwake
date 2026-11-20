@@ -78,6 +78,8 @@ Sparkplug B (an Eclipse specification for industrial MQTT) defines both the topi
 
 ## Kinesis sources
 
+Setting up a real AWS IoT Core pipeline, end to end: [docs/clouds.md](clouds.md).
+
 A `kinesis` source reads an Amazon Kinesis data stream, for example the one an AWS IoT Core rule writes to. The tap reads every shard from the newest record on, never the stream's history, and needs only read rights: `kinesis:ListShards`, `kinesis:GetShardIterator` and `kinesis:GetRecords` on the stream. Start the tap with `-kinesis-region` (or `TAP_KINESIS_REGION`); credentials come the usual AWS way. `-kinesis-endpoint` points it at a local stand-in.
 
 ```yaml
@@ -95,6 +97,8 @@ A `kinesis` source reads an Amazon Kinesis data stream, for example the one an A
 - `scripts/cloud-aws.sh up`, `run` and `down` run the same pipeline once on real AWS: IoT Core and its rule, a two-shard stream, the devices and the function local. The tap reads IoT Core over TLS with its own certificate, whose policy only lets it connect, subscribe and receive, and the stream through a role that may only read it. Every taggable piece carries `app=hopwake`.
 
 ## Azure Event Hubs
+
+Setting up a real Azure IoT Hub pipeline, end to end: [docs/clouds.md](clouds.md).
 
 The tap reads an Event Hubs namespace through its Kafka endpoint, as an ordinary `kafka` source: start it with `-kafka <namespace>.servicebus.windows.net:9093 -kafka-tls -kafka-sasl PLAIN -kafka-user '$ConnectionString'` and the namespace's connection string (a listen-only shared access policy) in `TAP_KAFKA_PASSWORD`. Where IoT Hub routes device messages to an event hub, the device is the system property IoT Hub adds:
 

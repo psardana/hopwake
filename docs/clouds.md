@@ -1,0 +1,239 @@
+# Following AWS IoT Core and Azure IoT Hub pipelines
+
+Hopwake follows a managed IoT cloud from what the cloud delivers, read-only:
+on AWS it reads IoT Core's broker and the Kinesis stream a rule writes to; on
+Azure it reads event hubs that IoT Hub's routes deliver to. Devices, rules and
+the pipeline's own routes do not change. This page says what each cloud needs,
+how the tap reads it, what one reading looks like at each hop, and what was
+learned running both for real (19 November 2026).
+
+## AWS IoT Core with a Kinesis rule
+
+```
+device ──MQTT over TLS──► IoT Core ──rule──► Kinesis stream ──► consumer (Lambda) ──► store
+                             ▲                    ▲                     │
+                     tap: subscribes       tap: GetRecords         hook mark (optional)
+                     with its own cert     with a read-only role
+```
+
+### What the tap reads
+
+| Hop | Source kind | Device and sequence from |
+| --- | --- | --- |
+| `mqtt:plant/+/+/telemetry` | `mqtt` on IoT Core's endpoint | the payload (`device_field`, `seq_field`) or the topic |
+| `kinesis:<stream>` | `kinesis` | the partition key the rule sets (`device_from_key: true`), the sequence from the payload |
+| `hook:store.stored` | `hook` | the consumer's `hook.Mark` call |
+
+```yaml
+tenant: aws
+sources:
+  - name: devices, at the IoT Core broker
+    kind: mqtt
+    match: plant/+/+/telemetry
+    device_field: device_id
+    seq_field: seq
+  - name: the rule's Kinesis stream
+    kind: kinesis
+    match: hopwake-telemetry
+    device_from_key: true
+    seq_field: seq
+  - name: the function, after storing
+    kind: hook
+    match: store.stored
+route:
+  - hop: mqtt:plant/+/+/telemetry
+  - hop: kinesis:hopwake-telemetry
+    via: iot-rule
+  - hop: hook:store.stored
+    via: store
+```
+
+One reading at each hop, from the real run:
+
+| Hop | What arrives |
+| --- | --- |
+| IoT Core | topic `plant/site-01/dev-00003/telemetry`, payload `{"device_id":"dev-00003","seq":61,"temp_c":21.4,...}` |
+| Kinesis | the same payload plus `"thing":"dev-00003"` (the rule's `SELECT *, topic(3) AS thing`), partition key `dev-00003` |
+| Store | the consumer calls `hook.Mark(ctx, hook.Store, "dev-00003", 61)` |
+
+Every hop derives the same journey ID from tenant, device and sequence number,
+so the three hop events are one journey.
+
+### What the tenant sets up
+
+Nothing in the data path changes. For the tap:
+
+1. **An IoT certificate and policy** that may only read. The client ID must
+   start with `hopwake-tap-` (set `TAP_MQTT_CLIENT_ID`):
+
+   ```json
+   {"Version":"2012-10-17","Statement":[
+     {"Effect":"Allow","Action":"iot:Connect","Resource":"arn:aws:iot:<region>:<account>:client/hopwake-tap-*"},
+     {"Effect":"Allow","Action":"iot:Subscribe","Resource":"arn:aws:iot:<region>:<account>:topicfilter/plant/*"},
+     {"Effect":"Allow","Action":"iot:Receive","Resource":"arn:aws:iot:<region>:<account>:topic/plant/*"}]}
+   ```
+
+   IoT Core disconnects a client that subscribes outside its policy, so the
+   rules file's MQTT filters must fall under `topicfilter/...`.
+2. **An IAM role or user that may only read the stream**:
+
+   ```json
+   {"Version":"2012-10-17","Statement":[{"Effect":"Allow",
+     "Action":["kinesis:ListShards","kinesis:GetShardIterator","kinesis:GetRecords"],
+     "Resource":"arn:aws:kinesis:<region>:<account>:stream/<stream>"}]}
+   ```
+3. **Optionally, one hook call** in the consumer, to see the stored hop.
+
+### The tap's settings
+
+```
+TAP_MQTT=mqtts://<prefix>-ats.iot.<region>.amazonaws.com:8883
+TAP_MQTT_CERT=/etc/hopwake/certs/tap.pem
+TAP_MQTT_KEY=/etc/hopwake/certs/tap.key
+TAP_MQTT_CLIENT_ID=hopwake-tap-1
+TAP_KINESIS_REGION=<region>
+AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / AWS_SESSION_TOKEN   (the read-only role's, or any usual AWS credential source)
+```
+
+The broker's certificate chains to Amazon Root CA 1, which the image already
+trusts, so `TAP_MQTT_CA` is not needed.
+
+### Limits
+
+- IoT Core bills per message delivered: every reading the tap receives is one
+  more delivery. Sampling does not reduce it (the tap counts every reading).
+- One tap reads every shard of a stream; Kinesis is not split across taps.
+- The tap reads from the newest record, never the stream's history, and one
+  read per shard a second, within Kinesis's limit of five.
+
+## Azure IoT Hub routing to Event Hubs
+
+IoT Hub speaks MQTT to devices, but it is not a broker anyone else can
+subscribe to: a device publishes only to `devices/{its id}/messages/events/`
+and may subscribe only to messages the cloud sends to it. Device data leaves
+the hub through its built-in endpoint (AMQP) or through routes to endpoints
+the tenant adds. So the tap reads event hubs, over their Kafka endpoint.
+
+```
+device ──MQTT/TLS, as itself──► IoT Hub ─route intake (condition: true)───────► event hub "intake"     ◄── tap
+                                         └route telemetry (the pipeline's own)─► event hub "telemetry"  ◄── tap
+                                                                                     └──► consumer (Function) ──► store
+```
+
+The `intake` route is Hopwake's: a copy of everything the hub received, which
+becomes the route's first hop. The pipeline's own route is the hop after it,
+so a route that stops delivering a device is named as the stop.
+
+### What the tap reads
+
+```yaml
+tenant: azure
+sources:
+  - name: what IoT Hub received, through its intake route
+    kind: kafka
+    match: intake
+    device_header: iothub-connection-device-id
+    seq_field: seq
+  - name: the event hub the telemetry route delivers to
+    kind: kafka
+    match: telemetry
+    device_header: iothub-connection-device-id
+    seq_field: seq
+  - name: the function, after storing
+    kind: hook
+    match: store.stored
+route:
+  - hop: kafka:intake
+  - hop: kafka:telemetry
+    via: iothub-route
+  - hop: hook:store.stored
+    via: store
+```
+
+A record as the tap read it in the real run:
+
+```
+key:     (empty)
+value:   {"device_id":"dev-00005","site":"site-01","seq":1,"temp_c":19.38,...}
+headers: iothub-connection-device-id   = "\xa1\tdev-00005"      AMQP str8: type byte, length, text
+         iothub-enqueuedtime           = 0x83 + 8 bytes          AMQP timestamp, milliseconds
+         iothub-message-source         = "\xa1\tTelemetry"
+         iothub-connection-auth-method = {"scope":"device","type":"sas","issuer":"iothub"}
+```
+
+IoT Hub sends routed messages to Event Hubs over AMQP, and Event Hubs hands
+the AMQP-encoded values to Kafka readers as they are. The tap reads a header
+value that is not valid UTF-8 and holds exactly one AMQP string, symbol,
+binary, integer or timestamp as the text it holds; plain text headers are
+never changed. The record key is empty: IoT Hub chooses the partition from
+the device, but does not set a Kafka key.
+
+### What the tenant sets up
+
+1. **An event hub for Hopwake (`intake`) and a route into it** with the
+   condition `true`. A hub on the free tier allows only one routing endpoint;
+   the pipeline's own endpoint already uses it, so this needs a paid tier
+   (S1 or above). The intake hub adds Event Hubs throughput to pay for.
+2. **A listen-only shared access policy** on the namespace (or on each event
+   hub). Kafka on Event Hubs needs the Standard tier or above.
+3. **A consumer group** for the tap on each event hub, or run the tap with
+   `TAP_GROUP=none`.
+4. **Optionally, one hook call** in the consumer, to see the stored hop.
+
+The ARM template the real run used is `reference/azure/cloud.json`: the hub,
+the namespace, both event hubs, both routes, a send-only rule for the hub and
+a listen-only rule for the tap.
+
+### The tap's settings
+
+```
+TAP_KAFKA=<namespace>.servicebus.windows.net:9093
+TAP_KAFKA_TLS=true
+TAP_KAFKA_SASL=PLAIN
+TAP_KAFKA_USER=$ConnectionString
+TAP_KAFKA_PASSWORD=<the listen-only connection string>
+TAP_KAFKA_MAX_VERSION=2.4
+TAP_MQTT=                       (empty: there is no broker to subscribe to)
+```
+
+`TAP_KAFKA_MAX_VERSION=2.4` matters: the namespace closes the connection to a
+consumer group's coordinator when a client opens with newer request versions,
+so without it the tap never joins its group. Clients of the pipeline's own
+that read Event Hubs over Kafka meet the same.
+
+### Limits
+
+- The first hop is a copy made by IoT Hub, not the device's send. To see the
+  device's side too, devices can mark their sends (see `docs/rules.md`,
+  Device marks).
+- The `intake` route is a change to the tenant's hub, and a paid tier.
+- Routes deliver at least once and IoT Hub may batch: a reading can arrive
+  at an event hub some seconds after the device sent it.
+
+## Running both for real
+
+`scripts/cloud-aws.sh` and `scripts/cloud-azure.sh` run the reference
+pipelines once on the real clouds, each with `up`, `run` and `down`:
+
+| | AWS | Azure |
+| --- | --- | --- |
+| `up` creates | Kinesis stream (2 shards), IoT Core rule, rule role, read-only role, two certificates with policies | one resource group from `reference/azure/cloud.json`, 10 device identities |
+| `run` | devices, consumer and Hopwake locally against the cloud, faults at 120 s, the shared checks | the same |
+| `down` deletes | everything `up` made, then lists anything still tagged | the resource group (refused unless tagged) |
+| Tagged | `app=hopwake` on every taggable piece | `app=hopwake` on the group and every resource |
+| Region | `AWS_REGION`, default `eu-central-1` | `AZURE_LOCATION`, default `germanywestcentral` (West Europe refused new customers) |
+
+Results of the run on 19 November 2026:
+
+| | AWS | Azure |
+| --- | --- | --- |
+| Checks that apply | 1, 2, 7 pass | 1, 2, 7 pass |
+| Stop found | dev-00003 at `iot-rule`, dev-00004 at `store` | dev-00003 at `iothub-route`, dev-00004 at `store` |
+| Tap, after about 5 minutes | 1,198 seen at MQTT, 1,125 on Kinesis, 0 missed | 879 on intake, 792 on telemetry, 0 missed |
+| Cost | under 1 US cent (IoT Core 0.0039, Kinesis 0.0037, provisional) | the S1 hub for the day (about 0.83) and the namespace for an hour |
+| Left after `down` | nothing tagged | no group tagged |
+
+The local variants (`reference/aws` on kinesis-mock, `reference/azure` on
+the Event Hubs emulator) pass the same checks. The Azure stand-in now delivers
+as the real service does: an empty key, the partition by device and the
+headers AMQP-encoded, so local runs catch what the emulator alone would hide.
