@@ -54,6 +54,7 @@ See [docs/architecture.md](docs/architecture.md) and [docs/hop-event.md](docs/ho
 | `reference/azure/` | A pipeline shaped like Azure IoT Hub routing to Event Hubs: devices on IoT Hub's MQTT topics, a route (`reference/hubroute`) onto the Event Hubs emulator with IoT Hub's system properties, and a Function-like consumer (`reference/ehstore`) that marks what it stores. `scripts/cloud-azure.sh` runs it once on real Azure |
 | `reference/aws/` | A pipeline shaped like AWS IoT Core: devices over MQTT, an IoT Core rule (`reference/iotrule`) onto a Kinesis stream (kinesis-mock), and a Lambda-like consumer (`reference/kinstore`) that marks what it stores. `scripts/cloud-aws.sh` runs it once on real AWS |
 | `reference/sparkplug/` | A Sparkplug B pipeline: edge nodes (`reference/sparksim`) with births, aliases and a rebirth, and a host application (`reference/sparkhost`) that writes device data to Kafka |
+| `reference/energy-storage/` | A fleet of home energy-storage systems: Protobuf over MQTT 5, routing by message type, and services in Java, Python, Rust, .NET and Node, each with its own hook; a reading switches from the controller's serial to a system ID on the way, and wallboxes report through their controller |
 | `reference/registry/` | A pipeline whose readings go through a Confluent Schema Registry, in Avro and Protobuf; `scripts/check-scenario.sh` runs the shared checks every scenario must pass |
 | `reference/profiles/` | Device kinds as configuration: channels, cadence, and devices behind a gateway (`docs/rules.md`, "Device kinds") |
 

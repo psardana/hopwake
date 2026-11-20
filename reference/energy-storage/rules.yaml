@@ -1,0 +1,117 @@
+# Hopwake rules for the energy-storage pipeline. Readings carry no sequence
+# number: each is known by its serial, message type and its own time, rounded
+# down to whole seconds because the time-series point keeps only seconds.
+#
+# Controllers with new firmware mark their own sends with the C hook, on
+# fleet/{serial}/marks; they are judged from the device.
+#
+# After the measurements service, a reading is known by its system ID, not
+# its serial. The service's last-values hook teaches Hopwake the pair, and
+# later hops name the system ID as an alias.
+tenant: energy-storage
+time_precision: 1s
+# Every serial is a controller: expected on measurements and status, and on
+# wallbox once it has a wallbox.
+profiles: [profiles/wallbox.yaml, profiles/controller.yaml]
+devices:
+  - {match: "EMS*", profile: controller}
+sources:
+  - name: what the controllers say they sent
+    kind: device
+    match: device.sent
+    topic: fleet/+/marks
+    device_from_topic: fleet/{device}/marks
+  - name: controllers
+    kind: mqtt
+    match: fleet/+/telemetry
+    device_from_topic: fleet/{device}/telemetry
+    format: protobuf
+    proto: {path: protos, type_from: MessageType}
+    time_field: measured_at, timestamp
+  - name: everything else the bridge forwards
+    kind: kafka
+    match: device.all
+    device_header: DeviceSerial
+    format: protobuf
+    proto: {path: protos, type_from: MessageType}
+    time_field: measured_at, timestamp
+  - name: measurements from the bridge
+    kind: kafka
+    match: device.measurements
+    device_header: DeviceSerial
+    format: protobuf
+    proto: {path: protos, type_from: MessageType}
+    time_field: measured_at
+  - name: status changes after routing
+    kind: kafka
+    match: device.status
+    device_from_key: true
+    format: protobuf
+    proto: {path: protos, type_from: MessageType}
+    time_field: timestamp
+  - name: wallbox values after routing
+    kind: kafka
+    match: device.wallbox
+    device_from_key: true
+    format: protobuf
+    proto: {path: protos, type_from: MessageType}
+    time_field: timestamp
+  - name: time-series points, by system ID
+    kind: kafka
+    match: series.points
+    device_field: system_id
+    device_alias: systemId
+    as_type: energy.measurements.Measurement
+    format: protobuf
+    proto: {path: protos, type: energy.series.SeriesPoint}
+    time_field: time
+  - {name: measurements the measurements service took in, kind: hook, match: measurements-service.received}
+  - {name: last values, kind: hook, match: lvc.stored}
+  - {name: rows in the time-series store, kind: hook, match: tsdb.stored}
+  - {name: readings the measurements API served, kind: hook, match: api.served}
+  - {name: readings served to the apps, kind: hook, match: appproxy.served}
+  - {name: readings served to the partner portal, kind: hook, match: portal.served}
+routes:
+  - name: measurements
+    types: [energy.measurements]
+    steps:
+      - hop: device:device.sent
+        optional: true
+      - hop: mqtt:fleet/+/telemetry
+        via: device link
+      - hop: kafka:device.measurements
+        via: mqtt-kafka-bridge
+      - hop: hook:measurements-service.received
+        via: measurements-service
+      - hop: hook:lvc.stored
+        via: measurements-service
+      - hop: kafka:series.points
+        via: measurements-service
+      - hop: hook:tsdb.stored
+        via: tsdb-ingest
+      - hop: hook:api.served
+        via: measurements-api
+        optional: true
+      - hop: hook:appproxy.served
+        via: app-proxy
+        optional: true
+      - hop: hook:portal.served
+        via: portal-backend
+        optional: true
+  - name: status
+    types: [energy.status]
+    steps:
+      - hop: mqtt:fleet/+/telemetry
+      - hop: kafka:device.all
+        via: mqtt-kafka-bridge
+      - hop: kafka:device.status
+        via: type-router
+  - name: wallbox
+    types: [energy.wallbox]
+    steps:
+      - hop: mqtt:fleet/+/telemetry
+      - hop: kafka:device.all
+        via: mqtt-kafka-bridge
+      - hop: kafka:device.wallbox
+        via: type-router
+redact: []

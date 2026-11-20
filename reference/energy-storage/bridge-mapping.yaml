@@ -1,0 +1,9 @@
+# The MQTT-to-Kafka bridge's mapping: the longest package prefix of the
+# MessageType picks the topics. Measurements go straight to their own topic;
+# everything else goes to the shared topic the type router reads.
+bridge:
+  consumer-mapping:
+    energy:
+      - device.all
+    energy.measurements:
+      - device.measurements

@@ -1,0 +1,242 @@
+# The energy-storage pipeline: controllers report measurements, status and
+# their wallboxes over MQTT 5, and five services in five languages carry the
+# measurements to an app and a partner portal:
+#
+#   controllers → MQTT 5 → mqtt-kafka-bridge → device.measurements
+#     → measurements-service (Java: last values by serial; system ID from master data)
+#     → series.points (SeriesPoint, by system ID)
+#     → tsdb-ingest (Python) → time-series store → measurements-api (Rust)
+#     → app-proxy (.NET) → apps, and portal-backend (Node) → partner portal
+#   time-series store → daily-slices (a day is one minute here)
+#
+# Status changes and wallbox values take the other way: bridge → device.all
+# → type-router → device.status / device.wallbox.
+#
+#   docker compose -f reference/energy-storage/compose.yaml up -d --build
+#
+# Run Hopwake beside it with deploy/compose.yaml; see README.md.
+name: hopwake-energy-storage
+
+x-go: &go
+  build:
+    context: ../..
+    dockerfile: reference/go.Dockerfile
+  restart: on-failure
+
+x-hooks: &hooks
+  HOPWAKE_OTLP_ENDPOINT: ${HOPWAKE_OTLP_ENDPOINT:-}
+  HOPWAKE_API: ${HOPWAKE_API:-}
+  HOPWAKE_TOKEN: ${HOPWAKE_HOOK_TOKEN:-hopwake-dev-tap}
+  HOPWAKE_TENANT: energy-storage
+  HOPWAKE_TIME_PRECISION: 1s
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0.20
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    healthcheck:
+      test: ["CMD", "mosquitto_sub", "-t", "$$SYS/broker/uptime", "-C", "1", "-W", "3"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  kafka:
+    image: apache/kafka:4.0.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:29092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_NUM_PARTITIONS: 6
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server kafka:29092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  kafka-topics:
+    image: apache/kafka:4.0.0
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        for t in device.all device.measurements device.status device.wallbox series.points; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --create --if-not-exists --topic "$$t" --partitions 6 --replication-factor 1
+        done
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+  # Stands in for the last values cache and the time-series store: two
+  # tables in one Postgres.
+  stores:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: tsdb
+      POSTGRES_PASSWORD: tsdb
+      POSTGRES_DB: tsdb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tsdb -d tsdb"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  controllers:
+    <<: *go
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: protosim, CGO: "1"}}
+    command: ["-config", "/etc/sim/sim.yaml", "-protos", "/protos"]
+    volumes:
+      - ./sim.yaml:/etc/sim/sim.yaml:ro
+      - ./protos:/protos:ro
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+
+  mqtt-kafka-bridge:
+    <<: *go
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: typebridge}}
+    command: ["-filter", "fleet/+/telemetry", "-type-property", "MessageType", "-type-header", "MessageType", "-device-header", "DeviceSerial",
+              "-mapping", "/etc/bridge/mapping.yaml", "-mapping-key", "bridge.consumer-mapping"]
+    environment:
+      BRIDGE_MQTT: tcp://mosquitto:1883
+      BRIDGE_KAFKA: kafka:29092
+      FAULT_DROP_DEVICES: ${BRIDGE_FAULT_DROP_DEVICES:-}
+      FAULT_AFTER: ${FAULT_AFTER:-0s}
+    volumes:
+      - ./bridge-mapping.yaml:/etc/bridge/mapping.yaml:ro
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+      kafka-topics:
+        condition: service_completed_successfully
+
+  type-router:
+    <<: *go
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: typerouter}}
+    command: ["-listen", "device.all", "-group", "type-router", "-mapping", "/etc/routing/mapping.yaml", "-mapping-key", "routing.consumer-mapping"]
+    environment:
+      ROUTER_KAFKA: kafka:29092
+      FAULT_UNROUTE_TYPES: ${ROUTER_FAULT_UNROUTE_TYPES:-}
+      FAULT_AFTER: ${FAULT_AFTER:-0s}
+    volumes:
+      - ./routing-mapping.yaml:/etc/routing/mapping.yaml:ro
+    depends_on:
+      kafka-topics:
+        condition: service_completed_successfully
+
+  measurements-service:
+    # Java 21 and Spring Boot, with Hopwake's Spring Boot starter: batch
+    # @KafkaListener, consume marks by the starter, last-values marks by the service
+    build: {context: ../.., dockerfile: reference/energy-storage/services/measurements-service/Dockerfile}
+    restart: on-failure
+    environment:
+      <<: *hooks
+      SVC_KAFKA: kafka:29092
+      SVC_TOPICS: device.measurements
+      SVC_GROUP: measurements-service
+      SVC_DB: postgres://tsdb:tsdb@stores:5432/tsdb
+      SVC_RECORD_MAP: /etc/svc/record-map.yaml
+      SVC_MASTER: /etc/svc/master-data.csv
+      SVC_TIME_FIELDS: measured_at
+    volumes:
+      - ./record-map.yaml:/etc/svc/record-map.yaml:ro
+      - ./master-data.csv:/etc/svc/master-data.csv:ro
+    depends_on:
+      stores:
+        condition: service_healthy
+      kafka-topics:
+        condition: service_completed_successfully
+
+  tsdb-ingest:
+    # Python, with Hopwake's Python hook
+    build: {context: ../.., dockerfile: reference/energy-storage/services/tsdb-ingest/Dockerfile}
+    restart: on-failure
+    command: ["-topics", "series.points", "-group", "tsdb-ingest", "-protos", "/protos",
+              "-type", "energy.series.SeriesPoint", "-key-field", "system_id", "-time-fields", "time",
+              "-as-type", "energy.measurements.Measurement", "-alias-kind", "systemId"]
+    environment:
+      <<: *hooks
+      WRITER_KAFKA: kafka:29092
+      WRITER_DB: postgres://tsdb:tsdb@stores:5432/tsdb
+      FAULT_SKIP_KEYS: ${TSDB_FAULT_SKIP_SYSTEMS:-}
+      FAULT_AFTER: ${FAULT_AFTER:-0s}
+    volumes:
+      - ./protos:/protos:ro
+    depends_on:
+      stores:
+        condition: service_healthy
+      kafka-topics:
+        condition: service_completed_successfully
+
+  daily-slices:
+    # A daily energy job: per system and day it sums how much each counter
+    # grew, from what the time-series store holds, and writes the slice. A
+    # "day" here is one minute. Marks each slice with the Go hook.
+    <<: *go
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: slicer}}
+    command: ["-table", "series", "-type", "energy.series.SeriesPoint",
+              "-counters", "house_kwh,pv_kwh,grid_import_kwh,grid_export_kwh,battery_charge_kwh,battery_discharge_kwh",
+              "-window", "1m", "-grace", "20s", "-every", "10s", "-out", "daily_energy",
+              "-hop", "hook:daily.slice", "-input-hop", "hook:tsdb.stored", "-alias-kind", "systemId"]
+    environment:
+      <<: *hooks
+      SLICER_DB: postgres://tsdb:tsdb@stores:5432/tsdb
+    depends_on:
+      stores:
+        condition: service_healthy
+
+  measurements-api:
+    <<: *go
+    # Rust, with Hopwake's Rust hook
+    build: {context: ../.., dockerfile: reference/energy-storage/services/measurements-api/Dockerfile}
+    environment:
+      <<: *hooks
+      API_DB: postgres://tsdb:tsdb@stores:5432/tsdb
+      API_SERIES_TYPE: energy.measurements.Measurement
+    ports:
+      - "18081:8081"
+    depends_on:
+      stores:
+        condition: service_healthy
+
+  app-proxy:
+    <<: *go
+    # ASP.NET Core, with Hopwake's .NET hook
+    build: {context: ../.., dockerfile: reference/energy-storage/services/app-proxy/Dockerfile}
+    environment:
+      <<: *hooks
+      PROXY_API: http://measurements-api:8081
+      PROXY_MASTER: /etc/proxy/master-data.csv
+    volumes:
+      - ./master-data.csv:/etc/proxy/master-data.csv:ro
+    ports:
+      - "18082:8082"
+
+  portal-backend:
+    # Node, with Hopwake's Node hook
+    build: {context: ../.., dockerfile: reference/energy-storage/services/portal-backend/Dockerfile}
+    restart: on-failure
+    environment:
+      <<: *hooks
+      PORTAL_API: http://measurements-api:8081
+      PORTAL_SERIES_TYPE: energy.measurements.Measurement
+    ports:
+      - "18083:8083"
+
+  # Plays the people looking at the data: owners in the app, a partner in the portal.
+  apps-and-portal:
+    <<: *go
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: appclient}}
+    environment:
+      CLIENT_PROXY: http://app-proxy:8082
+      CLIENT_PORTAL: http://portal-backend:8083
+      CLIENT_APP_SYSTEMS: 100030,100031,100046
+      CLIENT_PORTAL_SYSTEMS: 100032,100046

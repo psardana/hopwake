@@ -1,0 +1,3 @@
+confluent-kafka==2.14.2
+psycopg[binary]==3.3.5
+protobuf==6.33.6

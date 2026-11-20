@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AppProxy/AppProxy.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AppProxy.Tests/AppProxy.Tests.csproj" />
+  </Folder>
+</Solution>
