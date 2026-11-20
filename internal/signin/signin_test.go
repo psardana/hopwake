@@ -29,6 +29,7 @@ type provider struct {
 	chal     string
 	email    string
 	verified bool
+	extra    map[string]any // claims to add; a nil value removes one
 }
 
 func newProvider(t *testing.T) *provider {
@@ -55,6 +56,13 @@ func newProvider(t *testing.T) *provider {
 		ok := r.Form.Get("code") == "good-code" && base64.RawURLEncoding.EncodeToString(sum[:]) == p.chal
 		claims := map[string]any{"iss": iss, "sub": "u1", "aud": "hopwake", "exp": time.Now().Add(time.Hour).Unix(), "iat": time.Now().Unix(),
 			"nonce": p.nonce, "email": p.email, "email_verified": p.verified, "groups": []string{"ops"}}
+		for k, v := range p.extra {
+			if v == nil {
+				delete(claims, k)
+			} else {
+				claims[k] = v
+			}
+		}
 		p.mu.Unlock()
 		if !ok {
 			http.Error(w, `{"error":"invalid_grant"}`, http.StatusBadRequest)

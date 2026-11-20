@@ -43,6 +43,7 @@ func newGuard(ctx context.Context, path string) (*guard, error) {
 		return nil, err
 	}
 	if on {
+		cfg.KeepGroup = f.NamesGroup
 		if g.signin, err = signin.New(ctx, cfg); err != nil {
 			return nil, err
 		}
@@ -52,7 +53,7 @@ func newGuard(ctx context.Context, path string) (*guard, error) {
 		}
 		g.origin = u.Scheme + "://" + u.Host
 		g.provider = providerName(cfg.Issuer)
-		log.Printf("sign-in through %s, for %s", cfg.Issuer, cfg.PublicURL)
+		log.Printf("sign-in through %s, for %s; groups from %s", cfg.Issuer, cfg.PublicURL, cfg.GroupsFrom)
 	} else {
 		log.Printf("sign-in is not configured: machine tokens only")
 	}

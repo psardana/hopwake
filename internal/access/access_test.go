@@ -103,3 +103,16 @@ func TestShippedTestFileLoads(t *testing.T) {
 		t.Fatalf("tap token: %v %v", ok, f.Roles(tap, "registry"))
 	}
 }
+
+func TestGroupsMatchWithoutCaseAndOnlyNamedOnesAreKept(t *testing.T) {
+	f := file(t)
+	// Entra object IDs and Google group addresses ignore case (ADR 0036).
+	if r := f.Roles(Principal{Person: true, Name: "x@example.org", Groups: []string{"South-Team"}}, "south"); !r[Viewer] {
+		t.Errorf("South-Team in south: %v", r)
+	}
+	for g, want := range map[string]bool{"ops": true, "OPS": true, "south-team": true, "staff": false, "": false} {
+		if f.NamesGroup(g) != want {
+			t.Errorf("NamesGroup(%q) = %v", g, !want)
+		}
+	}
+}

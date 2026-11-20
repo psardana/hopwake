@@ -13,6 +13,10 @@
 //	HOPWAKE_OIDC_USER_CLAIM    the claim that names a person (default email,
 //	                           which must then be verified)
 //	HOPWAKE_OIDC_GROUPS_CLAIM  the claim holding groups (default groups)
+//	HOPWAKE_OIDC_GROUPS        how groups are found: claim, entra or google
+//	                           (see groups.go)
+//	HOPWAKE_GOOGLE_GROUPS_KEY  for google: a service account key with the
+//	                           Groups Reader role
 //	HOPWAKE_OIDC_SCOPES        extra scopes besides openid, email and profile
 //	HOPWAKE_OIDC_BACKCHANNEL   another base URL for the issuer, for this
 //	                           service's own calls (discovery, keys, tokens),
@@ -64,6 +68,15 @@ type Config struct {
 	UserClaim, GroupsClaim         string
 	Scopes                         []string
 	Backchannel                    string
+
+	// Groups (ADR 0036).
+	GroupsFrom       string // claim, entra or google
+	GraphURL         string // Microsoft Graph, for Entra overage
+	CloudIdentityURL string // Cloud Identity, for Google
+	GoogleKey        []byte // the Groups Reader service account's key
+	// KeepGroup says whether a group matters (some project names it); only
+	// those are kept in the session. Nil keeps every group.
+	KeepGroup func(group string) bool
 }
 
 // FromEnv reads the settings; ok is false when no issuer is set, so the
@@ -83,6 +96,9 @@ func FromEnv() (Config, bool, error) {
 	}
 	if c.Issuer == "" {
 		return c, false, nil
+	}
+	if err := groupSettings(&c); err != nil {
+		return c, false, err
 	}
 	if c.ClientID == "" || c.ClientSecret == "" || c.PublicURL == "" {
 		return c, false, errors.New("sign-in needs HOPWAKE_OIDC_CLIENT_ID, HOPWAKE_OIDC_CLIENT_SECRET and HOPWAKE_PUBLIC_URL with HOPWAKE_OIDC_ISSUER")
@@ -229,11 +245,16 @@ func (s *Signin) callback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "sign-in failed", http.StatusForbidden)
 		return
 	}
-	person, err := s.person(id)
+	person, claims, err := s.person(id)
 	if err != nil {
 		log.Printf("sign-in: %v", err)
 		http.Error(w, err.Error(), http.StatusForbidden)
 		return
+	}
+	// A directory that fails costs the person their groups, never the
+	// sign-in: entries naming them directly still work (ADR 0036).
+	if person.Groups, err = s.groups(ctx, claims, person.User, tok); err != nil {
+		log.Printf("sign-in: groups of %s: %v", person.User, err)
 	}
 	if err := s.setCookie(w, sessionCookie, person, SessionLength); err != nil {
 		http.Error(w, "sign-in failed", http.StatusInternalServerError)
@@ -243,31 +264,23 @@ func (s *Signin) callback(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, p.Next, http.StatusFound)
 }
 
-// person reads the user and groups from an ID token's claims.
-func (s *Signin) person(id *oidc.IDToken) (Person, error) {
+// person reads the user from an ID token's claims; groups are found after.
+func (s *Signin) person(id *oidc.IDToken) (Person, map[string]any, error) {
 	var claims map[string]any
 	if err := id.Claims(&claims); err != nil {
-		return Person{}, err
+		return Person{}, nil, err
 	}
 	user, _ := claims[s.cfg.UserClaim].(string)
 	if user == "" {
-		return Person{}, fmt.Errorf("the provider sent no %s claim", s.cfg.UserClaim)
+		return Person{}, nil, fmt.Errorf("the provider sent no %s claim", s.cfg.UserClaim)
 	}
 	if s.cfg.UserClaim == "email" {
 		// An e-mail only names a person once the provider has verified it.
 		if v, _ := claims["email_verified"].(bool); !v {
-			return Person{}, errors.New("the provider has not verified this e-mail address")
+			return Person{}, nil, errors.New("the provider has not verified this e-mail address")
 		}
 	}
-	var groups []string
-	if gs, ok := claims[s.cfg.GroupsClaim].([]any); ok {
-		for _, g := range gs {
-			if g, ok := g.(string); ok {
-				groups = append(groups, g)
-			}
-		}
-	}
-	return Person{User: user, Groups: groups, Expires: time.Now().Add(SessionLength)}, nil
+	return Person{User: user, Expires: time.Now().Add(SessionLength)}, claims, nil
 }
 
 func (s *Signin) logout(w http.ResponseWriter, r *http.Request) {

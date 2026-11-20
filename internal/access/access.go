@@ -199,10 +199,24 @@ func (p Principal) matches(entries []string) bool {
 				return true
 			}
 		case "group":
+			// Entra object IDs and Google group addresses alike ignore case.
 			for _, g := range p.Groups {
-				if g == v {
+				if strings.EqualFold(g, v) {
 					return true
 				}
+			}
+		}
+	}
+	return false
+}
+
+// NamesGroup reports whether any project names the group, so sign-in keeps
+// only the groups that can matter (ADR 0036).
+func (f *File) NamesGroup(group string) bool {
+	for _, p := range f.Projects {
+		for _, e := range append(append([]string{}, p.Viewers...), p.Watchers...) {
+			if kind, v, _ := strings.Cut(e, ":"); kind == "group" && strings.EqualFold(v, group) {
+				return true
 			}
 		}
 	}
