@@ -16,7 +16,8 @@ import org.springframework.stereotype.Service;
 /**
  * For each measurement: 1. last values, by serial; 2. the time-series record, by system ID, or
  * none without one. Last values stored are marked through a Hopwake hook that teaches the serial
- * and system ID pair, so hops that only know the system ID can still be placed on the journey.
+ * and system ID pair, so hops that only know the system ID can still be placed on the journey; the
+ * mark hands over the row stored, which Hopwake receives while someone watches the device.
  */
 @Service
 public class MeasurementsConsumer {
@@ -77,7 +78,8 @@ public class MeasurementsConsumer {
         }
         stored++;
         Optional<String> system = master.system(serial);
-        Reading reading = Reading.time(serial, type, m.at());
+        // The row as stored, built only while someone watches the device.
+        Reading reading = Reading.time(serial, type, m.at()).payload(() -> LastValues.row(serial, type, m.at(), m.doc()));
         hooks.mark(storedHop, Op.STORE, system.map(id -> reading.teach("systemId", id)).orElse(reading));
         if (system.isEmpty()) {
             noSystem++;

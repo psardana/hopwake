@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from hopwake_hook import format_alias, format_time, journey_id, parse_duration, time_journey_id  # noqa: E402
+from hopwake_hook import format_alias, format_time, journey_id, parse_duration, prepare_payload, time_journey_id  # noqa: E402
 
 VECTORS = os.path.join(os.path.dirname(__file__), "..", "..", "testdata", "vectors.json")
 
@@ -73,6 +73,26 @@ class AliasVectors(unittest.TestCase):
         for v in V["alias"]:
             with self.subTest(v=v):
                 self.assertEqual(format_alias(v["kind"], v["value"]), v["formatted"])
+
+
+class RedactVectors(unittest.TestCase):
+    def test_redact(self):
+        self.assertTrue(V["redact"])
+        for v in V["redact"]:
+            for payload in (v["payload"], v["payload"].encode("utf-8")):
+                with self.subTest(payload=v["payload"][:80], redact=v["redact"], as_bytes=isinstance(payload, bytes)):
+                    got = prepare_payload(payload, v["redact"])
+                    if v["want"] is None:
+                        self.assertIsNone(got)
+                    else:
+                        self.assertIsNotNone(got)
+                        self.assertEqual(json.loads(got), v["want"])
+
+    def test_compact_and_not_json_numbers(self):
+        self.assertEqual(prepare_payload('{ "a" : [ 1, 2 ] }', []), '{"a":[1,2]}')
+        for p in ('{"a":NaN}', '{"a":Infinity}', '{"a":1e400}', b"\xff"):
+            with self.subTest(p=p):
+                self.assertIsNone(prepare_payload(p, []))
 
 
 class Durations(unittest.TestCase):

@@ -4,11 +4,13 @@ import datetime as _dt
 import json
 import logging
 import os
+import math
 import queue
+import re
 import threading
 import time
 import urllib.request
-from typing import Dict, List, Optional, Union
+from typing import Callable, Dict, List, Optional, Union
 
 from .journey import Time, format_alias, format_time, journey_id, parse_duration, time_journey_id, unix_nanos
 
@@ -25,6 +27,12 @@ ALIASES_EVERY = 5.0
 _BATCH = 1_000
 _MAX_SEQ = (1 << 64) - 1
 MAX_OUTPUT = 2048  # a window's output is cut at this many bytes, as in every hook
+CAPTURE_EVERY = 5.0
+MAX_PAYLOAD = 16_384  # a prepared payload larger than this, in UTF-8, is not sent
+REDACTED = "\u2039redacted\u203a"  # what a redacted field's value becomes
+
+# A payload: JSON text, or a function returning it, called only for watched devices.
+Payload = Union[str, bytes, bytearray, memoryview, Callable[[], Union[str, bytes, None]], None]
 
 
 def _opener():
@@ -89,6 +97,61 @@ class _Aliases:
         return True
 
 
+class _Capture:
+    """A copy of the capture list, refreshed from {base}/api/capture: the
+    project's redact list and the devices watched now. Until the first list
+    arrives nothing is watched."""
+
+    def __init__(self, base: str, opener, stop: threading.Event):
+        self.url = base.rstrip("/") + "/api/capture"
+        self._opener = opener
+        self._stop = stop
+        self._known = False
+        self._redact: List[str] = []
+        self._until: Dict[str, int] = {}
+        t = threading.Thread(target=self._follow, name="hopwake-capture", daemon=True)
+        t.start()
+
+    def watching(self, device: str, now_ns: Optional[int] = None) -> bool:
+        if not self._known:
+            return False
+        until = self._until.get(device)
+        if until is None:
+            return False
+        return (time.time_ns() if now_ns is None else now_ns) < until
+
+    @property
+    def redact(self) -> List[str]:
+        return self._redact
+
+    def _follow(self):
+        while not self._stop.is_set():
+            self.fetch()
+            self._stop.wait(CAPTURE_EVERY)
+
+    def fetch(self) -> bool:
+        try:
+            req = urllib.request.Request(self.url, headers=_headers({}))
+            with self._opener.open(req, timeout=SEND_TIMEOUT) as resp:
+                if resp.status != 200:
+                    return False
+                data = json.load(resp)
+            redact = data["redact"]
+            if not isinstance(redact, list) or not all(isinstance(r, str) for r in redact):
+                return False
+            until = {}
+            for w in data.get("watches") or []:
+                device, at = w["device"], _parse_rfc3339(w["until"])
+                if not isinstance(device, str) or at is None:
+                    return False
+                until[device] = at
+        except Exception:
+            return False  # a failed fetch keeps the copy we have
+        # One assignment each; a reader sees the old list or the new one.
+        self._redact, self._until, self._known = list(redact), until, True
+        return True
+
+
 class Hook:
     """Marks readings at one hop.
 
@@ -136,16 +199,17 @@ class Hook:
         self._waiters: List[threading.Event] = []
         self._waiters_lock = threading.Lock()
         self._aliases = _Aliases(self.aliases_url, self._opener, self._stop) if self.aliases_url else None
+        self._capture = _Capture(self.aliases_url, self._opener, self._stop) if self.aliases_url else None
         self._sender = threading.Thread(target=self._run, name="hopwake-hook", daemon=True)
         self._sender.start()
 
     # -- marks
 
-    def mark(self, op: str, device: str, seq: int) -> None:
+    def mark(self, op: str, device: str, seq: int, *, payload: Payload = None) -> None:
         """Marks a reading known by its sequence number."""
-        self.mark_boot(op, device, "", seq)
+        self.mark_boot(op, device, "", seq, payload=payload)
 
-    def mark_boot(self, op: str, device: str, boot: str, seq: int) -> None:
+    def mark_boot(self, op: str, device: str, boot: str, seq: int, *, payload: Payload = None) -> None:
         """mark for sources with a boot counter."""
         try:
             seq = int(seq)
@@ -155,27 +219,32 @@ class Hook:
         except Exception as e:
             _log.warning("hopwake hook: mark dropped: %s", e)
             return
-        self._record(op, id_, device, seq, "", "")
+        self._record(op, id_, device, seq, "", "", payload)
 
-    def mark_time(self, op: str, device: str, message_type: str, at: Time) -> None:
+    def mark_time(self, op: str, device: str, message_type: str, at: Time, *, payload: Payload = None) -> None:
         """Marks a reading known by device, message type and its own time."""
-        self._mark_time(op, device, "", message_type, at)
+        self._mark_time(op, device, "", message_type, at, payload)
 
-    def mark_time_teach(self, op: str, device: str, alias_kind: str, alias_value: str, message_type: str, at: Time) -> None:
+    def mark_time_teach(
+        self, op: str, device: str, alias_kind: str, alias_value: str, message_type: str, at: Time, *, payload: Payload = None
+    ) -> None:
         """mark_time at a hop that knows both the device and an alias of it."""
-        self._mark_time(op, device, format_alias(alias_kind, alias_value), message_type, at)
+        self._mark_time(op, device, format_alias(alias_kind, alias_value), message_type, at, payload)
 
-    def mark_time_alias(self, op: str, alias_kind: str, alias_value: str, message_type: str, at: Time) -> bool:
+    def mark_time_alias(
+        self, op: str, alias_kind: str, alias_value: str, message_type: str, at: Time, *, payload: Payload = None
+    ) -> bool:
         """mark_time for a hop that knows the device only by an alias. Returns
-        False, and sends nothing, when the alias is not known (yet)."""
+        False, and sends nothing, when the alias is not known (yet). A payload
+        goes with the device the alias names."""
         if self._aliases is None:
             return False
         device = self._aliases.device(alias_kind, alias_value)
         if device is None:
             return False
-        return self._mark_time(op, device, format_alias(alias_kind, alias_value), message_type, at)
+        return self._mark_time(op, device, format_alias(alias_kind, alias_value), message_type, at, payload)
 
-    def _mark_time(self, op, device, alias, message_type, at) -> bool:
+    def _mark_time(self, op, device, alias, message_type, at, payload=None) -> bool:
         try:
             message_type = message_type or ""
             t = format_time(unix_nanos(at), self.time_precision_ns)
@@ -183,8 +252,31 @@ class Hook:
         except Exception as e:
             _log.warning("hopwake hook: mark dropped: %s", e)
             return False
-        self._record(op, id_, device, 0, message_type, alias)
+        self._record(op, id_, device, 0, message_type, alias, payload)
         return True
+
+    # -- payload samples
+
+    def watching(self, device: str) -> bool:
+        """Whether a mark for the device would carry its payload now: the
+        device is on the capture list from HOPWAKE_API. For services that
+        would rather not build a payload otherwise."""
+        return self._capture is not None and self._capture.watching(device)
+
+    def _sample(self, device: str, payload: Payload) -> Optional[str]:
+        """The prepared payload to send with a mark of the device, if any. A
+        payload given as a function is called only for a watched device."""
+        if payload is None or not self.watching(device):
+            return None
+        try:
+            if callable(payload):
+                payload = payload()
+                if payload is None:
+                    return None
+            return prepare_payload(payload, self._capture.redact)
+        except Exception as e:
+            _log.warning("hopwake hook: payload dropped: %s", e)
+            return None
 
     def _first_serve(self, op: str, id_: str) -> bool:
         if op != SERVE:
@@ -197,7 +289,7 @@ class Hook:
             self._served.add(id_)
             return True
 
-    def _record(self, op, id_, device, seq, message_type, alias) -> None:
+    def _record(self, op, id_, device, seq, message_type, alias, payload: Payload = None) -> None:
         if op not in (STORE, SERVE):
             _log.warning("hopwake hook: mark dropped: op %r is neither store nor serve", op)
             return
@@ -220,6 +312,9 @@ class Hook:
             attrs.append(_s("hopwake.message.type", message_type))
         if alias:
             attrs.append(_s("hopwake.device.alias", alias))
+        sample = self._sample(device, payload)
+        if sample is not None:
+            attrs.append(_s("hopwake.payload", sample))
         span = {
             "traceId": id_,
             "spanId": _span_id(),
@@ -416,3 +511,80 @@ def _cut(s: str, limit: int) -> str:
     if len(b) <= limit:
         return s
     return b[:limit].decode("utf-8", errors="ignore")
+
+
+def _no_constant(name: str):
+    raise ValueError("%s is not JSON" % name)
+
+
+def _finite(text: str) -> float:
+    f = float(text)
+    if math.isinf(f):
+        raise ValueError("number out of range")
+    return f
+
+
+def prepare_payload(payload: Union[str, bytes, bytearray, memoryview], redact: List[str]) -> Optional[str]:
+    """A payload as a hook sends it (docs/hooks.md, "Payload samples"): a JSON
+    object with each redact path's value replaced by REDACTED, as compact
+    JSON. None when it is not a JSON object or is larger than MAX_PAYLOAD
+    bytes once redacted."""
+    try:
+        if isinstance(payload, memoryview):
+            payload = bytes(payload)
+        doc = json.loads(payload, parse_constant=_no_constant, parse_float=_finite)
+    except Exception:
+        return None
+    if not isinstance(doc, dict):
+        return None
+    for path in redact:
+        _redact_path(doc, path.split("."))
+    try:
+        out = json.dumps(doc, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        if len(out.encode("utf-8")) > MAX_PAYLOAD:
+            return None
+    except Exception:
+        return None
+    return out
+
+
+def _redact_path(obj: dict, parts: List[str]) -> None:
+    if parts[0] not in obj:
+        return
+    if len(parts) == 1:
+        obj[parts[0]] = REDACTED
+        return
+    v = obj[parts[0]]
+    if isinstance(v, dict):
+        _redact_path(v, parts[1:])
+    elif isinstance(v, list):
+        for e in v:
+            if isinstance(e, dict):
+                _redact_path(e, parts[1:])
+
+
+_RFC3339 = re.compile(
+    r"([0-9]{4})-([0-9]{2})-([0-9]{2})[Tt]([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]{1,9}))?([Zz]|[+-][0-9]{2}:[0-9]{2})",
+    re.ASCII,
+)
+
+
+def _parse_rfc3339(s) -> Optional[int]:
+    """RFC 3339 text as Unix nanoseconds, or None."""
+    if not isinstance(s, str):
+        return None
+    m = _RFC3339.fullmatch(s)
+    if not m:
+        return None
+    try:
+        y, mo, d, h, mi, sec = (int(m.group(i)) for i in range(1, 7))
+        secs = int(_dt.datetime(y, mo, d, h, mi, sec, tzinfo=_dt.timezone.utc).timestamp())
+    except ValueError:
+        return None
+    tz = m.group(8)
+    if tz not in ("Z", "z"):
+        oh, om = int(tz[1:3]), int(tz[4:6])
+        if oh > 23 or om > 59:
+            return None
+        secs -= (oh * 3600 + om * 60) * (-1 if tz[0] == "-" else 1)
+    return secs * 1_000_000_000 + int((m.group(7) or "").ljust(9, "0"))

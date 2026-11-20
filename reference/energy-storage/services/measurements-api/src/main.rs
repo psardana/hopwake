@@ -6,7 +6,8 @@
 //!
 //! It marks each reading served, the first time a response contains it,
 //! through the Hopwake hook when HOPWAKE_OTLP_ENDPOINT is set: by serial for
-//! last values, by system ID alias for the time series.
+//! last values, by system ID alias for the time series. While Hopwake watches
+//! the device, the mark carries the item served for the reading.
 
 mod marker;
 mod request;
@@ -101,11 +102,10 @@ impl Api {
             let (Ok(time), Ok(data)) = (row.try_get::<_, SystemTime>(0), row.try_get::<_, String>(1)) else {
                 return Reply::error(500, "store error");
             };
-            match shape::point(system, time, &data) {
+            match serve_point(&self.marks, &self.series_type, system, time, &data) {
                 Some(p) => out.push(p),
                 None => whole = false,
             }
-            self.marks.mark_alias(Op::Serve, "systemId", system, &self.series_type, time);
         }
         Reply::json(if whole { shape::encode(&out) } else { Vec::new() })
     }
@@ -128,11 +128,10 @@ impl Api {
             ) else {
                 return Reply::error(500, "store error");
             };
-            match shape::latest(serial, &message_type, measured, server, &data) {
+            match serve_latest(&self.marks, serial, &message_type, measured, server, &data) {
                 Some(x) => out.push(x),
                 None => whole = false,
             }
-            self.marks.mark(Op::Serve, serial, &message_type, measured);
         }
         Reply::json(if whole { shape::encode(&out) } else { Vec::new() })
     }
@@ -153,6 +152,29 @@ impl Api {
             Err(e) => Reply::error(503, &e.to_string()),
         }
     }
+}
+
+/// One reading of a time series, as served; marked served by the system ID
+/// alias with the item as its payload.
+fn serve_point(marks: &Marker, series_type: &str, system: &str, time: SystemTime, data: &str) -> Option<shape::Point> {
+    let p = shape::point(system, time, data);
+    marks.mark_alias(Op::Serve, "systemId", system, series_type, time, || shape::sample(p.as_ref()));
+    p
+}
+
+/// One last value, as served; marked served by serial with the item as its
+/// payload.
+fn serve_latest(
+    marks: &Marker,
+    serial: &str,
+    message_type: &str,
+    measured: SystemTime,
+    server: SystemTime,
+    data: &str,
+) -> Option<shape::Latest> {
+    let x = shape::latest(serial, message_type, measured, server, data);
+    marks.mark(Op::Serve, serial, message_type, measured, || shape::sample(x.as_ref()));
+    x
 }
 
 fn respond(api: &Api, req: Request) {
@@ -212,4 +234,44 @@ fn main() {
     }
     // Dropping the API drops the hook, which sends what is queued.
     drop(api);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::Ordering;
+    use std::time::{Duration, UNIX_EPOCH};
+
+    use serde_json::{json, Value};
+
+    use super::*;
+
+    fn at(secs: u64) -> SystemTime {
+        UNIX_EPOCH + Duration::new(secs, 0)
+    }
+
+    fn payloads(fake: &marker::tests::Fake) -> Vec<Value> {
+        fake.payloads.lock().unwrap().iter().map(|p| serde_json::from_str(p).unwrap()).collect()
+    }
+
+    #[test]
+    fn marks_carry_the_served_item_as_payload() {
+        let (m, fake) = marker::tests::marker();
+        fake.watching.store(true, Ordering::SeqCst);
+        let x = serve_latest(&m, "EMS0000042", "energy.measurements.Measurement", at(1_794_996_000), at(1_794_996_001), r#"{"v": 3}"#);
+        assert!(x.is_some());
+        let p = serve_point(&m, "", "100042", at(1_794_996_000), r#"{"house_kwh": 1.25}"#);
+        assert!(p.is_some());
+        assert_eq!(
+            payloads(&fake),
+            [json!({"serial": "EMS0000042", "message_type": "energy.measurements.Measurement",
+                "measurement_time": "2026-11-18T10:00:00Z", "serverTime": "2026-11-18T10:00:01Z", "data": {"v": 3}})]
+        );
+        // An alias the fake does not know yet: marked again next time, with its payload.
+        fake.alias_known.store(true, Ordering::SeqCst);
+        serve_point(&m, "", "100042", at(1_794_996_000), r#"{"house_kwh": 1.25}"#);
+        assert_eq!(
+            payloads(&fake)[1],
+            json!({"systemId": "100042", "time": "2026-11-18T10:00:00Z", "data": {"house_kwh": 1.25}})
+        );
+    }
 }

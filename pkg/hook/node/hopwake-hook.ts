@@ -11,6 +11,10 @@
 // is never slowed or stopped by its hook. A reading is marked served only the
 // first time, however often it is asked for.
 //
+// While someone watches a device in Hopwake, a mark can carry what the
+// service holds of the reading (a payload sample): pass its JSON as the last
+// argument, or a function that returns it, built only for watched devices.
+//
 // The contract every hook follows is in docs/hooks.md. This file has no
 // dependencies, so it can be copied into a service as it is.
 import { createHash, randomBytes } from 'node:crypto';
@@ -25,7 +29,8 @@ export interface HookConfig {
   // The rules file's time_precision, in milliseconds or as a duration such
   // as '1s' or '500ms'; default $HOPWAKE_TIME_PRECISION, else the time as given.
   timePrecision?: number | string;
-  // The journey service's base URL, for markTimeAlias; default $HOPWAKE_API.
+  // The journey service's base URL, for markTimeAlias and payload samples;
+  // default $HOPWAKE_API.
   aliases?: string;
   maxQueue?: number; // marks waiting to be sent; default 50,000
 }
@@ -36,6 +41,18 @@ const BATCH = 1000;
 const SEND_TIMEOUT_MS = 3000;
 const CLOSE_WAIT_MS = 5000;
 const ALIAS_EVERY_MS = 5000;
+const CAPTURE_EVERY_MS = 5000;
+const PAYLOAD_MAX_BYTES = 16_384;
+
+/** What a blanked field is replaced with in a payload sample. */
+export const REDACTED = '\u2039redacted\u203a'; // ‹redacted›
+
+/**
+ * A payload sample for a mark: the reading as the service holds it at this
+ * hop (the row it stored, the response it served), as JSON text, or a
+ * function returning it that is called only when the device is watched.
+ */
+export type Payload = string | (() => string);
 
 function field(s: string): Buffer {
   const b = Buffer.from(s, 'utf8');
@@ -199,6 +216,45 @@ function precisionOf(v: number | string | undefined): bigint {
   return 0n;
 }
 
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+// Blanks one dotted path: at the last part the value, before it into an
+// object or into each object directly inside an array. A missing part ends it.
+function redactPath(m: Record<string, unknown>, path: string[]): void {
+  if (!Object.hasOwn(m, path[0])) return;
+  if (path.length === 1) {
+    m[path[0]] = REDACTED;
+    return;
+  }
+  const v = m[path[0]];
+  if (isObject(v)) redactPath(v, path.slice(1));
+  else if (Array.isArray(v)) {
+    for (const e of v) if (isObject(e)) redactPath(e, path.slice(1));
+  }
+}
+
+/**
+ * A payload sample as it is sent (docs/hooks.md, "Payload samples"): the
+ * JSON object with each redact path blanked, as compact JSON, or null when
+ * it is not a JSON object or is larger than 16 KB once redacted.
+ */
+export function preparePayload(payload: string, redact: readonly string[]): string | null {
+  let doc: unknown;
+  try {
+    // A number too large for a double is not JSON a hook can keep.
+    doc = JSON.parse(payload, (_k, v) => {
+      if (typeof v === 'number' && !Number.isFinite(v)) throw new Error('number out of range');
+      return v;
+    });
+  } catch {
+    return null;
+  }
+  if (!isObject(doc)) return null;
+  for (const p of redact) redactPath(doc, p.split('.'));
+  const out = JSON.stringify(doc);
+  return Buffer.byteLength(out, 'utf8') > PAYLOAD_MAX_BYTES ? null : out;
+}
+
 type Attr = { key: string; value: { stringValue?: string; intValue?: string } };
 type Span = { traceId: string; spanId: string; name: string; kind: number; startTimeUnixNano: string; endTimeUnixNano: string; attributes: Attr[] };
 
@@ -220,9 +276,13 @@ export class Hook {
   private queue: Span[] = [];
   private served = new Set<string>();
   private pairs = new Map<string, string>(); // kind:value → device
+  // The capture list; null until the first one arrives, when nothing is watched.
+  private capture: { redact: string[]; until: Map<string, number> } | null = null;
   private readonly timer: NodeJS.Timeout;
   private aliasTimer: NodeJS.Timeout | undefined;
   private aliasAbort: AbortController | undefined;
+  private captureTimer: NodeJS.Timeout | undefined;
+  private captureAbort: AbortController | undefined;
   private sending: Promise<void> = Promise.resolve();
   private busy = false;
   private closed = false;
@@ -242,48 +302,59 @@ export class Hook {
       if (!this.busy) void this.flush();
     }, 1000);
     this.timer.unref();
-    if (this.aliasURL !== '') this.followAliases();
-  }
-
-  /** Marks one reading with a sequence number. */
-  mark(op: Op, device: string, seq: number | bigint, boot = ''): void {
-    try {
-      const id = journeyId(this.tenant, device, seq, boot);
-      if (!this.firstServe(op, id)) return;
-      this.push(op, id, device, BigInt.asIntN(64, BigInt(seq)).toString(), '', '');
-    } catch {
-      // A sequence number that is not one: the mark is dropped.
+    if (this.aliasURL !== '') {
+      this.followAliases();
+      this.followCapture();
     }
   }
 
+  /**
+   * Marks one reading with a sequence number. Every mark takes an optional
+   * payload sample, sent only while the device is watched.
+   */
+  mark(op: Op, device: string, seq: number | bigint, payload?: Payload): void {
+    this.seqMark(op, device, '', seq, payload);
+  }
+
   /** mark for sources with a boot counter. */
-  markBoot(op: Op, device: string, boot: string, seq: number | bigint): void {
-    this.mark(op, device, seq, boot);
+  markBoot(op: Op, device: string, boot: string, seq: number | bigint, payload?: Payload): void {
+    this.seqMark(op, device, boot, seq, payload);
   }
 
   /** Marks a reading known by its device, message type and the time the device gave it. */
-  markTime(op: Op, device: string, messageType: string, at: Date | bigint): void {
-    this.timeMark(op, device, '', messageType, at);
+  markTime(op: Op, device: string, messageType: string, at: Date | bigint, payload?: Payload): void {
+    this.timeMark(op, device, '', messageType, at, payload);
   }
 
   /**
    * markTime at a hop that knows both the device and another name it goes by
    * further down, such as a system ID. Hopwake learns the pair from it.
    */
-  markTimeTeach(op: Op, device: string, aliasKind: string, aliasValue: string, messageType: string, at: Date | bigint): void {
-    this.timeMark(op, device, formatAlias(aliasKind, aliasValue), messageType, at);
+  markTimeTeach(op: Op, device: string, aliasKind: string, aliasValue: string, messageType: string, at: Date | bigint, payload?: Payload): void {
+    this.timeMark(op, device, formatAlias(aliasKind, aliasValue), messageType, at, payload);
   }
 
   /**
    * markTime for a hop that knows the device only by an alias. Returns false,
-   * and marks nothing, when Hopwake has not learned the alias yet.
+   * and marks nothing, when Hopwake has not learned the alias yet. The
+   * payload is sent when the device the alias resolves to is watched.
    */
-  markTimeAlias(op: Op, aliasKind: string, aliasValue: string, messageType: string, at: Date | bigint): boolean {
+  markTimeAlias(op: Op, aliasKind: string, aliasValue: string, messageType: string, at: Date | bigint, payload?: Payload): boolean {
     const alias = formatAlias(aliasKind, aliasValue);
     const device = this.pairs.get(alias);
     if (device === undefined) return false;
-    this.timeMark(op, device, alias, messageType, at);
+    this.timeMark(op, device, alias, messageType, at, payload);
     return true;
+  }
+
+  /**
+   * Whether a mark for the device would carry its payload now: someone
+   * watches it in Hopwake. For services that would rather not build the
+   * payload otherwise.
+   */
+  watching(device: string): boolean {
+    const until = this.capture?.until.get(device);
+    return until !== undefined && until > Date.now();
   }
 
   /** Sends what is queued. */
@@ -300,16 +371,40 @@ export class Hook {
     clearInterval(this.timer);
     clearTimeout(this.aliasTimer);
     this.aliasAbort?.abort();
+    clearTimeout(this.captureTimer);
+    this.captureAbort?.abort();
     await this.flush();
   }
 
-  private timeMark(op: Op, device: string, alias: string, messageType: string, at: Date | bigint): void {
+  private seqMark(op: Op, device: string, boot: string, seq: number | bigint, payload: Payload | undefined): void {
+    try {
+      const id = journeyId(this.tenant, device, seq, boot);
+      if (!this.firstServe(op, id)) return;
+      this.push(op, id, device, BigInt.asIntN(64, BigInt(seq)).toString(), '', '', payload);
+    } catch {
+      // A sequence number that is not one: the mark is dropped.
+    }
+  }
+
+  private timeMark(op: Op, device: string, alias: string, messageType: string, at: Date | bigint, payload: Payload | undefined): void {
     try {
       const id = timeJourneyId(this.tenant, device, messageType, at, this.precisionNs);
       if (!this.firstServe(op, id)) return;
-      this.push(op, id, device, '0', messageType, alias);
+      this.push(op, id, device, '0', messageType, alias, payload);
     } catch {
       // A time that is not one: the mark is dropped.
+    }
+  }
+
+  // The payload to attach to a mark of the device, or null: only for a
+  // watched device, and a function is called only then.
+  private sample(device: string, payload: Payload | undefined): string | null {
+    if (payload === undefined || this.capture === null || !this.watching(device)) return null;
+    try {
+      const text = typeof payload === 'function' ? payload() : payload;
+      return typeof text === 'string' ? preparePayload(text, this.capture.redact) : null;
+    } catch {
+      return null; // the service's payload function failed: the mark goes without it
     }
   }
 
@@ -321,7 +416,7 @@ export class Hook {
     return true;
   }
 
-  private push(op: Op, id: string, device: string, seq: string, messageType: string, alias: string): void {
+  private push(op: Op, id: string, device: string, seq: string, messageType: string, alias: string, payload: Payload | undefined): void {
     if (this.closed || this.queue.length >= this.maxQueue) return; // Hopwake is away; drop rather than grow
     const now = (BigInt(Date.now()) * 1_000_000n).toString();
     const s = (key: string, v: string): Attr => ({ key, value: { stringValue: v } });
@@ -339,6 +434,8 @@ export class Hook {
     ];
     if (messageType !== '') attributes.push(s('hopwake.message.type', messageType));
     if (alias !== '') attributes.push(s('hopwake.device.alias', alias));
+    const sample = this.sample(device, payload);
+    if (sample !== null) attributes.push(s('hopwake.payload', sample));
     this.queue.push({
       traceId: id,
       spanId: spanId(),
@@ -418,6 +515,51 @@ export class Hook {
         this.aliasTimer.unref();
       });
   }
+
+  // Fetches the capture list (watched devices and the redact list) now and
+  // every 5 seconds; a failed fetch, or a list that cannot be read, keeps the copy.
+  private followCapture(): void {
+    const stop = new AbortController();
+    this.captureAbort = stop;
+    const timer = setTimeout(() => stop.abort(), SEND_TIMEOUT_MS);
+    timer.unref();
+    fetch(`${this.aliasURL}/api/capture`, { signal: stop.signal, headers: authHeader() })
+      .then(async (res) => {
+        if (!res.ok) {
+          await res.arrayBuffer();
+          return;
+        }
+        const list = readCapture(await res.json());
+        if (list !== null) this.capture = list;
+      })
+      .catch(() => {})
+      .finally(() => {
+        clearTimeout(timer);
+        if (this.closed) return;
+        this.captureTimer = setTimeout(() => this.followCapture(), CAPTURE_EVERY_MS);
+        this.captureTimer.unref();
+      });
+  }
+}
+
+// Reads GET /api/capture: {"redact": [...], "watches": [{"device", "until"}]}.
+// Null for anything else, as the Go hook refuses a list it cannot decode.
+function readCapture(body: unknown): { redact: string[]; until: Map<string, number> } | null {
+  if (!isObject(body) || !Array.isArray(body.redact) || !body.redact.every((r) => typeof r === 'string')) return null;
+  const watches = body.watches ?? [];
+  if (!Array.isArray(watches)) return null;
+  const until = new Map<string, number>();
+  for (const w of watches) {
+    if (w === null) continue;
+    // A missing or null field is Go's zero value: no device, a time long past.
+    const device = isObject(w) ? (w.device ?? '') : null;
+    const at = isObject(w) ? (w.until ?? null) : undefined;
+    if (typeof device !== 'string' || (at !== null && typeof at !== 'string')) return null;
+    const t = at === null ? -Infinity : Date.parse(at);
+    if (Number.isNaN(t)) return null;
+    until.set(device, t);
+  }
+  return { redact: body.redact as string[], until };
 }
 
 // The hook's token (HOPWAKE_TOKEN), when set: the writer and tap roles for

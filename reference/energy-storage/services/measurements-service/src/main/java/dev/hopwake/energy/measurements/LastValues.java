@@ -1,5 +1,7 @@
 package dev.hopwake.energy.measurements;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -55,13 +57,29 @@ public class LastValues {
     /** Stores one reading; false (and logged) when the database refused it. */
     public boolean store(String serial, String type, Instant at, String json) {
         try {
-            // Postgres keeps microseconds; cut, as the Go driver does, rather than round.
-            OffsetDateTime t = OffsetDateTime.ofInstant(at.truncatedTo(ChronoUnit.MICROS), ZoneOffset.UTC);
-            jdbc.update(UPSERT, serial, type, t, json);
+            jdbc.update(UPSERT, serial, type, storedTime(at), json);
             return true;
         } catch (DataAccessException e) {
             log.info("last values: {}", e.getMostSpecificCause().getMessage());
             return false;
         }
+    }
+
+    /** The measurement time as stored: Postgres keeps microseconds; cut, as the Go driver does, rather than round. */
+    static OffsetDateTime storedTime(Instant at) {
+        return OffsetDateTime.ofInstant(at.truncatedTo(ChronoUnit.MICROS), ZoneOffset.UTC);
+    }
+
+    /**
+     * The row {@link #store} writes, as a JSON object with the table's column names: what this hop
+     * holds of the reading. server_time is left out; the database sets it.
+     */
+    static String row(String serial, String type, Instant at, JsonElement data) {
+        JsonObject row = new JsonObject();
+        row.addProperty("serial", serial);
+        row.addProperty("message_type", type);
+        row.addProperty("measurement_time", storedTime(at).toInstant().toString());
+        row.add("data", data);
+        return row.toString();
     }
 }

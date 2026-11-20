@@ -2,7 +2,7 @@
 
 use std::time::{Duration, UNIX_EPOCH};
 
-use hopwake_hook::{format_alias, format_time, format_unix_nanos, journey_id, time_journey_id};
+use hopwake_hook::{format_alias, format_time, format_unix_nanos, journey_id, prepare_payload, time_journey_id};
 use serde_json::Value;
 
 fn vectors() -> Value {
@@ -48,6 +48,22 @@ fn time_vectors() {
 fn alias_vectors() {
     for v in list(&vectors(), "alias") {
         assert_eq!(format_alias(text(v, "kind"), text(v, "value")), text(v, "formatted"), "{v}");
+    }
+}
+
+#[test]
+fn redact_vectors() {
+    for v in list(&vectors(), "redact") {
+        let redact: Vec<&str> = v["redact"].as_array().unwrap().iter().map(|r| r.as_str().unwrap()).collect();
+        let got = prepare_payload(text(v, "payload").as_bytes(), &redact);
+        match &v["want"] {
+            Value::Null => assert!(got.is_none(), "sent {got:?}, want nothing: {v}"),
+            want => {
+                let got = got.unwrap_or_else(|| panic!("nothing sent, want {want}"));
+                let parsed: Value = serde_json::from_str(&got).unwrap();
+                assert_eq!(&parsed, want, "{v}");
+            }
+        }
     }
 }
 

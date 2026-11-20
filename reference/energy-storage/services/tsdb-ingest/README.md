@@ -44,6 +44,11 @@ Faults: `FAULT_SKIP_KEYS` (comma-separated keys) are not written from
 A row is marked once. A row whose alias Hopwake does not know yet is
 counted as "not marked" and tried again if the same reading comes again.
 
+While Hopwake watches a device (payload samples, ADR 0035), its marks carry
+the row as stored: `{"key", "message_type", "time", "data"}`, the `series`
+columns, with `time` to the microsecond. The row is rendered only for
+watched devices.
+
 ## Build and test
 
 From the repository root:

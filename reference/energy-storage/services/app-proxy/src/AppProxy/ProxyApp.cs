@@ -103,7 +103,8 @@ public static class ProxyApp
             {
                 foreach (var x in latest)
                 {
-                    marks.Mark(serial, x.MessageType, x.MeasurementTime);
+                    // What the app gets for this reading, built only while Hopwake watches the device.
+                    marks.Mark(serial, x.MessageType, x.MeasurementTime, () => Dashboard.RenderValue(x));
                 }
             }
             ctx.Response.ContentType = "application/json";

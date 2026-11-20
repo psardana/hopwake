@@ -14,7 +14,8 @@ internal readonly record struct Mark(
     ulong Seq,
     HopOp Op,
     string? MessageType,
-    string? Alias);
+    string? Alias,
+    string? Payload = null);
 
 /// <summary>Writes marks as an OTLP/JSON trace export: hex IDs, 64-bit integers as strings.</summary>
 internal static class Otlp
@@ -69,6 +70,10 @@ internal static class Otlp
                 if (!string.IsNullOrEmpty(m.Alias))
                 {
                     Str(w, "hopwake.device.alias", m.Alias);
+                }
+                if (m.Payload is not null)
+                {
+                    Str(w, "hopwake.payload", m.Payload);
                 }
                 w.WriteEndArray();
                 w.WriteEndObject();

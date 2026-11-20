@@ -28,6 +28,22 @@ Marks are queued and sent once a second from a daemon thread. A mark never block
 when Hopwake cannot be reached, marks are dropped and counted (`dropped()`). Close the hook on
 shutdown to send what is left.
 
+### Payload samples
+
+While someone watches a device in Hopwake, a mark can carry the reading as the service holds it at
+that hop, as JSON: the row it stored, the response it served (see "Payload samples" in
+`docs/hooks.md`). The hook follows Hopwake's capture list (`HOPWAKE_API`, every 5 s), sends the
+payload only for watched devices, blanks the fields the project redacts, and drops payloads that
+are not JSON objects or are larger than 16 KB. Give it as a supplier, and it is built only then:
+
+```java
+stored.mark(Op.STORE, Reading.time(serial, type, measuredAt).payload(() -> rowJson(row)));
+stored.markTime(Op.STORE, serial, type, measuredAt, () -> rowJson(row));
+if (stored.watching(serial)) { ... }
+```
+
+Whatever the supplier throws is ignored; the mark is sent without a payload.
+
 ### Aggregated outputs
 
 A job that builds totals marks each output with what went in (see "Aggregated outputs" in `docs/hooks.md`):
@@ -102,7 +118,9 @@ KafkaReadingResolver readings() {
 }
 ```
 
-Records it returns null for are not marked.
+Records it returns null for are not marked. A reading given a payload
+(`Reading.time(...).payload(() -> toJson(m))`) makes the receive and route marks carry it while
+the device is watched.
 
 ## Building and testing
 

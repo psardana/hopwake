@@ -6,6 +6,8 @@ import com.sun.net.httpserver.HttpServer;
 import dev.hopwake.hook.JourneyIds;
 import dev.hopwake.hook.Op;
 import dev.hopwake.hook.Reading;
+import dev.hopwake.hook.spring.kafka.HeaderReadingResolver;
+import dev.hopwake.hook.spring.kafka.KafkaReadingResolver;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -51,12 +53,20 @@ import org.springframework.test.context.DynamicPropertySource;
         "hopwake.kafka.marks[1].topic=out",
         "hopwake.kafka.marks[1].hop=hook:svc.sent",
         "hopwake.kafka.marks[1].on=send",
+        "hopwake.kafka.marks[2].topic=samples",
+        "hopwake.kafka.marks[2].hop=hook:svc.sampled",
+        "hopwake.kafka.marks[3].topic=samples",
+        "hopwake.kafka.marks[3].hop=hook:svc.forwarded",
+        "hopwake.kafka.marks[3].on=send",
 })
-@EmbeddedKafka(partitions = 1, topics = {"in", "out"})
+@EmbeddedKafka(partitions = 1, topics = {"in", "out", "samples"})
 class KafkaMarksTest {
     static final List<String> bodies = new CopyOnWriteArrayList<>();
     static final CountDownLatch handled = new CountDownLatch(2);
     static final CountDownLatch ownInterceptor = new CountDownLatch(2);
+    static final CountDownLatch sampled = new CountDownLatch(2);
+    /** The devices whose payload the resolver was asked to build. */
+    static final List<Object> built = new CopyOnWriteArrayList<>();
     static HttpServer collector;
 
     @DynamicPropertySource
@@ -67,8 +77,17 @@ class KafkaMarksTest {
             ex.sendResponseHeaders(200, -1);
             ex.close();
         });
+        // Hopwake's capture list: someone watches EMS0000042, and owner.email is never sent.
+        collector.createContext("/api/capture", ex -> {
+            byte[] b = "{\"redact\":[\"owner.email\"],\"watches\":[{\"device\":\"EMS0000042\",\"until\":\"2099-01-01T00:00:00Z\"}]}"
+                    .getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(200, b.length);
+            ex.getResponseBody().write(b);
+            ex.close();
+        });
         collector.start();
         r.add("hopwake.endpoint", () -> "http://127.0.0.1:" + collector.getAddress().getPort());
+        r.add("hopwake.api", () -> "http://127.0.0.1:" + collector.getAddress().getPort());
     }
 
     @AfterAll
@@ -81,6 +100,28 @@ class KafkaMarksTest {
         @KafkaListener(topics = "in", batch = "true")
         void consume(List<ConsumerRecord<String, String>> records) {
             records.forEach(r -> handled.countDown());
+        }
+
+        @KafkaListener(topics = "samples", batch = "true")
+        void sample(List<ConsumerRecord<String, String>> records) {
+            records.forEach(r -> sampled.countDown());
+        }
+
+        // Readings from headers, as by default; on "samples" they also hand over the record's JSON,
+        // built only when the starter asks for it.
+        @Bean
+        KafkaReadingResolver readings(HopwakeProperties props) {
+            KafkaReadingResolver headers = new HeaderReadingResolver(props.getKafka());
+            return (topic, key, value, h) -> {
+                Reading r = headers.resolve(topic, key, value, h);
+                if (r == null || !topic.equals("samples")) {
+                    return r;
+                }
+                return r.payload(() -> {
+                    built.add(key);
+                    return (String) value;
+                });
+            };
         }
 
         // An interceptor of the application's own, which the starter must keep.
@@ -124,21 +165,57 @@ class KafkaMarksTest {
         String id1 = JourneyIds.time("t", "EMS0000001", "ems.measurements.Measurement", "2026-11-18T10:00:00Z");
         String id2 = JourneyIds.time("t", "EMS0000002", "ems.measurements.Measurement", "2026-11-18T10:00:00Z");
         long deadline = System.currentTimeMillis() + 10_000;
-        while (System.currentTimeMillis() < deadline && count("\"hopwake.op\",\"value\":{\"stringValue\":\"route\"") < 1) {
+        while (System.currentTimeMillis() < deadline && count("\"name\":\"hop hook:svc.sent\"") < 1) {
             Thread.sleep(100);
         }
         String all = String.join("\n", bodies);
-        assertThat(count("\"hopwake.op\",\"value\":{\"stringValue\":\"receive\"")).isEqualTo(2);
-        assertThat(count("\"hopwake.op\",\"value\":{\"stringValue\":\"route\"")).isEqualTo(1);
+        assertThat(count("\"name\":\"hop hook:svc.received\"")).isEqualTo(2);
+        assertThat(count("\"name\":\"hop hook:svc.sent\"")).isEqualTo(1);
+        assertThat(all).contains("\"hopwake.op\",\"value\":{\"stringValue\":\"receive\"")
+                .contains("\"hopwake.op\",\"value\":{\"stringValue\":\"route\"");
         assertThat(all).contains(id1).contains(id2).contains("hook:svc.received").contains("hook:svc.sent")
                 .contains("\"service.name\",\"value\":{\"stringValue\":\"measurement-service\"");
+    }
+
+    @Test
+    void receiveAndRouteMarksCarryThePayloadOfAWatchedDevice() throws Exception {
+        long deadline = System.currentTimeMillis() + 15_000;
+        while (!(hooks.hook("hook:svc.sampled").watching("EMS0000042") && hooks.hook("hook:svc.forwarded").watching("EMS0000042"))) {
+            assertThat(System.currentTimeMillis()).as("the capture list arrived").isLessThan(deadline);
+            Thread.sleep(50);
+        }
+        assertThat(hooks.hook("hook:svc.sampled").watching("EMS0000043")).isFalse();
+
+        Instant at = Instant.parse("2026-11-18T10:00:02Z");
+        for (String serial : List.of("EMS0000042", "EMS0000043")) {
+            ProducerRecord<String, String> r = new ProducerRecord<>("samples", serial,
+                    "{\"device_id\":\"" + serial + "\",\"owner\":{\"email\":\"ops@example.org\"},\"power_w\":2000}");
+            r.headers().add("MeasurementTime", at.toString().getBytes(StandardCharsets.UTF_8));
+            r.headers().add("MessageType", "ems.measurements.Measurement".getBytes(StandardCharsets.UTF_8));
+            template.send(r).get(10, TimeUnit.SECONDS);
+        }
+        assertThat(sampled.await(30, TimeUnit.SECONDS)).isTrue();
+        deadline = System.currentTimeMillis() + 10_000;
+        while (System.currentTimeMillis() < deadline
+                && (count("\"name\":\"hop hook:svc.sampled\"") < 2 || count("\"name\":\"hop hook:svc.forwarded\"") < 2)) {
+            Thread.sleep(100);
+        }
+        assertThat(count("\"name\":\"hop hook:svc.sampled\"")).isEqualTo(2);
+        assertThat(count("\"name\":\"hop hook:svc.forwarded\"")).isEqualTo(2);
+
+        // The receive and the route mark of EMS0000042 carry it, redacted; EMS0000043's never built it.
+        String sample = "{\"key\":\"hopwake.payload\",\"value\":{\"stringValue\":"
+                + "\"{\\\"device_id\\\":\\\"EMS0000042\\\",\\\"owner\\\":{\\\"email\\\":\\\"\u2039redacted\u203a\\\"},\\\"power_w\\\":2000}\"}}";
+        assertThat(count(sample)).isEqualTo(2);
+        assertThat(count("\"hopwake.payload\"")).isEqualTo(2);
+        assertThat(built).containsOnly("EMS0000042").hasSize(2);
     }
 
     @Test
     void servicesMarkStoresAndServesThemselves() throws Exception {
         assertThat(hooks.mark("hook:lvc.stored", Op.STORE, Reading.time("EMS0000003", "m", Instant.now()).teach("systemId", "100003"))).isTrue();
         assertThat(hooks.mark("hook:api.served", Op.SERVE, Reading.byAlias("systemId", "100003", "m", Instant.now())))
-                .as("no alias list configured: unknown").isFalse();
+                .as("an alias Hopwake has not learned: unknown").isFalse();
         hooks.hook("hook:lvc.stored").flush();
         assertThat(String.join("\n", bodies)).contains("systemId:100003");
     }

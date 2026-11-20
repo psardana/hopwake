@@ -7,7 +7,7 @@
 import http from 'node:http';
 import { parseArgs } from 'node:util';
 import { Hook } from './hopwake-hook.ts';
-import { UPSTREAM_LIMIT, Served, powerJSON, queryGet, readPoints, redirectBody, route, upstreamURL } from './portal.ts';
+import { UPSTREAM_LIMIT, Served, pointJSON, powerJSON, queryGet, readPoints, redirectBody, route, upstreamURL } from './portal.ts';
 
 const env = (key: string, fallback: string) => process.env[key] || fallback;
 
@@ -111,7 +111,8 @@ async function power(res: http.ServerResponse, systemId: string, rawQuery: strin
   const points = upstream.status === 200 ? readPoints(utf8.decode(body)) : null;
   if (points === null) return fail(res, 502, 'upstream error');
   const alias = text(systemId);
-  for (const p of points) served.markAlias('systemId', alias, seriesType, p.ns);
+  // What was served for each reading goes with its mark while its device is watched.
+  for (const p of points) served.markAlias('systemId', alias, seriesType, p.ns, () => pointJSON(p));
   send(res, 200, { 'Content-Type': 'application/json' }, powerJSON(points));
 }
 

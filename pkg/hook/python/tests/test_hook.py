@@ -18,15 +18,19 @@ from hopwake_hook.kafka import header  # noqa: E402
 
 AT = dt.datetime(2026, 11, 18, 10, 0, 0, 750000, tzinfo=dt.timezone.utc)
 TYPE = "ems.measurements.Measurement"
-ENV = ("HOPWAKE_TENANT", "HOPWAKE_OTLP_ENDPOINT", "HOPWAKE_TIME_PRECISION", "HOPWAKE_API")
+ENV = ("HOPWAKE_TENANT", "HOPWAKE_OTLP_ENDPOINT", "HOPWAKE_TIME_PRECISION", "HOPWAKE_API", "HOPWAKE_TOKEN")
+REDACTED = "\u2039redacted\u203a"
 
 
 class Collector:
-    """Stands in for Hopwake: takes OTLP/JSON spans and serves aliases."""
+    """Stands in for Hopwake: takes OTLP/JSON spans and serves aliases and,
+    when given one, a capture list."""
 
-    def __init__(self, aliases=None):
+    def __init__(self, aliases=None, capture=None):
         self.requests = []
+        self.gets = []  # (path, Authorization header)
         self.aliases = aliases if aliases is not None else []
+        self.capture = capture
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -39,8 +43,13 @@ class Collector:
                 self.wfile.write(b"{}")
 
             def do_GET(self):
-                data = json.dumps(outer.aliases).encode()
-                self.send_response(200 if self.path == "/api/aliases" else 404)
+                outer.gets.append((self.path, self.headers.get("Authorization")))
+                status, data = 404, b"{}"
+                if self.path == "/api/aliases":
+                    status, data = 200, json.dumps(outer.aliases).encode()
+                elif self.path == "/api/capture" and outer.capture is not None:
+                    status, data = 200, json.dumps(outer.capture).encode()
+                self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
                 self.wfile.write(data)
@@ -99,8 +108,8 @@ class HookTest(unittest.TestCase):
             del os.environ[k]
         self.addCleanup(self.env.stop)
 
-    def collector(self, aliases=None):
-        c = Collector(aliases)
+    def collector(self, aliases=None, capture=None):
+        c = Collector(aliases, capture)
         self.addCleanup(c.close)
         return c
 
@@ -296,9 +305,139 @@ class HookTest(unittest.TestCase):
         self.assertEqual(h.accepted, 0)
         self.assertTrue(h.close())
 
+    # -- payload samples
+
+    def watched_collector(self):
+        soon, gone = time.time() + 3600, time.time() - 1
+        return self.collector(
+            [{"kind": "systemId", "value": "100042", "device": "EMS0000042"}],
+            {
+                "redact": ["owner.email", "readings.gps"],
+                "watches": [
+                    {"device": "EMS0000042", "until": _rfc3339(soon)},
+                    {"device": "EMS0000044", "until": _rfc3339(gone)},
+                ],
+            },
+        )
+
+    def wait_watching(self, h, device):
+        deadline = time.monotonic() + 5
+        while not h.watching(device):
+            self.assertLess(time.monotonic(), deadline, "the capture list never arrived")
+            time.sleep(0.02)
+
+    def test_payload_of_a_watched_device(self):
+        os.environ["HOPWAKE_TOKEN"] = "hw_test_token"
+        c = self.watched_collector()
+        payload = '{"device_id":"EMS0000042","owner":{"email":"ops@example.org","site":"north"},' \
+                  '"readings":[{"gps":"52.5,13.4","w":1200},{"gps":"52.6,13.5","w":800}],"power_w":2000}'
+        calls = []
+
+        def build():
+            calls.append(1)
+            return payload.encode()
+
+        with Hook(tenant="t", hop="h", endpoint=c.url, aliases=c.url, time_precision="1s") as h:
+            self.wait_watching(h, "EMS0000042")
+            self.assertFalse(h.watching("EMS0000043"))  # not on the list
+            self.assertFalse(h.watching("EMS0000044"))  # its watch is over
+            h.mark_time(STORE, "EMS0000042", TYPE, AT, payload=payload)
+            h.mark(STORE, "EMS0000042", 1, payload=build)
+            h.mark_time(STORE, "EMS0000043", TYPE, AT, payload=build)  # not watched: never built
+            h.mark_time_teach(STORE, "EMS0000042", "systemId", "100042", TYPE, AT, payload=bytearray(b"[1,2]"))
+            h.mark_boot(STORE, "EMS0000042", "3", 1, payload="{\"a\":")
+            self.assertEqual(len(calls), 1)
+        spans = c.spans()
+        self.assertEqual(len(spans), 5)
+        want = json.loads(payload)
+        want["owner"]["email"] = REDACTED
+        for r in want["readings"]:
+            r["gps"] = REDACTED
+        by_time, by_seq, other, not_object, not_json = spans
+        self.assertEqual(json.loads(by_time["attrs"]["hopwake.payload"]), want)
+        self.assertEqual(json.loads(by_seq["attrs"]["hopwake.payload"]), want)
+        for s in (other, not_object, not_json):
+            self.assertNotIn("hopwake.payload", s["attrs"])
+        capture = [a for p, a in c.gets if p == "/api/capture"]
+        self.assertTrue(capture)
+        self.assertEqual(set(capture), {"Bearer hw_test_token"})
+
+    def test_payload_of_an_alias_mark_goes_with_the_device(self):
+        c = self.watched_collector()
+        with Hook(tenant="t", hop="h", endpoint=c.url, aliases=c.url) as h:
+            self.wait_watching(h, "EMS0000042")
+            deadline = time.monotonic() + 5
+            while not h.mark_time_alias(SERVE, "systemId", "100042", TYPE, AT, payload=lambda: '{"owner":{"email":"x"}}'):
+                self.assertLess(time.monotonic(), deadline, "the alias list never arrived")
+                time.sleep(0.02)
+        (s,) = c.spans()
+        self.assertEqual(s["attrs"]["hopwake.device.id"], "EMS0000042")
+        self.assertEqual(json.loads(s["attrs"]["hopwake.payload"]), {"owner": {"email": REDACTED}})
+
+    def test_payload_function_that_raises(self):
+        c = self.watched_collector()
+
+        def broken():
+            raise RuntimeError("no row")
+
+        with Hook(tenant="t", hop="h", endpoint=c.url, aliases=c.url) as h:
+            self.wait_watching(h, "EMS0000042")
+            with self.assertLogs("hopwake_hook", "WARNING"):
+                h.mark(STORE, "EMS0000042", 1, payload=broken)
+            h.mark(STORE, "EMS0000042", 2, payload=lambda: None)
+            self.assertEqual(h.accepted, 2)
+        for s in c.spans():
+            self.assertNotIn("hopwake.payload", s["attrs"])
+
+    def test_no_payload_without_the_list(self):
+        calls = []
+        c = self.collector()  # serves no capture list
+        for aliases in (None, c.url):
+            with self.subTest(aliases=aliases):
+                h = Hook(tenant="t", hop="h", endpoint=c.url, aliases=aliases)
+                self.assertFalse(h.watching("EMS0000042"))
+                h.mark(STORE, "EMS0000042", 1, payload=lambda: calls.append(1) or "{}")
+                self.assertTrue(h.close())
+        self.assertEqual(calls, [])
+        for s in c.spans():
+            self.assertNotIn("hopwake.payload", s["attrs"])
+
+    def test_capture_list_follows_and_failed_fetch_keeps_the_copy(self):
+        c = self.watched_collector()
+        h = Hook(tenant="t", hop="h", endpoint=c.url, aliases=c.url)
+        self.addCleanup(h.close)
+        self.assertTrue(h._capture.fetch())
+        self.assertTrue(h.watching("EMS0000042"))
+        c.capture = {"redact": [], "watches": []}
+        self.assertTrue(h._capture.fetch())
+        self.assertFalse(h.watching("EMS0000042"))
+        c.capture = {"redact": ["a"], "watches": [{"device": "EMS0000042", "until": "2999-01-01T00:00:00Z"}]}
+        self.assertTrue(h._capture.fetch())
+        self.assertTrue(h.watching("EMS0000042"))
+        for broken in ({"watches": []}, {"redact": ["a"], "watches": [{"device": "d", "until": "soon"}]}, [1]):
+            c.capture = broken
+            self.assertFalse(h._capture.fetch())
+        c.close()
+        self.assertFalse(h._capture.fetch())
+        self.assertTrue(h.watching("EMS0000042"))
+        self.assertEqual(h._capture.redact, ["a"])
+
+    def test_watch_ends_at_until(self):
+        c = self.collector(capture={"redact": [], "watches": [{"device": "d", "until": "2026-11-20T15:00:00.5+01:00"}]})
+        h = Hook(tenant="t", hop="h", endpoint=c.url, aliases=c.url)
+        self.addCleanup(h.close)
+        self.assertTrue(h._capture.fetch())
+        until = 1795183200_500_000_000  # 14:00:00.5Z
+        self.assertTrue(h._capture.watching("d", until - 1))
+        self.assertFalse(h._capture.watching("d", until))
+
     def test_exports(self):
         self.assertEqual((hopwake_hook.STORE, hopwake_hook.SERVE), ("store", "serve"))
         self.assertEqual(hopwake_hook.__version__, "0.1.0")
+
+
+def _rfc3339(unix_seconds):
+    return dt.datetime.fromtimestamp(int(unix_seconds), dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 class KafkaHeaders(unittest.TestCase):

@@ -37,6 +37,28 @@ if (!served.MarkTimeAlias(HopOp.Serve, "systemId", "100042", messageType, at))
   `FlushAsync` sends what is queued now.
 - Only a missing tenant or hop throws, from the constructor.
 
+### Payload samples
+
+While someone watches a device in Hopwake, a mark can carry what the service
+holds of the reading at that hop (ADR 0035). Every mark method has two more
+overloads, taking the payload as JSON text or as a function that builds it:
+
+```csharp
+served.MarkTime(HopOp.Serve, device, messageType, at, rowJson);
+served.MarkTime(HopOp.Serve, device, messageType, at, () => Render(row));
+if (served.Watching(device)) { ... }
+```
+
+- The hook follows the capture list, `GET {Aliases}/api/capture`, every 5
+  seconds with the hook's token. Before the first list arrives, and without
+  `HOPWAKE_API`, nothing is watched.
+- The payload is sent only while the device is watched; a function is
+  called only then, and if it throws, the mark goes without a payload.
+- It is sent as `hopwake.payload` with the project's `redact` fields set to
+  `‹redacted›`; anything but a JSON object, or more than 16 KB once
+  redacted, is not sent.
+- For `MarkTimeAlias`, the device is the one the alias resolves to.
+
 Settings left null come from the environment:
 
 | Option | Environment | Default |
@@ -46,7 +68,8 @@ Settings left null come from the environment:
 | `Endpoint` | `HOPWAKE_OTLP_ENDPOINT` | `http://localhost:4318` |
 | `Service` | | the hop name |
 | `TimePrecision` | `HOPWAKE_TIME_PRECISION` (`1s`, `500ms`, `1m`) | none |
-| `Aliases` | `HOPWAKE_API` | none: `MarkTimeAlias` always returns false |
+| `Aliases` | `HOPWAKE_API` | none: `MarkTimeAlias` always returns false and no payload is sent |
+| `Token` | `HOPWAKE_TOKEN` | none: sent as a bearer token with marks and the alias and capture lists |
 
 `TimePrecision` must match `time_precision` in the rules file.
 `TimeSpan.Zero` means none, whatever the environment says.

@@ -6,7 +6,7 @@ import java.util.Map;
 /**
  * Where marks go and what they are called. Anything left unset is read from the environment
  * (docs/hooks.md, "Configuration"): HOPWAKE_TENANT, HOPWAKE_OTLP_ENDPOINT,
- * HOPWAKE_TIME_PRECISION and HOPWAKE_API.
+ * HOPWAKE_TIME_PRECISION, HOPWAKE_API and HOPWAKE_TOKEN.
  */
 public final class HookConfig {
     String tenant;
@@ -15,6 +15,7 @@ public final class HookConfig {
     String service;
     Duration timePrecision;
     String aliases;
+    String token;
     int queueSize = 50_000;
 
     private HookConfig() {
@@ -50,9 +51,21 @@ public final class HookConfig {
         return this;
     }
 
-    /** The journey service's base URL, for marks made under an alias. */
+    /**
+     * The journey service's base URL, for marks made under an alias and for the capture list that
+     * says which devices' payloads to send.
+     */
     public HookConfig aliases(String aliases) {
         this.aliases = aliases;
+        return this;
+    }
+
+    /**
+     * A machine token with the writer and tap roles, sent with every mark and with the alias and
+     * capture list requests.
+     */
+    public HookConfig token(String token) {
+        this.token = token;
         return this;
     }
 
@@ -70,6 +83,7 @@ public final class HookConfig {
         c.service = first(service, hop);
         c.timePrecision = timePrecision != null ? timePrecision : HopTimes.parseDuration(env.get("HOPWAKE_TIME_PRECISION"));
         c.aliases = first(aliases, env.get("HOPWAKE_API"));
+        c.token = first(token, env.get("HOPWAKE_TOKEN"));
         c.queueSize = queueSize;
         if (c.tenant == null || c.hop == null || c.hop.isEmpty()) {
             throw new IllegalArgumentException("hopwake: tenant and hop are required");

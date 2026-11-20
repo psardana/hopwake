@@ -12,7 +12,9 @@ what `reference/appproxy` does:
    other than 200 or a body that is not a list of last values is `502 upstream error`.
 3. Marks each reading served, once, on the hop `hook:appproxy.served` as
    service `app-proxy`: by serial, message type and
-   measurement time.
+   measurement time. While Hopwake watches the device, the mark carries the
+   value served for that reading (`{"message_type", "measurement_time", "data"}`)
+   as its payload; for other devices it is never built.
 4. Answers `{"latest": [{"message_type", "measurement_time", "data"}], "systemId"}`.
 
 ## Settings

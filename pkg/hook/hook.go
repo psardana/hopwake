@@ -29,6 +29,7 @@ import (
 	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
 
 	"github.com/psardana/hopwake/internal/alias"
+	"github.com/psardana/hopwake/internal/capture"
 	"github.com/psardana/hopwake/internal/hop"
 	"github.com/psardana/hopwake/internal/journey"
 )
@@ -59,6 +60,7 @@ type Hook struct {
 	tp      *sdktrace.TracerProvider
 	rec     *hop.Recorder
 	aliases *alias.Resolver
+	capture *capture.List // watched devices and the redact list, for payload samples
 
 	mu     sync.Mutex
 	served map[string]struct{} // journey IDs already marked served
@@ -126,17 +128,56 @@ func New(ctx context.Context, c Config) (*Hook, error) {
 	}
 	if c.Aliases != "" {
 		h.aliases = alias.NewResolver(context.Background(), c.Aliases, os.Getenv("HOPWAKE_TOKEN"), 5*time.Second)
+		h.capture = capture.NewList(context.Background(), c.Aliases, os.Getenv("HOPWAKE_TOKEN"), 5*time.Second)
 	}
 	return h, nil
 }
 
+// Option adds to one mark.
+type Option func(*markOpts)
+
+type markOpts struct {
+	payload func() []byte
+}
+
+// WithPayload hands the hook the reading as the service holds it at this
+// hop, as JSON: the row it stored, the response it served. The hook sends
+// it only while the device is watched, redacted as the project says
+// (ADR 0035); otherwise it is ignored.
+func WithPayload(payload []byte) Option {
+	return func(o *markOpts) { o.payload = func() []byte { return payload } }
+}
+
+// WithPayloadFunc is WithPayload for payloads worth building only when the
+// device is watched: f is called only then.
+func WithPayloadFunc(f func() []byte) Option {
+	return func(o *markOpts) { o.payload = f }
+}
+
+// Watching reports whether a mark for the device would carry its payload
+// now.
+func (h *Hook) Watching(device string) bool { return h.capture.Watching(device, time.Now()) }
+
+// sample is the payload to attach to a mark of the device, if any.
+func (h *Hook) sample(device string, opts []Option) string {
+	var o markOpts
+	for _, f := range opts {
+		f(&o)
+	}
+	if o.payload == nil || !h.Watching(device) {
+		return ""
+	}
+	p, _ := h.capture.Prepare(device, o.payload(), time.Now())
+	return p
+}
+
 // Mark says what happened to one reading, now.
-func (h *Hook) Mark(ctx context.Context, op hop.Op, device string, seq uint64) error {
-	return h.MarkBoot(ctx, op, device, "", seq)
+func (h *Hook) Mark(ctx context.Context, op hop.Op, device string, seq uint64, opts ...Option) error {
+	return h.MarkBoot(ctx, op, device, "", seq, opts...)
 }
 
 // MarkBoot is Mark for sources that name a boot field.
-func (h *Hook) MarkBoot(ctx context.Context, op hop.Op, device, boot string, seq uint64) error {
+func (h *Hook) MarkBoot(ctx context.Context, op hop.Op, device, boot string, seq uint64, opts ...Option) error {
 	k := journey.Key{Tenant: h.cfg.Tenant, Device: device, Boot: boot, Seq: seq}
 	if !h.firstServe(op, k.ID()) {
 		return nil
@@ -151,21 +192,22 @@ func (h *Hook) MarkBoot(ctx context.Context, op hop.Op, device, boot string, seq
 		Op:          op,
 		Correlation: hop.Derived,
 		At:          time.Now(),
+		Payload:     h.sample(device, opts),
 	})
 }
 
 // MarkTime is Mark for readings that carry no sequence number: they are
 // known by their device, message type and the time the device gave them,
 // exactly as a tap derives their journey ID.
-func (h *Hook) MarkTime(ctx context.Context, op hop.Op, device, messageType string, at time.Time) error {
-	return h.markTime(ctx, op, device, "", messageType, at)
+func (h *Hook) MarkTime(ctx context.Context, op hop.Op, device, messageType string, at time.Time, opts ...Option) error {
+	return h.markTime(ctx, op, device, "", messageType, at, opts)
 }
 
 // MarkTimeTeach is MarkTime at a hop that knows both the device and another
 // name it goes by further down, such as the system ID a store keys it by.
 // Hopwake learns the pair, so later hops can mark readings under the alias.
-func (h *Hook) MarkTimeTeach(ctx context.Context, op hop.Op, device, aliasKind, aliasValue, messageType string, at time.Time) error {
-	return h.markTime(ctx, op, device, alias.Format(aliasKind, aliasValue), messageType, at)
+func (h *Hook) MarkTimeTeach(ctx context.Context, op hop.Op, device, aliasKind, aliasValue, messageType string, at time.Time, opts ...Option) error {
+	return h.markTime(ctx, op, device, alias.Format(aliasKind, aliasValue), messageType, at, opts)
 }
 
 // ErrUnknownAlias means Hopwake has not learned which device an alias names.
@@ -174,7 +216,7 @@ var ErrUnknownAlias = errors.New("hook: unknown alias")
 // MarkTimeAlias is MarkTime for a hop that knows the device only by an alias,
 // such as a system ID. The hook resolves it to the device through the pairs
 // Hopwake learned upstream.
-func (h *Hook) MarkTimeAlias(ctx context.Context, op hop.Op, aliasKind, aliasValue, messageType string, at time.Time) error {
+func (h *Hook) MarkTimeAlias(ctx context.Context, op hop.Op, aliasKind, aliasValue, messageType string, at time.Time, opts ...Option) error {
 	if h.aliases == nil {
 		return ErrUnknownAlias
 	}
@@ -182,10 +224,10 @@ func (h *Hook) MarkTimeAlias(ctx context.Context, op hop.Op, aliasKind, aliasVal
 	if !ok {
 		return ErrUnknownAlias
 	}
-	return h.markTime(ctx, op, device, alias.Format(aliasKind, aliasValue), messageType, at)
+	return h.markTime(ctx, op, device, alias.Format(aliasKind, aliasValue), messageType, at, opts)
 }
 
-func (h *Hook) markTime(ctx context.Context, op hop.Op, device, aliasOf, messageType string, at time.Time) error {
+func (h *Hook) markTime(ctx context.Context, op hop.Op, device, aliasOf, messageType string, at time.Time, opts []Option) error {
 	k := journey.Key{Tenant: h.cfg.Tenant, Device: device, Type: messageType, Time: journey.FormatTime(at, h.cfg.TimePrecision)}
 	if !h.firstServe(op, k.ID()) {
 		return nil
@@ -201,6 +243,7 @@ func (h *Hook) markTime(ctx context.Context, op hop.Op, device, aliasOf, message
 		At:          time.Now(),
 		MessageType: messageType,
 		Alias:       aliasOf,
+		Payload:     h.sample(device, opts),
 	})
 }
 

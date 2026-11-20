@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -60,10 +61,18 @@ const (
 	msgType = "ems.measurements.Measurement"
 )
 
-// window is the conformance script's step 9, for hooks that mark aggregated
+// The payload sample of step 9 (ADR 0035): the hook is told to watch
+// EMS0000042 and to redact two fields, and must send the payload of that
+// device redacted, and none for EMS0000043.
+const (
+	samplePayload = `{"device_id":"EMS0000042","owner":{"email":"ops@example.org","site":"north"},"readings":[{"gps":"52.5,13.4","w":1200},{"gps":"52.6,13.5","w":800}],"power_w":2000}`
+	sampleWant    = `{"device_id":"EMS0000042","owner":{"email":"‹redacted›","site":"north"},"readings":[{"gps":"‹redacted›","w":1200},{"gps":"‹redacted›","w":800}],"power_w":2000}`
+)
+
+// window is the conformance script's step 10, for hooks that mark aggregated
 // outputs (-windows).
 func window() expected {
-	return expected{what: "9 mark window delta 100042, 276 readings from systemId:100042", window: true, attrs: map[string]string{
+	return expected{what: "10 mark window delta 100042, 276 readings from systemId:100042", window: true, attrs: map[string]string{
 		"hopwake.schema":              "window/v1",
 		"hopwake.tenant":              tenant,
 		"hopwake.hop":                 hopName,
@@ -111,7 +120,15 @@ func script() []expected {
 		{what: "5 mark store EMS0000042 by type and time", attrs: with(common(timeID, "EMS0000042", "store", "0"), "hopwake.message.type", msgType)},
 		{what: "6 teach systemId 100042 = EMS0000042", attrs: with(common(timeID, "EMS0000042", "store", "0"), "hopwake.message.type", msgType, "hopwake.device.alias", "systemId:100042")},
 		{what: "7 mark serve by alias systemId 100042", attrs: with(common(timeID, "EMS0000042", "serve", "0"), "hopwake.message.type", msgType, "hopwake.device.alias", "systemId:100042")},
+		{what: "9 mark store EMS0000042 with its payload, watched: sent redacted", attrs: with(common(sampleID("EMS0000042"), "EMS0000042", "store", "0"), "hopwake.message.type", msgType, "hopwake.payload", sampleWant)},
+		{what: "9 mark store EMS0000043 with a payload, not watched: no payload", attrs: with(common(sampleID("EMS0000043"), "EMS0000043", "store", "0"), "hopwake.message.type", msgType)},
 	}
+}
+
+// sampleID is the journey of step 9's marks, at 10:00:01.250.
+func sampleID(device string) string {
+	at := time.Date(2026, 11, 18, 10, 0, 1, 250_000_000, time.UTC)
+	return journey.TimeID(tenant, device, msgType, journey.FormatTime(at, time.Second))
 }
 
 func main() {
@@ -119,7 +136,7 @@ func main() {
 	wait := flag.Duration("wait", 4*time.Second, "how long to wait for spans after the program exits")
 	timeout := flag.Duration("timeout", 90*time.Second, "how long the program may run")
 	service := flag.String("service", "", "the service.name the program must use; empty accepts any")
-	windows := flag.Bool("windows", false, "the hook marks aggregated outputs too (step 9 of the script)")
+	windows := flag.Bool("windows", false, "the hook marks aggregated outputs too (step 10 of the script)")
 	flag.Parse()
 	if flag.NArg() == 0 {
 		log.Fatal("usage: hookcheck [flags] -- command [args...]")
@@ -150,6 +167,11 @@ func main() {
 	mux.HandleFunc("GET /api/aliases", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`[{"kind":"systemId","value":"100042","device":"EMS0000042"}]`))
+	})
+	mux.HandleFunc("GET /api/capture", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		until := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+		_, _ = w.Write([]byte(`{"redact":["owner.email","readings.gps"],"watches":[{"device":"EMS0000042","until":"` + until + `"}]}`))
 	})
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
@@ -278,16 +300,29 @@ func check(s span, w expected, started time.Time, service string) string {
 	for _, k := range keys {
 		if g, ok := s.Attrs[k]; !ok {
 			problems = append(problems, "no "+k)
+		} else if k == "hopwake.payload" {
+			// Key order and escaping may differ by language: compare as JSON.
+			if !sameJSON(g, w.attrs[k]) {
+				problems = append(problems, fmt.Sprintf("%s = %s, want %s", k, g, w.attrs[k]))
+			}
 		} else if g != w.attrs[k] {
 			problems = append(problems, fmt.Sprintf("%s = %q, want %q", k, g, w.attrs[k]))
 		}
 	}
-	for _, k := range []string{"hopwake.message.type", "hopwake.device.alias"} {
+	for _, k := range []string{"hopwake.message.type", "hopwake.device.alias", "hopwake.payload"} {
 		if _, want := w.attrs[k]; !want && s.Attrs[k] != "" {
 			problems = append(problems, k+" set where it should not be")
 		}
 	}
 	return strings.Join(problems, "; ")
+}
+
+func sameJSON(a, b string) bool {
+	var x, y any
+	if json.Unmarshal([]byte(a), &x) != nil || json.Unmarshal([]byte(b), &y) != nil {
+		return false
+	}
+	return reflect.DeepEqual(x, y)
 }
 
 func indent(s string) string {

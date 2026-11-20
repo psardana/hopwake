@@ -17,6 +17,11 @@ Hopwake, through the Spring Boot starter:
 - `hook:measurements-service.received` (op `receive`) for every measurement the listener took in,
   made by the starter (`hopwake.kafka.marks`) with this service's `KafkaReadingResolver`.
 
+While someone watches a device in Hopwake (with `HOPWAKE_API` set), both marks carry a payload
+sample, redacted by the hook: the decoded measurement at `received`, and at `lvc.stored` the
+row written, as `{"serial", "message_type", "measurement_time", "data"}`. Neither is built for
+a device nobody watches.
+
 The service name on the spans is `measurements-service`. Hooks are off unless
 `HOPWAKE_OTLP_ENDPOINT` is set, as with the Go stand-in.
 

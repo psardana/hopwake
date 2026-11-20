@@ -7,7 +7,7 @@ import re
 import time
 from typing import NamedTuple, Optional
 
-from hopwake_hook import STORE, parse_duration
+from hopwake_hook import STORE, format_time, parse_duration
 
 from .decode import DecodeError
 from .gofmt import go_sprint
@@ -163,18 +163,20 @@ class Marker:
         self._seen.add(k)
         return True
 
-    def mark(self, key, message_type, at_ns):
-        """Returns False when the row could not be marked: its alias is not known."""
+    def mark(self, key, message_type, at_ns, payload=None):
+        """Returns False when the row could not be marked: its alias is not known.
+        payload, JSON text or a function returning it, goes with the mark
+        while Hopwake watches the device; the hook calls a function only then."""
         if self.hook is None:
             return True
         if not self.alias_kind:
             if self._first("%s|%s|%d" % (key, message_type, at_ns)):
-                self.hook.mark_time(STORE, key, message_type, at_ns)
+                self.hook.mark_time(STORE, key, message_type, at_ns, payload=payload)
             return True
         k = "%s:%s|%s|%d" % (self.alias_kind, key, message_type, at_ns)
         if not self._first(k):
             return True
-        if not self.hook.mark_time_alias(STORE, self.alias_kind, key, message_type, at_ns):
+        if not self.hook.mark_time_alias(STORE, self.alias_kind, key, message_type, at_ns, payload=payload):
             self._seen.discard(k)
             return False
         return True
@@ -188,6 +190,17 @@ class Row(NamedTuple):
 
     def params(self):
         return (self.key, self.message_type, to_datetime(self.at_ns), self.data)
+
+    def payload(self):
+        """The row as it is stored in the series table, as a JSON object with
+        the table's column names: the payload sample for its mark. The time
+        is what timestamptz keeps, to the microsecond."""
+        return '{"key":%s,"message_type":%s,"time":%s,"data":%s}' % (
+            json.dumps(self.key),
+            json.dumps(self.message_type),
+            json.dumps(format_time(self.at_ns, 1000)),
+            self.data,
+        )
 
 
 ROW, BAD, SKIPPED = "row", "bad", "skipped"

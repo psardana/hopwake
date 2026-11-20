@@ -56,6 +56,63 @@ public class ServedMarksTests
     }
 
     [Fact]
+    public void HandsThePayloadToTheSinkOnlyTheFirstTime()
+    {
+        var sink = new FakeSink();
+        var marks = new ServedMarks(sink);
+        int built = 0;
+
+        marks.Mark("EMS0000030", "energy.measurements", At, () => { built++; return "{\"soc\":81}"; });
+        marks.Mark("EMS0000030", "energy.measurements", At, () => { built++; return "{\"soc\":82}"; });
+        marks.Mark("EMS0000031", "energy.measurements", At);
+
+        Assert.Equal(2, sink.Marks.Count);
+        Assert.Equal(0, built); // the sink decides whether to build it
+        Assert.Equal("{\"soc\":81}", sink.Payloads[0]!());
+        Assert.Null(sink.Payloads[1]);
+    }
+
+    [Fact]
+    public async Task TheHookSendsThePayloadOfAWatchedDeviceOnly()
+    {
+        var until = DateTimeOffset.UtcNow.AddHours(1).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ");
+        using var receiver = new Receiver(capture:
+            "{\"redact\":[\"data.owner\"],\"watches\":[{\"device\":\"EMS0000030\",\"until\":\"" + until + "\"}]}");
+        var hook = new Hook(new HookOptions
+        {
+            Tenant = "energy-storage",
+            Hop = ServedMarks.Hop,
+            Service = ServedMarks.Service,
+            Endpoint = receiver.Url,
+            Aliases = receiver.Url,
+            TimePrecision = TimeSpan.FromSeconds(1),
+        });
+        var marks = new ServedMarks(new HookSink(hook));
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        while (!hook.Watching("EMS0000030"))
+        {
+            Assert.True(DateTime.UtcNow < deadline, "the capture list never arrived");
+            await Task.Delay(50);
+        }
+
+        var value = new LatestValue("energy.measurements", At,
+            System.Text.Json.JsonDocument.Parse("{\"soc\":81,\"owner\":\"ops@example.org\"}").RootElement.Clone());
+        bool builtForOther = false;
+        marks.Mark("EMS0000030", value.MessageType, value.MeasurementTime, () => Dashboard.RenderValue(value));
+        marks.Mark("EMS0000031", value.MessageType, value.MeasurementTime, () => { builtForOther = true; return "{}"; });
+        await marks.DisposeAsync();
+
+        Assert.False(builtForOther);
+        var spans = receiver.Spans;
+        Assert.Equal(2, spans.Count);
+        var watched = spans.Single(s => s.Attrs["hopwake.device.id"] == "EMS0000030");
+        Assert.Equal(
+            "{\"message_type\":\"energy.measurements\",\"measurement_time\":\"2026-11-18T10:15:30.123Z\",\"data\":{\"soc\":81,\"owner\":\"‹redacted›\"}}",
+            watched.Attrs["hopwake.payload"]);
+        Assert.False(spans.Single(s => s.Attrs["hopwake.device.id"] == "EMS0000031").Attrs.ContainsKey("hopwake.payload"));
+    }
+
+    [Fact]
     public async Task WithoutASinkNothingHappens()
     {
         var marks = new ServedMarks(null);

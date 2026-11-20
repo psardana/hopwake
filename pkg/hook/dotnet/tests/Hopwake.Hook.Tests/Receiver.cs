@@ -13,16 +13,21 @@ namespace Hopwake.Tests;
 internal sealed record ReceivedSpan(
     string TraceId, string SpanId, string Name, int Kind, string Start, string End, string Service, Dictionary<string, string> Attrs);
 
-/// <summary>Stands in for Hopwake: takes OTLP/JSON spans and serves an alias list.</summary>
+/// <summary>Stands in for Hopwake: takes OTLP/JSON spans and serves an alias list and a capture list.</summary>
 internal sealed class Receiver : IDisposable
 {
     private readonly HttpListener _listener = new();
     private readonly List<ReceivedSpan> _spans = new();
+    private readonly List<string> _asked = new();
     private readonly string _aliases;
+    private volatile string? _capture;
 
-    public Receiver(string aliases = "[]")
+    /// <param name="aliases">the alias list served</param>
+    /// <param name="capture">the capture list served; null answers 404</param>
+    public Receiver(string aliases = "[]", string? capture = null)
     {
         _aliases = aliases;
+        _capture = capture;
         Url = "http://127.0.0.1:" + FreePort();
         _listener.Prefixes.Add(Url + "/");
         _listener.Start();
@@ -38,6 +43,25 @@ internal sealed class Receiver : IDisposable
             lock (_spans)
             {
                 return new List<ReceivedSpan>(_spans);
+            }
+        }
+    }
+
+    /// <summary>The capture list served from now on; null answers 404.</summary>
+    public string? Capture
+    {
+        get => _capture;
+        set => _capture = value;
+    }
+
+    /// <summary>Each request so far, as method, path and its Authorization header: <c>GET /api/capture Bearer t</c>.</summary>
+    public List<string> Asked
+    {
+        get
+        {
+            lock (_asked)
+            {
+                return new List<string>(_asked);
             }
         }
     }
@@ -69,7 +93,12 @@ internal sealed class Receiver : IDisposable
             try
             {
                 var path = ctx.Request.Url!.AbsolutePath;
+                lock (_asked)
+                {
+                    _asked.Add(ctx.Request.HttpMethod + " " + path + " " + ctx.Request.Headers["Authorization"]);
+                }
                 byte[] reply = "{}"u8.ToArray();
+                var capture = _capture;
                 if (ctx.Request.HttpMethod == "POST" && path == "/v1/traces")
                 {
                     using var r = new StreamReader(ctx.Request.InputStream, Encoding.UTF8);
@@ -82,6 +111,10 @@ internal sealed class Receiver : IDisposable
                 else if (ctx.Request.HttpMethod == "GET" && path == "/api/aliases")
                 {
                     reply = Encoding.UTF8.GetBytes(_aliases);
+                }
+                else if (ctx.Request.HttpMethod == "GET" && path == "/api/capture" && capture is not null)
+                {
+                    reply = Encoding.UTF8.GetBytes(capture);
                 }
                 else
                 {

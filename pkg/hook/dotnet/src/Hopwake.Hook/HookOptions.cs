@@ -38,8 +38,16 @@ public sealed class HookOptions
     public TimeSpan? TimePrecision { get; set; }
 
     /// <summary>
-    /// The journey service's base URL, for marks made under an alias. Default
-    /// <c>HOPWAKE_API</c>; without it <see cref="Hook.MarkTimeAlias"/> always says unknown.
+    /// The journey service's base URL, for marks made under an alias and for
+    /// the capture list of payload samples. Default <c>HOPWAKE_API</c>; without it
+    /// <see cref="Hook.MarkTimeAlias(HopOp, string, string, string, DateTimeOffset)"/> always says
+    /// unknown and no payload is sent.
     /// </summary>
     public string? Aliases { get; set; }
+
+    /// <summary>
+    /// A machine token with the writer and tap roles for the project, sent with
+    /// every mark and with the alias and capture list fetches. Default <c>HOPWAKE_TOKEN</c>, else none.
+    /// </summary>
+    public string? Token { get; set; }
 }

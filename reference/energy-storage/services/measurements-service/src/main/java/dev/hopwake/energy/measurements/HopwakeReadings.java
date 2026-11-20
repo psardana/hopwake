@@ -5,7 +5,10 @@ import dev.hopwake.hook.spring.kafka.KafkaReadingResolver;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** Tells the starter which reading a consumed record carries, for hopwake.kafka.marks. */
+/**
+ * Tells the starter which reading a consumed record carries, for hopwake.kafka.marks, with the
+ * decoded measurement as its payload: Hopwake receives it only while someone watches the device.
+ */
 @Configuration
 class HopwakeReadings {
     @Bean
@@ -16,7 +19,7 @@ class HopwakeReadings {
             }
             String type = measurements.type(headers);
             Measurements.Decoded m = measurements.decode(type, payload);
-            return m == null ? null : Reading.time(key == null ? "" : key.toString(), type, m.at());
+            return m == null ? null : Reading.time(key == null ? "" : key.toString(), type, m.at()).payload(m::json);
         };
     }
 }

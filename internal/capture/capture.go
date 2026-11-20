@@ -18,21 +18,37 @@ const Redacted = "‹redacted›"
 // fields at the given dotted paths replaced by Redacted. ok is false for
 // payloads that are not JSON objects, which are not captured.
 func Prepare(payload []byte, redact []string) (string, bool) {
-	var doc map[string]any
-	if err := json.Unmarshal(payload, &doc); err != nil {
-		return "", false
-	}
-	for _, p := range redact {
-		redactPath(doc, strings.Split(p, "."))
-	}
-	b, err := json.Marshal(doc)
-	if err != nil {
+	b, ok := redacted(payload, redact)
+	if !ok {
 		return "", false
 	}
 	if len(b) > MaxBytes {
 		return string(b[:MaxBytes]) + "…", true
 	}
 	return string(b), true
+}
+
+// PrepareWhole is Prepare for hooks (ADR 0035): a payload larger than
+// MaxBytes once redacted is not captured at all, since a cut payload cannot
+// be mapped and every language would cut it differently.
+func PrepareWhole(payload []byte, redact []string) (string, bool) {
+	b, ok := redacted(payload, redact)
+	if !ok || len(b) > MaxBytes {
+		return "", false
+	}
+	return string(b), true
+}
+
+func redacted(payload []byte, redact []string) ([]byte, bool) {
+	var doc map[string]any
+	if err := json.Unmarshal(payload, &doc); err != nil || doc == nil {
+		return nil, false
+	}
+	for _, p := range redact {
+		redactPath(doc, strings.Split(p, "."))
+	}
+	b, err := json.Marshal(doc)
+	return b, err == nil
 }
 
 func redactPath(m map[string]any, path []string) {

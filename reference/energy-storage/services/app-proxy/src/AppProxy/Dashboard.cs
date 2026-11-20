@@ -129,19 +129,7 @@ public static class Dashboard
                 w.WriteStartArray();
                 foreach (var x in latest)
                 {
-                    w.WriteStartObject();
-                    w.WriteString("message_type", x.MessageType);
-                    w.WriteString("measurement_time", Rfc3339.Format(x.MeasurementTime));
-                    w.WritePropertyName("data");
-                    if (x.Data is { } d)
-                    {
-                        d.WriteTo(w);
-                    }
-                    else
-                    {
-                        w.WriteNullValue();
-                    }
-                    w.WriteEndObject();
+                    WriteValue(w, x);
                 }
                 w.WriteEndArray();
             }
@@ -150,5 +138,36 @@ public static class Dashboard
         }
         buf.Write("\n"u8);
         return buf.WrittenSpan.ToArray();
+    }
+
+    /// <summary>
+    /// One last value as the app gets it in <c>latest</c>:
+    /// <c>{"message_type", "measurement_time", "data"}</c>. The payload sample of its served mark.
+    /// </summary>
+    public static string RenderValue(LatestValue x)
+    {
+        var buf = new ArrayBufferWriter<byte>(512);
+        using (var w = new Utf8JsonWriter(buf, WriteOptions))
+        {
+            WriteValue(w, x);
+        }
+        return System.Text.Encoding.UTF8.GetString(buf.WrittenSpan);
+    }
+
+    private static void WriteValue(Utf8JsonWriter w, LatestValue x)
+    {
+        w.WriteStartObject();
+        w.WriteString("message_type", x.MessageType);
+        w.WriteString("measurement_time", Rfc3339.Format(x.MeasurementTime));
+        w.WritePropertyName("data");
+        if (x.Data is { } d)
+        {
+            d.WriteTo(w);
+        }
+        else
+        {
+            w.WriteNullValue();
+        }
+        w.WriteEndObject();
     }
 }

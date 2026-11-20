@@ -8,7 +8,11 @@ namespace AppProxy;
 /// <summary>Where served marks go; the hook in the service, a fake in tests.</summary>
 public interface IMarkSink : IAsyncDisposable
 {
-    void MarkTime(HopOp op, string device, string messageType, DateTimeOffset at);
+    /// <summary>
+    /// Marks a reading. <paramref name="payload"/> builds what was served for
+    /// it, as JSON; the hook calls it only while Hopwake watches the device.
+    /// </summary>
+    void MarkTime(HopOp op, string device, string messageType, DateTimeOffset at, Func<string?>? payload);
 }
 
 /// <summary>A Hopwake hook as a mark sink.</summary>
@@ -18,8 +22,8 @@ public sealed class HookSink : IMarkSink
 
     public HookSink(Hook hook) => _hook = hook;
 
-    public void MarkTime(HopOp op, string device, string messageType, DateTimeOffset at) =>
-        _hook.MarkTime(op, device, messageType, at);
+    public void MarkTime(HopOp op, string device, string messageType, DateTimeOffset at, Func<string?>? payload) =>
+        _hook.MarkTime(op, device, messageType, at, payload);
 
     public ValueTask DisposeAsync() => _hook.DisposeAsync();
 }
@@ -67,12 +71,16 @@ public sealed class ServedMarks : IAsyncDisposable
 
     public bool Enabled => _sink is not null;
 
-    /// <summary>Marks a reading of a device served.</summary>
-    public void Mark(string device, string messageType, DateTimeOffset at)
+    /// <summary>
+    /// Marks a reading of a device served. <paramref name="payload"/> builds
+    /// what was served for it, as JSON; it is called only while Hopwake watches
+    /// the device, so it costs nothing otherwise.
+    /// </summary>
+    public void Mark(string device, string messageType, DateTimeOffset at, Func<string?>? payload = null)
     {
         if (_sink is not null && First(device + "|" + messageType + "|" + Rfc3339.Format(at.ToUniversalTime())))
         {
-            _sink.MarkTime(HopOp.Serve, device, messageType, at);
+            _sink.MarkTime(HopOp.Serve, device, messageType, at, payload);
         }
     }
 

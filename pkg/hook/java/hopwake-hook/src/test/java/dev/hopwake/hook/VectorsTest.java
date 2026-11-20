@@ -1,8 +1,12 @@
 package dev.hopwake.hook;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -10,7 +14,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-/** Every journey ID, time and alias in the shared vectors, which the Go hook writes. */
+/** Every journey ID, time, alias and prepared payload in the shared vectors, which the Go hook writes. */
 class VectorsTest {
     @SuppressWarnings("unchecked")
     private static Map<String, Object> vectors() throws IOException {
@@ -47,6 +51,27 @@ class VectorsTest {
         for (Map<String, String> v : (List<Map<String, String>>) vectors().get("alias")) {
             assertEquals(v.get("formatted"), Aliases.format(v.get("kind"), v.get("value")));
         }
+    }
+
+    /** Payload samples: compared as JSON, since key order and escaping are free. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void preparedPayloads() throws IOException {
+        List<Map<String, Object>> cases = (List<Map<String, Object>>) vectors().get("redact");
+        for (Map<String, Object> v : cases) {
+            String payload = (String) v.get("payload");
+            String got = CaptureList.prepare(payload, (List<String>) v.get("redact"));
+            String what = payload.length() > 80 ? payload.substring(0, 80) + "... (" + payload.length() + " chars)" : payload;
+            Object want = v.get("want");
+            if (want == null) {
+                assertNull(got, what);
+            } else {
+                assertNotNull(got, what);
+                assertEquals(want, TestJson.parse(got), what);
+                assertTrue(got.getBytes(StandardCharsets.UTF_8).length <= CaptureList.MAX_BYTES, what);
+            }
+        }
+        assertTrue(cases.size() >= 14, "the redact vectors are missing");
     }
 
     @Test

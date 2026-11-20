@@ -2,10 +2,13 @@ package dev.hopwake.hook;
 
 import java.time.Instant;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 /**
  * Which reading a mark is about, in one of the ways Hopwake can know it: by sequence number, by
- * message type and time, by type and time while teaching an alias, or by an alias alone.
+ * message type and time, by type and time while teaching an alias, or by an alias alone. A reading
+ * may also carry its payload as the service holds it at this hop, sent only while someone watches
+ * the device (see {@link #payload(Supplier)}).
  */
 public final class Reading {
     enum Kind { SEQ, TIME, TEACH, ALIAS }
@@ -18,8 +21,14 @@ public final class Reading {
     final Instant time;
     final String aliasKind;
     final String aliasValue;
+    final Supplier<String> payload; // null: none
 
     private Reading(Kind kind, String device, String boot, long seq, String type, Instant time, String aliasKind, String aliasValue) {
+        this(kind, device, boot, seq, type, time, aliasKind, aliasValue, null);
+    }
+
+    private Reading(Kind kind, String device, String boot, long seq, String type, Instant time, String aliasKind, String aliasValue,
+                    Supplier<String> payload) {
         this.kind = kind;
         this.device = device;
         this.boot = boot;
@@ -28,6 +37,7 @@ public final class Reading {
         this.time = time;
         this.aliasKind = aliasKind;
         this.aliasValue = aliasValue;
+        this.payload = payload;
     }
 
     /** A reading with a sequence number. */
@@ -55,7 +65,26 @@ public final class Reading {
         if (kind != Kind.TIME) {
             throw new IllegalStateException("only a reading known by type and time can teach an alias");
         }
-        return new Reading(Kind.TEACH, device, "", 0, type, time, Objects.requireNonNull(aliasKind), Objects.requireNonNull(aliasValue));
+        return new Reading(Kind.TEACH, device, "", 0, type, time, Objects.requireNonNull(aliasKind), Objects.requireNonNull(aliasValue), payload);
+    }
+
+    /**
+     * This reading with its payload as the service holds it at this hop, as JSON text: the row it
+     * stored, the response it served. The hook sends it only while the device is watched, with the
+     * fields the project redacts blanked; otherwise it is ignored. Null means no payload.
+     */
+    public Reading payload(String json) {
+        Supplier<String> f = json == null ? null : () -> json;
+        return payload(f);
+    }
+
+    /**
+     * {@link #payload(String)} for payloads worth building only while the device is watched: the
+     * hook calls {@code json} only then, on the thread that marks. Whatever it throws is ignored,
+     * and so is a null it returns.
+     */
+    public Reading payload(Supplier<String> json) {
+        return new Reading(kind, device, boot, seq, type, time, aliasKind, aliasValue, json);
     }
 
     @Override

@@ -312,18 +312,20 @@ export function readPoints(body: string): Point[] | null {
 // Go writes -0 as "-0"; otherwise its float format matches JSON.stringify.
 const num = (x: number) => (Object.is(x, -0) ? '-0' : JSON.stringify(x));
 
+/** One reading of the portal's answer, as it is served. */
+export function pointJSON(p: Point): string {
+  return `{"time":${JSON.stringify(p.time)},"consumptionKwh":${num(p.consumption)},"generationKwh":${num(p.generation)},"batteryPercent":${num(p.battery)}}`;
+}
+
 /** The portal's answer, byte for byte as the Go stand-in's json.Encoder writes it. */
 export function powerJSON(points: Point[]): string {
-  const items = points.map(
-    (p) => `{"time":${JSON.stringify(p.time)},"consumptionKwh":${num(p.consumption)},"generationKwh":${num(p.generation)},"batteryPercent":${num(p.battery)}}`,
-  );
-  return `[${items.join(',')}]\n`;
+  return `[${points.map(pointJSON).join(',')}]\n`;
 }
 
 // Marking.
 
 export interface AliasHook {
-  markTimeAlias(op: 'serve', aliasKind: string, aliasValue: string, messageType: string, at: bigint): boolean;
+  markTimeAlias(op: 'serve', aliasKind: string, aliasValue: string, messageType: string, at: bigint, payload?: () => string): boolean;
 }
 
 const SEEN_LIMIT = 200_000;
@@ -331,6 +333,8 @@ const SEEN_LIMIT = 200_000;
 /**
  * Marks readings served, each one once. A reading whose alias Hopwake does
  * not know yet is not remembered, so the next request tries it again.
+ * payload builds what was served for the reading; the hook calls it only
+ * while someone watches the device in Hopwake.
  */
 export class Served {
   private readonly hook: AliasHook | null;
@@ -340,12 +344,12 @@ export class Served {
     this.hook = hook;
   }
 
-  markAlias(kind: string, value: string, messageType: string, at: bigint): void {
+  markAlias(kind: string, value: string, messageType: string, at: bigint, payload?: () => string): void {
     if (this.hook === null) return;
     const k = `${kind}:${value}|${messageType}|${at}`;
     if (this.seen.size > SEEN_LIMIT) this.seen.clear();
     if (this.seen.has(k)) return;
     this.seen.add(k);
-    if (!this.hook.markTimeAlias('serve', kind, value, messageType, at)) this.seen.delete(k);
+    if (!this.hook.markTimeAlias('serve', kind, value, messageType, at, payload)) this.seen.delete(k);
   }
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Served, cleanPath, parseTime, powerJSON, queryGet, readPoints, redirectBody, route, upstreamURL } from './portal.ts';
+import { Served, cleanPath, parseTime, pointJSON, powerJSON, queryGet, readPoints, redirectBody, route, upstreamURL } from './portal.ts';
 
 const API = 'http://measurement-api:8081';
 
@@ -92,9 +92,11 @@ test('refuses what Go cannot decode', () => {
 class FakeHook {
   known = new Set<string>();
   marks: string[] = [];
+  payloads: ((() => string) | undefined)[] = [];
   calls = 0;
-  markTimeAlias(op: 'serve', kind: string, value: string, messageType: string, at: bigint): boolean {
+  markTimeAlias(op: 'serve', kind: string, value: string, messageType: string, at: bigint, payload?: () => string): boolean {
     this.calls++;
+    this.payloads.push(payload);
     if (!this.known.has(`${kind}:${value}`)) return false;
     this.marks.push(`${op} ${kind}:${value} ${messageType} ${at}`);
     return true;
@@ -124,6 +126,24 @@ test('tries a reading again while its alias is unknown', () => {
   served.markAlias('systemId', '100046', 'T', 1n);
   assert.equal(hook.calls, 3);
   assert.deepEqual(hook.marks, ['serve systemId:100046 T 1']);
+});
+
+test('hands the hook what it served for the reading, built only when asked', () => {
+  const hook = new FakeHook();
+  hook.known.add('systemId:100032');
+  const served = new Served(hook);
+  const [point] = readPoints('[{"time":"2026-11-18T10:00:01Z","data":{"house_kwh":0.42,"pv_kwh":1.5,"soc_percent":81}}]')!;
+  let built = 0;
+  served.markAlias('systemId', '100032', 'T', point.ns, () => {
+    built++;
+    return pointJSON(point);
+  });
+  assert.equal(built, 0);
+  const payload = hook.payloads[0];
+  assert.ok(payload);
+  assert.deepEqual(JSON.parse(payload()), { time: '2026-11-18T10:00:01Z', consumptionKwh: 0.42, generationKwh: 1.5, batteryPercent: 81 });
+  assert.equal(built, 1);
+  assert.equal(powerJSON([point]), `[${payload()}]\n`); // the very item served
 });
 
 test('marks nothing without a hook', () => {

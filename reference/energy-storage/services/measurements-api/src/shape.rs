@@ -114,6 +114,13 @@ impl serde_json::ser::Formatter for GoFormatter {
     }
 }
 
+/// What was served for one reading, as the payload of its mark: the item
+/// in the response, as a JSON object with the field names served. Empty, so
+/// not sent, for a reading whose data is not JSON (no item was served).
+pub fn sample<T: Serialize>(item: Option<&T>) -> Vec<u8> {
+    item.and_then(|i| serde_json::to_vec(i).ok()).unwrap_or_default()
+}
+
 /// The body Go's `json.NewEncoder(w).Encode(v)` writes.
 pub fn encode<T: Serialize>(v: &T) -> Vec<u8> {
     let mut buf = Vec::new();
@@ -169,6 +176,18 @@ mod tests {
             "[{\"serial\":\"EMS0000042\",\"message_type\":\"energy.measurements.Measurement\",\
              \"measurement_time\":\"2026-11-18T10:00:00Z\",\"serverTime\":\"2026-11-18T10:00:01.02Z\",\"data\":{\"v\":3}}]\n"
         );
+    }
+
+    #[test]
+    fn samples_are_the_served_items() {
+        let x = latest("EMS0000042", "m", at(1_794_996_000, 0), at(1_794_996_001, 0), r#"{"v": 3}"#).unwrap();
+        let v: serde_json::Value = serde_json::from_slice(&sample(Some(&x))).unwrap();
+        assert_eq!(
+            v,
+            serde_json::json!({"serial": "EMS0000042", "message_type": "m", "measurement_time": "2026-11-18T10:00:00Z",
+                "serverTime": "2026-11-18T10:00:01Z", "data": {"v": 3}})
+        );
+        assert!(sample::<Latest>(None).is_empty());
     }
 
     #[test]

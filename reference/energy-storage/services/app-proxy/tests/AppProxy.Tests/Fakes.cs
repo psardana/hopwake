@@ -17,13 +17,17 @@ internal sealed class FakeSink : IMarkSink
 {
     public List<(HopOp Op, string Device, string MessageType, DateTimeOffset At)> Marks { get; } = new();
 
+    /// <summary>The payload given with each mark, in the order of <see cref="Marks"/>.</summary>
+    public List<Func<string?>?> Payloads { get; } = new();
+
     public bool Disposed { get; private set; }
 
-    public void MarkTime(HopOp op, string device, string messageType, DateTimeOffset at)
+    public void MarkTime(HopOp op, string device, string messageType, DateTimeOffset at, Func<string?>? payload)
     {
         lock (Marks)
         {
             Marks.Add((op, device, messageType, at));
+            Payloads.Add(payload);
         }
     }
 
@@ -61,14 +65,16 @@ internal sealed class FakeApi : HttpMessageHandler
 /// <summary>One span as Hopwake would get it.</summary>
 internal sealed record Span(string Name, string Service, Dictionary<string, string> Attrs);
 
-/// <summary>Stands in for Hopwake's OTLP/HTTP endpoint.</summary>
+/// <summary>Stands in for Hopwake's OTLP/HTTP endpoint, and its capture list when given one.</summary>
 internal sealed class Receiver : IDisposable
 {
     private readonly HttpListener _listener = new();
     private readonly List<Span> _spans = new();
+    private readonly string? _capture;
 
-    public Receiver()
+    public Receiver(string? capture = null)
     {
+        _capture = capture;
         var l = new TcpListener(IPAddress.Loopback, 0);
         l.Start();
         int port = ((IPEndPoint)l.LocalEndpoint).Port;
@@ -115,6 +121,11 @@ internal sealed class Receiver : IDisposable
                 {
                     _spans.AddRange(spans);
                 }
+            }
+            else if (ctx.Request.HttpMethod == "GET" && ctx.Request.Url!.AbsolutePath == "/api/capture" && _capture is not null)
+            {
+                ctx.Response.ContentType = "application/json";
+                await ctx.Response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(_capture));
             }
             else
             {

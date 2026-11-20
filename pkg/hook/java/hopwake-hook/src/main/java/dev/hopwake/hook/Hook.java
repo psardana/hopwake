@@ -17,6 +17,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
 
 /**
  * Lets a service say that it stored or served a reading, for hops no tap can watch from outside,
@@ -31,6 +32,13 @@ import java.util.concurrent.atomic.AtomicLong;
  * reading. They are queued and sent once a second from a background thread; when Hopwake cannot be
  * reached they are dropped. A mark never blocks or throws. A reading is marked served only the
  * first time. One hook is safe to use from many threads.
+ *
+ * <p>While someone watches a device in Hopwake, a mark can carry the reading as the service holds
+ * it at this hop (docs/hooks.md, "Payload samples"):
+ *
+ * <pre>
+ * stored.mark(Op.STORE, Reading.time(serial, type, at).payload(() -&gt; rowJson(row)));
+ * </pre>
  */
 public final class Hook implements AutoCloseable {
     private static final int SERVED_LIMIT = 100_000;
@@ -41,6 +49,7 @@ public final class Hook implements AutoCloseable {
     private final BlockingQueue<Mark> queue;
     private final ScheduledExecutorService timer;
     private final AliasList aliases;
+    private final CaptureList capture;
     private final Set<String> served = new HashSet<>();
     private final AtomicLong dropped = new AtomicLong();
     private final AtomicLong sent = new AtomicLong();
@@ -60,7 +69,8 @@ public final class Hook implements AutoCloseable {
         Json.string(b, cfg.service);
         b.append("}}]},\"scopeSpans\":[{\"scope\":{\"name\":\"hopwake/hook\"},\"spans\":[");
         this.resource = b.toString();
-        this.aliases = cfg.aliases == null ? null : new AliasList(cfg.aliases, http, timer);
+        this.aliases = cfg.aliases == null ? null : new AliasList(cfg.aliases, cfg.token, http, timer);
+        this.capture = cfg.aliases == null ? null : new CaptureList(cfg.aliases, cfg.token, http, timer);
         timer.scheduleWithFixedDelay(this::flushQuietly, 1, 1, TimeUnit.SECONDS);
     }
 
@@ -81,13 +91,23 @@ public final class Hook implements AutoCloseable {
 
     /** Marks one reading with a sequence number, now. */
     public void mark(Op op, String device, long seq) {
-        markBoot(op, device, "", seq);
+        markBoot(op, device, "", seq, null);
+    }
+
+    /** {@link #mark(Op, String, long)} with the reading's payload; see {@link Reading#payload(Supplier)}. */
+    public void mark(Op op, String device, long seq, Supplier<String> payload) {
+        markBoot(op, device, "", seq, payload);
     }
 
     /** {@link #mark} for sources that name a boot field. */
     public void markBoot(Op op, String device, String boot, long seq) {
+        markBoot(op, device, boot, seq, null);
+    }
+
+    /** {@link #markBoot(Op, String, String, long)} with the reading's payload; see {@link Reading#payload(Supplier)}. */
+    public void markBoot(Op op, String device, String boot, long seq, Supplier<String> payload) {
         String id = JourneyIds.seq(cfg.tenant, device, boot, seq);
-        enqueue(op, id, device, seq, null, null);
+        enqueue(op, id, device, seq, null, null, payload);
     }
 
     /**
@@ -95,7 +115,12 @@ public final class Hook implements AutoCloseable {
      * the time the device gave it, exactly as a tap derives its journey ID.
      */
     public void markTime(Op op, String device, String messageType, Instant at) {
-        enqueue(op, timeId(device, messageType, at), device, 0, messageType, null);
+        markTime(op, device, messageType, at, null);
+    }
+
+    /** {@link #markTime(Op, String, String, Instant)} with the reading's payload; see {@link Reading#payload(Supplier)}. */
+    public void markTime(Op op, String device, String messageType, Instant at, Supplier<String> payload) {
+        enqueue(op, timeId(device, messageType, at), device, 0, messageType, null, payload);
     }
 
     /**
@@ -103,7 +128,13 @@ public final class Hook implements AutoCloseable {
      * down, such as the system ID a store keys it by. Hopwake learns the pair from this mark.
      */
     public void markTimeTeach(Op op, String device, String aliasKind, String aliasValue, String messageType, Instant at) {
-        enqueue(op, timeId(device, messageType, at), device, 0, messageType, Aliases.format(aliasKind, aliasValue));
+        markTimeTeach(op, device, aliasKind, aliasValue, messageType, at, null);
+    }
+
+    /** {@link #markTimeTeach(Op, String, String, String, String, Instant)} with the reading's payload. */
+    public void markTimeTeach(Op op, String device, String aliasKind, String aliasValue, String messageType, Instant at,
+                              Supplier<String> payload) {
+        enqueue(op, timeId(device, messageType, at), device, 0, messageType, Aliases.format(aliasKind, aliasValue), payload);
     }
 
     /**
@@ -111,32 +142,50 @@ public final class Hook implements AutoCloseable {
      * nothing, while Hopwake has not learned which device the alias stands for.
      */
     public boolean markTimeAlias(Op op, String aliasKind, String aliasValue, String messageType, Instant at) {
+        return markTimeAlias(op, aliasKind, aliasValue, messageType, at, null);
+    }
+
+    /**
+     * {@link #markTimeAlias(Op, String, String, String, Instant)} with the reading's payload, sent
+     * while the device the alias stands for is watched.
+     */
+    public boolean markTimeAlias(Op op, String aliasKind, String aliasValue, String messageType, Instant at,
+                                 Supplier<String> payload) {
         String device = aliases == null ? null : aliases.device(aliasKind, aliasValue);
         if (device == null) {
             return false;
         }
-        enqueue(op, timeId(device, messageType, at), device, 0, messageType, Aliases.format(aliasKind, aliasValue));
+        enqueue(op, timeId(device, messageType, at), device, 0, messageType, Aliases.format(aliasKind, aliasValue), payload);
         return true;
     }
 
     /**
-     * Marks one reading, however it is known. Returns false, and sends nothing, only for a reading
-     * known by an alias Hopwake has not learned yet.
+     * Marks one reading, however it is known, with its payload if it has one. Returns false, and
+     * sends nothing, only for a reading known by an alias Hopwake has not learned yet.
      */
     public boolean mark(Op op, Reading r) {
         switch (r.kind) {
             case SEQ:
-                markBoot(op, r.device, r.boot, r.seq);
+                markBoot(op, r.device, r.boot, r.seq, r.payload);
                 return true;
             case TIME:
-                markTime(op, r.device, r.type, r.time);
+                markTime(op, r.device, r.type, r.time, r.payload);
                 return true;
             case TEACH:
-                markTimeTeach(op, r.device, r.aliasKind, r.aliasValue, r.type, r.time);
+                markTimeTeach(op, r.device, r.aliasKind, r.aliasValue, r.type, r.time, r.payload);
                 return true;
             default:
-                return markTimeAlias(op, r.aliasKind, r.aliasValue, r.type, r.time);
+                return markTimeAlias(op, r.aliasKind, r.aliasValue, r.type, r.time, r.payload);
         }
+    }
+
+    /**
+     * Whether a mark for the device would carry its payload now: someone watches it in Hopwake.
+     * Always false without the journey service's URL ({@code HOPWAKE_API}) and before the hook has
+     * read the capture list.
+     */
+    public boolean watching(String device) {
+        return capture != null && capture.watching(device, Instant.now());
     }
 
     /** The device an alias stands for, or null while it is not known. */
@@ -144,7 +193,6 @@ public final class Hook implements AutoCloseable {
         return aliases == null ? null : aliases.device(aliasKind, aliasValue);
     }
 
-    /** Marks dropped because the queue was full or Hopwake could not be reached. */
     /**
      * Says the job produced one aggregated output, and what went in. Mark a window again when late
      * readings change it: the newest mark counts.
@@ -156,6 +204,7 @@ public final class Hook implements AutoCloseable {
         }
     }
 
+    /** Marks dropped because the queue was full or Hopwake could not be reached. */
     public long dropped() {
         return dropped.get();
     }
@@ -169,7 +218,7 @@ public final class Hook implements AutoCloseable {
         return JourneyIds.time(cfg.tenant, device, messageType, HopTimes.format(at, cfg.timePrecision));
     }
 
-    private void enqueue(Op op, String id, String device, long seq, String messageType, String alias) {
+    private void enqueue(Op op, String id, String device, long seq, String messageType, String alias, Supplier<String> payload) {
         if (op == Op.SERVE) {
             synchronized (served) {
                 if (!served.add(id)) {
@@ -182,32 +231,55 @@ public final class Hook implements AutoCloseable {
             }
         }
         Instant now = Instant.now();
+        String sample = sample(device, payload, now);
         // Only the facts are queued; the sender thread writes the JSON.
-        if (!queue.offer(new Mark(op, id, device, seq, messageType, alias, now.getEpochSecond() * 1_000_000_000L + now.getNano()))) {
+        if (!queue.offer(new Mark(op, id, device, seq, messageType, alias, sample, now.getEpochSecond() * 1_000_000_000L + now.getNano()))) {
             dropped.incrementAndGet();
         }
     }
 
+    /**
+     * The payload to send with a mark of the device: prepared here, so only what will be sent (at
+     * most 16 KB) waits in the queue. Null when there is none to send.
+     */
+    private String sample(String device, Supplier<String> payload, Instant now) {
+        if (payload == null || capture == null) {
+            return null;
+        }
+        CaptureList.Snapshot list = capture.snapshot();
+        if (list == null || !list.watching(device, now)) {
+            return null;
+        }
+        String json;
+        try {
+            json = payload.get();
+        } catch (Exception e) {
+            return null; // the service's payload failed; the mark goes without it
+        }
+        return CaptureList.prepare(json, list.redact());
+    }
+
     private static final class Mark {
         final Op op;
-        final String id, device, messageType, alias;
+        final String id, device, messageType, alias, payload;
         final long seq, unixNanos;
         final Window window; // an aggregated output's mark, instead of a reading's
 
-        Mark(Op op, String id, String device, long seq, String messageType, String alias, long unixNanos) {
+        Mark(Op op, String id, String device, long seq, String messageType, String alias, String payload, long unixNanos) {
             this.op = op;
             this.id = id;
             this.device = device;
             this.seq = seq;
             this.messageType = messageType;
             this.alias = alias;
+            this.payload = payload;
             this.unixNanos = unixNanos;
             this.window = null;
         }
 
         Mark(Window window, long unixNanos) {
             this.op = null;
-            this.id = this.device = this.messageType = this.alias = null;
+            this.id = this.device = this.messageType = this.alias = this.payload = null;
             this.seq = 0;
             this.unixNanos = unixNanos;
             this.window = window;
@@ -290,6 +362,9 @@ public final class Hook implements AutoCloseable {
         if (alias != null) {
             attr(b.append(','), "hopwake.device.alias", alias);
         }
+        if (m.payload != null) {
+            attr(b.append(','), "hopwake.payload", m.payload);
+        }
         b.append("]}");
     }
 
@@ -334,9 +409,8 @@ public final class Hook implements AutoCloseable {
                         .timeout(Duration.ofSeconds(3))
                         .header("Content-Type", "application/json")
                         .POST(HttpRequest.BodyPublishers.ofString(body.toString()));
-                String token = System.getenv("HOPWAKE_TOKEN");
-                if (token != null && !token.isEmpty()) {
-                    b.header("Authorization", "Bearer " + token);
+                if (cfg.token != null && !cfg.token.isEmpty()) {
+                    b.header("Authorization", "Bearer " + cfg.token);
                 }
                 HttpRequest req = b.build();
                 HttpResponse<Void> resp = http.send(req, HttpResponse.BodyHandlers.discarding());

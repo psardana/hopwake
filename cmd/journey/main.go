@@ -1818,6 +1818,7 @@ func projectMux(s *server, g *guard, static http.Handler) *http.ServeMux {
 	mux.HandleFunc("GET /api/journeys/{id}", g.need(s.journey, access.Viewer))
 	mux.HandleFunc("GET /api/watches", g.need(s.watches, access.Viewer, access.Tap))
 	mux.HandleFunc("GET /api/aliases", g.need(s.aliases, access.Viewer, access.Tap))
+	mux.HandleFunc("GET /api/capture", g.need(s.capture, access.Viewer, access.Tap))
 	mux.HandleFunc("GET /api/mappings", g.need(s.mappings, access.Viewer))
 	mux.HandleFunc("GET /api/windows", g.need(s.windows, access.Viewer))
 	mux.HandleFunc("GET /api/windows/{key}/{start}", g.need(s.windowDetail, access.Viewer))

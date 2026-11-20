@@ -46,7 +46,10 @@ public sealed class Hook : IDisposable, IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _sender;
     private readonly Task? _aliasFollower;
+    private readonly Task? _captureFollower;
+    private readonly string? _token;
     private volatile Dictionary<string, string> _aliases = new(StringComparer.Ordinal);
+    private volatile CaptureList? _capture; // none until the first list arrives: nothing is watched
     private long _dropped;
     private int _disposed;
 
@@ -65,6 +68,7 @@ public sealed class Hook : IDisposable, IAsyncDisposable
         _precision = options.TimePrecision
             ?? (Durations.TryParse(Environment.GetEnvironmentVariable("HOPWAKE_TIME_PRECISION"), out var p) ? p : TimeSpan.Zero);
         _traces = HttpUrl(Setting(options.Endpoint, "HOPWAKE_OTLP_ENDPOINT") ?? "http://localhost:4318", "/v1/traces");
+        _token = Setting(options.Token, "HOPWAKE_TOKEN");
 
         // A full queue drops new marks rather than block the service.
         _queue = Channel.CreateBounded<Mark>(
@@ -72,10 +76,16 @@ public sealed class Hook : IDisposable, IAsyncDisposable
             _ => Interlocked.Increment(ref _dropped));
         _sender = Task.Run(SendLoopAsync);
 
-        var aliases = HttpUrl(Setting(options.Aliases, "HOPWAKE_API"), "/api/aliases");
+        var api = Setting(options.Aliases, "HOPWAKE_API");
+        var aliases = HttpUrl(api, "/api/aliases");
         if (aliases is not null)
         {
-            _aliasFollower = Task.Run(() => FollowAliasesAsync(aliases));
+            _aliasFollower = Task.Run(() => FollowAsync(aliases, body => _aliases = ParseAliases(body)));
+        }
+        var capture = HttpUrl(api, "/api/capture");
+        if (capture is not null)
+        {
+            _captureFollower = Task.Run(() => FollowAsync(capture, body => _capture = CaptureList.Parse(body)));
         }
     }
 
@@ -88,11 +98,42 @@ public sealed class Hook : IDisposable, IAsyncDisposable
     /// <summary>Marks waiting to be sent.</summary>
     internal int Pending => _queue.Reader.Count;
 
+    /// <summary>
+    /// Whether a mark for the device would carry its payload now: the device
+    /// is on the capture list Hopwake gave this hook, until a time still to come.
+    /// False without <c>HOPWAKE_API</c> and before the first list arrives.
+    /// </summary>
+    public bool Watching(string device)
+    {
+        var capture = _capture;
+        return capture is not null && device is not null && capture.Watching(device, DateTimeOffset.UtcNow);
+    }
+
     /// <summary>Says what happened to one reading, now.</summary>
     public void Mark(HopOp op, string device, ulong seq) => MarkBoot(op, device, "", seq);
 
-    /// <summary><see cref="Mark"/> for sources with a boot counter or boot ID.</summary>
-    public void MarkBoot(HopOp op, string device, string boot, ulong seq)
+    /// <summary>
+    /// <see cref="Mark(HopOp, string, ulong)"/> with the reading as the service
+    /// holds it at this hop, as JSON text: the row it stored, the response it
+    /// served. It is sent, redacted, only while the device is watched.
+    /// </summary>
+    public void Mark(HopOp op, string device, ulong seq, string? payload) => MarkBoot(op, device, "", seq, payload);
+
+    /// <summary>
+    /// <see cref="Mark(HopOp, string, ulong, string)"/> with a payload built
+    /// only when the device is watched: <paramref name="payload"/> is called only then.
+    /// </summary>
+    public void Mark(HopOp op, string device, ulong seq, Func<string?>? payload) => MarkBoot(op, device, "", seq, payload);
+
+    /// <summary><see cref="Mark(HopOp, string, ulong)"/> for sources with a boot counter or boot ID.</summary>
+    public void MarkBoot(HopOp op, string device, string boot, ulong seq) => MarkBoot(op, device, boot, seq, (Func<string?>?)null);
+
+    /// <summary><see cref="MarkBoot(HopOp, string, string, ulong)"/> with a payload, as <see cref="Mark(HopOp, string, ulong, string)"/>.</summary>
+    public void MarkBoot(HopOp op, string device, string boot, ulong seq, string? payload) =>
+        MarkBoot(op, device, boot, seq, Given(payload));
+
+    /// <summary><see cref="MarkBoot(HopOp, string, string, ulong)"/> with a payload built only when the device is watched.</summary>
+    public void MarkBoot(HopOp op, string device, string boot, ulong seq, Func<string?>? payload)
     {
         try
         {
@@ -100,7 +141,7 @@ public sealed class Hook : IDisposable, IAsyncDisposable
             {
                 return;
             }
-            Enqueue(op, JourneyId.Seq(_tenant, device, seq, boot ?? ""), device, seq, null, null);
+            Enqueue(op, JourneyId.Seq(_tenant, device, seq, boot ?? ""), device, seq, null, null, payload);
         }
         catch (Exception)
         {
@@ -113,20 +154,59 @@ public sealed class Hook : IDisposable, IAsyncDisposable
     /// by device, message type and the time the device gave them.
     /// </summary>
     public void MarkTime(HopOp op, string device, string messageType, DateTimeOffset at) =>
-        MarkTimeCore(op, device, null, messageType, at);
+        MarkTimeCore(op, device, null, messageType, at, null);
+
+    /// <summary><see cref="MarkTime(HopOp, string, string, DateTimeOffset)"/> with a payload, as <see cref="Mark(HopOp, string, ulong, string)"/>.</summary>
+    public void MarkTime(HopOp op, string device, string messageType, DateTimeOffset at, string? payload) =>
+        MarkTimeCore(op, device, null, messageType, at, Given(payload));
+
+    /// <summary><see cref="MarkTime(HopOp, string, string, DateTimeOffset)"/> with a payload built only when the device is watched.</summary>
+    public void MarkTime(HopOp op, string device, string messageType, DateTimeOffset at, Func<string?>? payload) =>
+        MarkTimeCore(op, device, null, messageType, at, payload);
 
     /// <summary>
     /// <see cref="MarkTime"/> at a hop that knows both the device and another
     /// name it goes by further down, such as a system ID. Hopwake learns the pair.
     /// </summary>
     public void MarkTimeTeach(HopOp op, string device, string aliasKind, string aliasValue, string messageType, DateTimeOffset at) =>
-        MarkTimeCore(op, device, Alias.Format(aliasKind, aliasValue), messageType, at);
+        MarkTimeTeach(op, device, aliasKind, aliasValue, messageType, at, (Func<string?>?)null);
+
+    /// <summary><see cref="MarkTimeTeach(HopOp, string, string, string, string, DateTimeOffset)"/> with a payload, as <see cref="Mark(HopOp, string, ulong, string)"/>.</summary>
+    public void MarkTimeTeach(HopOp op, string device, string aliasKind, string aliasValue, string messageType, DateTimeOffset at, string? payload) =>
+        MarkTimeTeach(op, device, aliasKind, aliasValue, messageType, at, Given(payload));
+
+    /// <summary><see cref="MarkTimeTeach(HopOp, string, string, string, string, DateTimeOffset)"/> with a payload built only when the device is watched.</summary>
+    public void MarkTimeTeach(HopOp op, string device, string aliasKind, string aliasValue, string messageType, DateTimeOffset at, Func<string?>? payload)
+    {
+        try
+        {
+            MarkTimeCore(op, device, Alias.Format(aliasKind, aliasValue), messageType, at, payload);
+        }
+        catch (Exception)
+        {
+            // never into the service
+        }
+    }
 
     /// <summary>
     /// <see cref="MarkTime"/> at a hop that knows the device only by an alias.
     /// Returns false, and sends nothing, when Hopwake has not learned the alias yet.
     /// </summary>
-    public bool MarkTimeAlias(HopOp op, string aliasKind, string aliasValue, string messageType, DateTimeOffset at)
+    public bool MarkTimeAlias(HopOp op, string aliasKind, string aliasValue, string messageType, DateTimeOffset at) =>
+        MarkTimeAlias(op, aliasKind, aliasValue, messageType, at, (Func<string?>?)null);
+
+    /// <summary>
+    /// <see cref="MarkTimeAlias(HopOp, string, string, string, DateTimeOffset)"/> with a payload, as
+    /// <see cref="Mark(HopOp, string, ulong, string)"/>; whether it is sent depends on the device the alias resolves to.
+    /// </summary>
+    public bool MarkTimeAlias(HopOp op, string aliasKind, string aliasValue, string messageType, DateTimeOffset at, string? payload) =>
+        MarkTimeAlias(op, aliasKind, aliasValue, messageType, at, Given(payload));
+
+    /// <summary>
+    /// <see cref="MarkTimeAlias(HopOp, string, string, string, DateTimeOffset)"/> with a payload built only when
+    /// the device the alias resolves to is watched.
+    /// </summary>
+    public bool MarkTimeAlias(HopOp op, string aliasKind, string aliasValue, string messageType, DateTimeOffset at, Func<string?>? payload)
     {
         try
         {
@@ -135,7 +215,7 @@ public sealed class Hook : IDisposable, IAsyncDisposable
             {
                 return false;
             }
-            MarkTimeCore(op, device, alias, messageType, at);
+            MarkTimeCore(op, device, alias, messageType, at, payload);
             return true;
         }
         catch (Exception)
@@ -181,11 +261,15 @@ public sealed class Hook : IDisposable, IAsyncDisposable
         {
             // what is left is lost
         }
-        if (_aliasFollower is not null)
+        foreach (var follower in new[] { _aliasFollower, _captureFollower })
         {
+            if (follower is null)
+            {
+                continue;
+            }
             try
             {
-                await _aliasFollower.WaitAsync(deadline.Token).ConfigureAwait(false);
+                await follower.WaitAsync(deadline.Token).ConfigureAwait(false);
             }
             catch (Exception)
             {
@@ -197,7 +281,7 @@ public sealed class Hook : IDisposable, IAsyncDisposable
     /// <inheritdoc cref="DisposeAsync"/>
     public void Dispose() => Task.Run(() => DisposeAsync().AsTask()).GetAwaiter().GetResult();
 
-    private void MarkTimeCore(HopOp op, string device, string? alias, string messageType, DateTimeOffset at)
+    private void MarkTimeCore(HopOp op, string device, string? alias, string messageType, DateTimeOffset at, Func<string?>? payload)
     {
         try
         {
@@ -207,7 +291,7 @@ public sealed class Hook : IDisposable, IAsyncDisposable
             }
             messageType ??= "";
             var id = JourneyId.Time(_tenant, device, messageType, HopTime.Format(at, _precision));
-            Enqueue(op, id, device, 0, messageType, alias);
+            Enqueue(op, id, device, 0, messageType, alias, payload);
         }
         catch (Exception)
         {
@@ -215,14 +299,35 @@ public sealed class Hook : IDisposable, IAsyncDisposable
         }
     }
 
-    private void Enqueue(HopOp op, string journeyId, string device, ulong seq, string? messageType, string? alias)
+    private void Enqueue(HopOp op, string journeyId, string device, ulong seq, string? messageType, string? alias, Func<string?>? payload)
     {
         if (op == HopOp.Serve && !_served.First(journeyId))
         {
             return;
         }
-        _queue.Writer.TryWrite(new Mark(journeyId, NewSpanId(), NowUnixNanos(), device, seq, op, messageType, alias));
+        _queue.Writer.TryWrite(new Mark(journeyId, NewSpanId(), NowUnixNanos(), device, seq, op, messageType, alias, Sample(device, payload)));
     }
+
+    // The payload to send with a mark of the device: only while it is
+    // watched, redacted, and only when it is a JSON object of at most 16 KB.
+    private string? Sample(string device, Func<string?>? payload)
+    {
+        var capture = _capture;
+        if (payload is null || capture is null || !capture.Watching(device, DateTimeOffset.UtcNow))
+        {
+            return null;
+        }
+        try
+        {
+            return Payloads.Prepare(payload(), capture.Redact);
+        }
+        catch (Exception)
+        {
+            return null; // the service's payload failed: the mark goes without it
+        }
+    }
+
+    private static Func<string?>? Given(string? payload) => payload is null ? null : () => payload;
 
     private async Task SendLoopAsync()
     {
@@ -286,12 +391,7 @@ public sealed class Hook : IDisposable, IAsyncDisposable
             using var content = new ByteArrayContent(Otlp.Encode(_service, _tenant, _hop, batch));
             content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
             using var req = new HttpRequestMessage(HttpMethod.Post, _traces) { Content = content };
-            var token = Environment.GetEnvironmentVariable("HOPWAKE_TOKEN");
-            if (!string.IsNullOrEmpty(token))
-            {
-                // The hook's token: the writer role for its project (ADR 0032).
-                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            }
+            Authorize(req);
             using var resp = await _http.SendAsync(req, cts.Token).ConfigureAwait(false);
             return resp.IsSuccessStatusCode;
         }
@@ -301,7 +401,18 @@ public sealed class Hook : IDisposable, IAsyncDisposable
         }
     }
 
-    private async Task FollowAliasesAsync(Uri url)
+    // The hook's token, when it has one: the writer and tap roles for its project (ADR 0032).
+    private void Authorize(HttpRequestMessage req)
+    {
+        if (!string.IsNullOrEmpty(_token))
+        {
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
+        }
+    }
+
+    // Fetches a list from the journey service now and every 5 seconds after,
+    // handing each good answer to apply; a failed fetch keeps the list we have.
+    private async Task FollowAsync(Uri url, Action<byte[]> apply)
     {
         while (!_stop.IsCancellationRequested)
         {
@@ -309,11 +420,13 @@ public sealed class Hook : IDisposable, IAsyncDisposable
             {
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
                 cts.CancelAfter(SendTimeout);
-                using var resp = await _http.GetAsync(url, cts.Token).ConfigureAwait(false);
+                using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                Authorize(req);
+                using var resp = await _http.SendAsync(req, cts.Token).ConfigureAwait(false);
                 if (resp.StatusCode == HttpStatusCode.OK)
                 {
                     var body = await resp.Content.ReadAsByteArrayAsync(cts.Token).ConfigureAwait(false);
-                    _aliases = ParseAliases(body);
+                    apply(body);
                 }
             }
             catch (Exception)

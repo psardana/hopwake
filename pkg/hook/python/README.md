@@ -36,7 +36,7 @@ Settings, each falling back to the environment when not given:
 | `endpoint` | `HOPWAKE_OTLP_ENDPOINT` | `http://localhost:4318` |
 | `service` | | the hop name |
 | `time_precision` (`"1s"`, a `timedelta` or nanoseconds) | `HOPWAKE_TIME_PRECISION` | none |
-| `aliases`, the journey service's base URL | `HOPWAKE_API` | none |
+| `aliases`, the journey service's base URL, for aliases and the capture list | `HOPWAKE_API` | none |
 
 Only a missing tenant or hop raises. Marks return at once and are sent in
 the background, in batches, at least once a second, as OTLP/JSON. When
@@ -47,6 +47,27 @@ most 5 seconds by default and return `False` when that was not enough.
 The journey ID functions are there for services that need them directly:
 `journey_id`, `time_journey_id`, `format_time`, `format_alias` and
 `parse_duration`.
+
+### Payload samples
+
+While someone watches a device, a mark can carry what the service holds of
+the reading at that hop (see "Payload samples" in `docs/hooks.md`). Every
+mark function takes an optional `payload=`: JSON text (`str` or `bytes`), or
+a function returning it, which is called only when the device is watched:
+
+```python
+hook.mark_time(STORE, device, message_type, at, payload=row_json)
+hook.mark_time(STORE, device, message_type, at, payload=lambda: json.dumps(row))
+if hook.watching(device):
+    ...
+```
+
+The hook follows the capture list at `{HOPWAKE_API}/api/capture` every 5
+seconds, with `HOPWAKE_TOKEN`. It sends a payload only for a watched device
+(for an alias mark, the device the alias names), only when it is a JSON
+object, with the project's `redact` fields blanked, and only when that is at
+most 16 KB. Without `HOPWAKE_API`, or before the first list arrives, nothing
+is watched. A payload function that raises is ignored like a missing payload.
 
 ### Aggregated outputs
 

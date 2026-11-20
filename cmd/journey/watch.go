@@ -59,6 +59,29 @@ func (s *server) watches(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, list)
 }
 
+// capture is what a hook needs to attach payload samples (ADR 0035): the
+// project's redact list and the devices watched now. Hooks redact before a
+// payload leaves the service, so they read the same list the taps load.
+func (s *server) capture(w http.ResponseWriter, r *http.Request) {
+	list, err := s.activeWatches(r.Context(), "")
+	if err != nil {
+		httpError(w, err)
+		return
+	}
+	type watch struct {
+		Device string    `json:"device"`
+		Until  time.Time `json:"until"`
+	}
+	out := struct {
+		Redact  []string `json:"redact"`
+		Watches []watch  `json:"watches"`
+	}{Redact: append([]string{}, s.rules.Redact...), Watches: []watch{}}
+	for _, x := range list {
+		out.Watches = append(out.Watches, watch{x.Device, x.Until})
+	}
+	writeJSON(w, out)
+}
+
 // watch starts or extends watching a device: {"minutes": 60, "note": "..."}.
 func (s *server) watch(w http.ResponseWriter, r *http.Request) {
 	device := r.PathValue("device")

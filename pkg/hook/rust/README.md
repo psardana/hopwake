@@ -38,6 +38,34 @@ hook.flush(); // dropping the hook flushes too
 
 `Hook` is `Send + Sync`; share it between threads with an `Arc`.
 
+### Payload samples
+
+While someone watches a device in Hopwake, a mark can carry what the service
+holds of the reading at its hop: the row it stored, the response it served
+(ADR 0035). Every mark has a `*_with_payload` twin taking one more argument,
+the payload as JSON text (`&str`, `String`, `&[u8]`, `Vec<u8>`) or as
+`Payload::lazy(closure)`, which is called only when the device is watched:
+
+```rust
+use hopwake_hook::Payload;
+
+hook.mark_time_with_payload(Op::Store, "EMS0000042", "ems.measurements.Measurement", at, row_json.as_str());
+hook.mark_time_with_payload(Op::Store, "EMS0000042", "ems.measurements.Measurement", at,
+    Payload::lazy(|| serde_json::to_string(&row).unwrap_or_default()));
+let _ = hook.mark_time_alias_with_payload(Op::Serve, "systemId", "100042", "ems.measurements.Measurement", at,
+    Payload::lazy(|| render(&item)));
+if hook.watching("EMS0000042") { /* a mark would carry its payload now */ }
+```
+
+The hook follows Hopwake's capture list (`HOPWAKE_API` + `/api/capture`,
+every 5 seconds, with `HOPWAKE_TOKEN`). For a watched device it blanks the
+fields the project's `redact` list names and sends the result as
+`hopwake.payload`; payloads that are not JSON objects, or larger than 16 KB
+once redacted, are not sent. For any other device the payload is ignored.
+For an alias mark, the device is the one the alias resolved to. Without
+`HOPWAKE_API`, or before the first list arrives, nothing is watched.
+`prepare_payload` is the preparation on its own.
+
 Marks never block and never panic. They wait in a queue of 10,000 and a
 background thread sends them as OTLP/JSON at least once a second. When the
 queue is full, new marks are dropped; a send that fails or takes longer than
@@ -56,14 +84,15 @@ the default. `Config::from_env(hop)` reads them all from the environment.
 | `endpoint` | `HOPWAKE_OTLP_ENDPOINT` | `http://localhost:4318` |
 | `service` | | the hop name |
 | `time_precision` | `HOPWAKE_TIME_PRECISION` (`1s`, `500ms`, `1m`) | none: the time as given |
-| `aliases` | `HOPWAKE_API` | none: `mark_time_alias` always says unknown |
+| `aliases` | `HOPWAKE_API` | none: `mark_time_alias` always says unknown, and no payload is sent |
+| | `HOPWAKE_TOKEN` | none: sent as a bearer token with marks and the alias and capture lists |
 
 `time_precision` must match the rules file's `time_precision`, or time marks
 get journey IDs the taps never see.
 
 The free functions `journey_id`, `time_journey_id`, `format_time`,
-`format_alias` and `parse_duration` compute what the hook sends, for
-services that want the journey ID themselves.
+`format_alias`, `parse_duration` and `prepare_payload` compute what the hook
+sends, for services that want the journey ID themselves.
 
 ## Test
 

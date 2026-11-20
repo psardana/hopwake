@@ -13,12 +13,14 @@ import java.util.concurrent.TimeUnit;
 /** The pairs Hopwake learned, such as which system ID stands for which device, refreshed every 5 s. */
 final class AliasList {
     private final URI uri;
+    private final String token;
     private final HttpClient http;
     private volatile Map<String, String> pairs = Map.of();
 
-    AliasList(String base, HttpClient http, ScheduledExecutorService timer) {
+    AliasList(String base, String token, HttpClient http, ScheduledExecutorService timer) {
         String b = base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
         this.uri = URI.create(b + "/api/aliases");
+        this.token = token;
         this.http = http;
         timer.scheduleWithFixedDelay(this::refresh, 0, 5, TimeUnit.SECONDS);
     }
@@ -30,7 +32,6 @@ final class AliasList {
     private void refresh() {
         try {
             HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(3)).GET();
-            String token = System.getenv("HOPWAKE_TOKEN");
             if (token != null && !token.isEmpty()) {
                 b.header("Authorization", "Bearer " + token);
             }

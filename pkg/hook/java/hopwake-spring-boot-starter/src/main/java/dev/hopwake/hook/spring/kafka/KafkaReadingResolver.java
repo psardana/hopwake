@@ -18,6 +18,14 @@ import org.apache.kafka.common.header.Headers;
  *
  * Return null for a record that is not a reading Hopwake follows. Without such a bean, the starter
  * reads the reading from headers (see {@link HeaderReadingResolver}).
+ *
+ * <p>A reading given a payload ({@link Reading#payload(java.util.function.Supplier)}) makes the
+ * starter's receive and route marks carry it while someone watches the device. Hand it over as a
+ * supplier, so it is built only then:
+ *
+ * <pre>
+ * return Reading.time(serial, type, at).payload(() -&gt; toJson(m));
+ * </pre>
  */
 @FunctionalInterface
 public interface KafkaReadingResolver {

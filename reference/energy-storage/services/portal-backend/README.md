@@ -14,7 +14,10 @@ with anything but 200 and a time series, it answers 502.
 Each reading it serves is marked `hook:portal.served` once, by its system ID
 alias, through Hopwake's Node hook (service name `portal-backend`).
 A reading whose system ID Hopwake has not learned yet is tried again on the
-next request.
+next request. While someone watches the system's device in Hopwake, the mark
+carries the item served for that reading (`time`, `consumptionKwh`,
+`generationKwh`, `batteryPercent`) as its payload sample; for other devices
+the item is not built for the mark at all.
 
 ## Settings
 
@@ -26,6 +29,7 @@ next request.
 | `HOPWAKE_OTLP_ENDPOINT` | | unset: nothing is marked |
 | `HOPWAKE_TENANT` | | `reference` |
 | `HOPWAKE_API` | | unset: no alias is known, nothing is marked |
+| `HOPWAKE_TOKEN` | | unset: no token is sent |
 | `HOPWAKE_TIME_PRECISION` | | the time as given |
 
 ## Files

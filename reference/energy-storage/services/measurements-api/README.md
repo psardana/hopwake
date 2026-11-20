@@ -20,6 +20,10 @@ serial for last values, by the `systemId` alias for the time series. A
 time-series reading whose alias Hopwake has not learned yet is tried again
 on the next request.
 
+While Hopwake watches the device, the mark carries the item served for the
+reading as its payload: the last value or time-series point as a JSON object
+with the field names in the response. It is built only for watched devices.
+
 ## Settings
 
 | Environment | Flag | Default |
@@ -29,7 +33,8 @@ on the next request.
 | `API_SERIES_TYPE` | `-series-type` | empty |
 
 The hook reads `HOPWAKE_OTLP_ENDPOINT`, `HOPWAKE_TENANT` (default
-`reference`), `HOPWAKE_TIME_PRECISION` and `HOPWAKE_API`, and stays off when
+`reference`), `HOPWAKE_TIME_PRECISION`, `HOPWAKE_API` (aliases and the
+capture list for payloads) and `HOPWAKE_TOKEN`, and stays off when
 `HOPWAKE_OTLP_ENDPOINT` is empty. Spans carry `service.name` `measurements-api`.
 
 At start it tries the database 30 times, two seconds apart.

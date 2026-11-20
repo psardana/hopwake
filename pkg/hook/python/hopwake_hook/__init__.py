@@ -10,7 +10,7 @@ Marks are sent as OTLP/JSON spans to Hopwake's collector, keyed by the same
 journey ID a tap derives. The contract is in docs/hooks.md.
 """
 
-from .hook import SERVE, STORE, Hook
+from .hook import SERVE, STORE, Hook, prepare_payload
 from .journey import format_alias, format_time, journey_id, parse_duration, time_journey_id, unix_nanos
 
 __version__ = "0.1.0"
@@ -25,4 +25,5 @@ __all__ = [
     "format_alias",
     "parse_duration",
     "unix_nanos",
+    "prepare_payload",
 ]

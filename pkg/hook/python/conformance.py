@@ -45,7 +45,28 @@ def main() -> None:
         fail("the unknown alias systemId:999999 was resolved")
     if h.accepted != before:
         fail("the unknown alias systemId:999999 queued a mark")
-    day = dt.datetime(2026, 11, 18, tzinfo=dt.timezone.utc)
+    # Payload samples: the capture list watches EMS0000042 only.
+    deadline = time.monotonic() + 15
+    while not h.watching("EMS0000042"):
+        if time.monotonic() > deadline:
+            fail("EMS0000042 was never watched")
+        time.sleep(0.1)
+    if h.watching("EMS0000043"):
+        fail("EMS0000043 is watched")
+    sample_at = dt.datetime(2026, 11, 18, 10, 0, 1, 250000, tzinfo=dt.timezone.utc)
+    payload = ('{"device_id":"EMS0000042","owner":{"email":"ops@example.org","site":"north"},'
+               '"readings":[{"gps":"52.5,13.4","w":1200},{"gps":"52.6,13.5","w":800}],"power_w":2000}')
+    built = []
+
+    def build():
+        built.append(1)
+        return payload
+
+    h.mark_time(STORE, "EMS0000042", typ, sample_at, payload=payload)
+    h.mark_time(STORE, "EMS0000043", typ, sample_at, payload=build)
+    if built:
+        fail("the payload of EMS0000043, not watched, was built")
+    day =dt.datetime(2026, 11, 18, tzinfo=dt.timezone.utc)
     h.mark_window("delta", "100042", day, day + dt.timedelta(days=1), input_hop="hook:tsdb.stored",
                   inputs=276, devices=["systemId:100042"], output='{"total_kwh":4.2}')
     if not h.close():

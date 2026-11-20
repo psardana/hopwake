@@ -3,9 +3,11 @@ package dev.hopwake.hook.conformance;
 import dev.hopwake.hook.Hook;
 import dev.hopwake.hook.HookConfig;
 import dev.hopwake.hook.Op;
+import dev.hopwake.hook.Reading;
 import dev.hopwake.hook.Window;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** The hook conformance script (docs/hooks.md), run under cmd/hookcheck. */
 public final class Main {
@@ -28,6 +30,28 @@ public final class Main {
             }
             if (h.markTimeAlias(Op.SERVE, "systemId", "999999", type, at)) {
                 throw new IllegalStateException("an unknown alias was marked");
+            }
+            deadline = System.currentTimeMillis() + 15_000;
+            while (!h.watching("EMS0000042")) {
+                if (System.currentTimeMillis() > deadline) {
+                    throw new IllegalStateException("the capture list never arrived");
+                }
+                Thread.sleep(100);
+            }
+            if (h.watching("EMS0000043")) {
+                throw new IllegalStateException("EMS0000043 is watched, but the capture list does not name it");
+            }
+            Instant sampled = Instant.parse("2026-11-18T10:00:01.250Z");
+            String payload = "{\"device_id\":\"EMS0000042\",\"owner\":{\"email\":\"ops@example.org\",\"site\":\"north\"},"
+                    + "\"readings\":[{\"gps\":\"52.5,13.4\",\"w\":1200},{\"gps\":\"52.6,13.5\",\"w\":800}],\"power_w\":2000}";
+            h.mark(Op.STORE, Reading.time("EMS0000042", type, sampled).payload(payload));
+            AtomicBoolean called = new AtomicBoolean();
+            h.markTime(Op.STORE, "EMS0000043", type, sampled, () -> {
+                called.set(true);
+                return payload;
+            });
+            if (called.get()) {
+                throw new IllegalStateException("the payload of a device nobody watches was built");
             }
             Instant day = Instant.parse("2026-11-18T00:00:00Z");
             h.markWindow(Window.of("delta", "100042", day, day.plusSeconds(86_400))

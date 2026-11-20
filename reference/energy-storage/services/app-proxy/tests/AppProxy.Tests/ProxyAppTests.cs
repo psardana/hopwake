@@ -72,6 +72,21 @@ public class ProxyAppTests
     }
 
     [Fact]
+    public async Task EachMarkCarriesTheValueServedAsItsPayload()
+    {
+        await using var p = await StartAsync(FakeApi.Json(HttpStatusCode.OK, ApiBody));
+
+        using var resp = await p.Client.GetAsync("/measurements/api/v1/systems/100030/dashboard");
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+
+        var payload = Assert.Single(p.Sink.Payloads);
+        Assert.NotNull(payload);
+        Assert.Equal(
+            "{\"message_type\":\"energy.measurements\",\"measurement_time\":\"2026-11-18T10:15:30.123Z\",\"data\":{\"soc\":81}}",
+            payload());
+    }
+
+    [Fact]
     public async Task HeadIsAnsweredLikeGet()
     {
         await using var p = await StartAsync(FakeApi.Json(HttpStatusCode.OK, ApiBody));

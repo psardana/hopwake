@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Xunit;
 
 namespace Hopwake.Tests;
@@ -36,6 +38,7 @@ public class VectorTests
     public static IEnumerable<object[]> SeqVectors() => Section("seq");
     public static IEnumerable<object[]> TimeVectors() => Section("time");
     public static IEnumerable<object[]> AliasVectors() => Section("alias");
+    public static IEnumerable<object[]> RedactVectors() => Section("redact");
 
     private static JsonElement Vector(string section, int i) => Vectors.Value.RootElement.GetProperty(section)[i];
 
@@ -47,6 +50,7 @@ public class VectorTests
         Assert.NotEmpty(SeqVectors());
         Assert.NotEmpty(TimeVectors());
         Assert.NotEmpty(AliasVectors());
+        Assert.NotEmpty(RedactVectors());
     }
 
     [Theory]
@@ -83,6 +87,24 @@ public class VectorTests
     {
         var v = Vector("alias", i);
         Assert.Equal(S(v, "formatted"), Alias.Format(S(v, "kind"), S(v, "value")));
+    }
+
+    [Theory]
+    [MemberData(nameof(RedactVectors))]
+    public void PreparedPayload(int i)
+    {
+        var v = Vector("redact", i);
+        var redact = v.GetProperty("redact").EnumerateArray().Select(r => r.GetString()!).ToList();
+        var got = Payloads.Prepare(S(v, "payload"), redact);
+        var want = v.GetProperty("want");
+        if (want.ValueKind == JsonValueKind.Null)
+        {
+            Assert.Null(got);
+            return;
+        }
+        Assert.NotNull(got);
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(want.GetRawText()), JsonNode.Parse(got)),
+            "got " + got + ", want " + want.GetRawText());
     }
 }
 

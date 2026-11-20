@@ -5,10 +5,12 @@ import (
 	"flag"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/psardana/hopwake/internal/alias"
+	"github.com/psardana/hopwake/internal/capture"
 	"github.com/psardana/hopwake/internal/journey"
 )
 
@@ -42,11 +44,21 @@ type aliasVector struct {
 	Formatted string `json:"formatted"`
 }
 
+// redactVector is one payload sample (ADR 0035): Want is the payload as a
+// hook sends it for a watched device, or null when it sends none. Hooks
+// compare Want as JSON, not as text: key order and escaping may differ.
+type redactVector struct {
+	Payload string          `json:"payload"`
+	Redact  []string        `json:"redact"`
+	Want    json.RawMessage `json:"want"`
+}
+
 type vectors struct {
-	Note  string        `json:"note"`
-	Seq   []seqVector   `json:"seq"`
-	Time  []timeVector  `json:"time"`
-	Alias []aliasVector `json:"alias"`
+	Note   string         `json:"note"`
+	Seq    []seqVector    `json:"seq"`
+	Time   []timeVector   `json:"time"`
+	Alias  []aliasVector  `json:"alias"`
+	Redact []redactVector `json:"redact"`
 }
 
 func buildVectors() vectors {
@@ -99,6 +111,37 @@ func buildVectors() vectors {
 	}
 	for _, a := range [][2]string{{"systemId", "100042"}, {"vin", "WVW:ZZZ"}} {
 		v.Alias = append(v.Alias, aliasVector{Kind: a[0], Value: a[1], Formatted: alias.Format(a[0], a[1])})
+	}
+	big := `{"note":"` + strings.Repeat("x", capture.MaxBytes) + `"}`
+	small := `{"note":"` + strings.Repeat("x", 1000) + `"}`
+	for _, r := range []struct {
+		payload string
+		redact  []string
+	}{
+		{`{"device_id":"EMS0000042","owner":{"email":"ops@example.org","site":"north"},"readings":[{"gps":"52.5,13.4","w":1200},{"gps":"52.6,13.5","w":800}],"power_w":2000}`, []string{"owner.email", "readings.gps"}},
+		{`{"a":1,"b":{"c":2}}`, []string{"x", "b.x", "a.b"}},
+		{`{"owner":{"email":"ops@example.org","name":"Ops"},"seq":7}`, []string{"owner"}},
+		{`{"tags":["a","b"],"seq":7}`, []string{"tags"}},
+		{`{"a":[[{"b":1}],{"b":2},3]}`, []string{"a.b"}},
+		{`{"name":"Gerät ü ✓","site":"<north>&"}`, []string{"site"}},
+		{`{}`, []string{"a"}},
+		{`{"a":1}`, nil},
+		{`[1,2]`, nil},
+		{`"text"`, nil},
+		{`null`, nil},
+		{`{"a":`, nil},
+		{small, nil},
+		{big, nil},
+	} {
+		want := json.RawMessage("null")
+		if p, ok := capture.PrepareWhole([]byte(r.payload), r.redact); ok {
+			want = json.RawMessage(p)
+		}
+		redact := r.redact
+		if redact == nil {
+			redact = []string{}
+		}
+		v.Redact = append(v.Redact, redactVector{Payload: r.payload, Redact: redact, Want: want})
 	}
 	return v
 }

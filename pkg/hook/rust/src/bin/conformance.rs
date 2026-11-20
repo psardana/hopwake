@@ -8,7 +8,7 @@ use std::process::exit;
 use std::thread::sleep;
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
-use hopwake_hook::{Config, Hook, Op};
+use hopwake_hook::{Config, Hook, Op, Payload};
 
 fn fail(msg: &str) -> ! {
     eprintln!("conformance: {msg}");
@@ -39,6 +39,27 @@ fn main() {
     if hook.mark_time_alias(Op::Serve, "systemId", "999999", typ, at).is_ok() {
         fail("an unknown alias was marked, want UnknownAlias");
     }
+    // Payload samples: the capture list watches EMS0000042 only.
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while !hook.watching("EMS0000042") {
+        if Instant::now() > deadline {
+            fail("EMS0000042 was never watched");
+        }
+        sleep(Duration::from_millis(100));
+    }
+    if hook.watching("EMS0000043") {
+        fail("EMS0000043 is watched, want not");
+    }
+    let at = UNIX_EPOCH + Duration::new(1_794_996_001, 250_000_000); // 2026-11-18T10:00:01.250Z
+    let payload = r#"{"device_id":"EMS0000042","owner":{"email":"ops@example.org","site":"north"},"readings":[{"gps":"52.5,13.4","w":1200},{"gps":"52.6,13.5","w":800}],"power_w":2000}"#;
+    hook.mark_time_with_payload(Op::Store, "EMS0000042", typ, at, payload);
+    hook.mark_time_with_payload(
+        Op::Store,
+        "EMS0000043",
+        typ,
+        at,
+        Payload::lazy(|| -> String { fail("the payload of a device not watched was built") }),
+    );
     if !hook.flush() {
         fail("the queued marks were not sent in time");
     }

@@ -40,7 +40,7 @@ See [docs/architecture.md](docs/architecture.md) and [docs/hop-event.md](docs/ho
 | `internal/verdict/` | Decides, from the hops a device's readings reached, whether its data gets through, where it stops and why |
 | `internal/shape/`, `internal/schema/` | Payload shapes and their drift; checks against declared JSON Schemas |
 | `internal/mapping/` | Proposes how a service maps fields, from the same readings seen at two hops, and checks values |
-| `internal/capture/` | Payloads of watched devices, redacted before they leave the tap |
+| `internal/capture/` | Payloads of watched devices, redacted before they leave the tap or the hook |
 | `pkg/hook/` | Hooks for hops a tap cannot see, such as a database write or an API response: Go, `java/` (with a Spring Boot starter), `python/`, `dotnet/`, `rust/`, `node/`, and `c/` for devices that mark their own sends. One contract, [docs/hooks.md](docs/hooks.md), checked by `scripts/check-hooks.sh` |
 | `cmd/hookcheck/` | Stands in for Hopwake to check a hook on the wire |
 | `internal/devmark/` | Reads the marks devices publish about their own sends |
@@ -98,6 +98,7 @@ No header was needed and nothing in the pipeline changed: the tap derives each r
 | `GET :8090/api/devices/{device}?window=15m` | Verdict, hop counts and the latest journeys of one device |
 | `GET :8090/api/journeys/{journey_id}` | Every hop of one reading, with payloads for watched devices |
 | `POST`, `DELETE :8090/api/devices/{device}/watch` | Start or stop watching a device |
+| `GET :8090/api/capture` | The redact list and the devices watched now, for hooks sending payload samples |
 | `GET :8090/api/mappings` | Proposed and confirmed field mappings per channel and edge |
 | `GET :8090/api/windows?window=15m` | Aggregated outputs, with the devices missing from each |
 

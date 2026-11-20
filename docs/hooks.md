@@ -53,6 +53,31 @@ hook.close()
   it) and sends nothing. The service carries on; the mark is simply missing.
 - `close` sends what is queued.
 
+### Payload samples
+
+While someone watches a device, a mark can carry what the service holds of
+the reading at that hop, so the mapping page can propose how the service's
+fields follow from the hop before (ADR 0035). Every mark call takes an
+optional payload: JSON text of the row the service stored, the response it
+served. In Go:
+
+```go
+hk.MarkTime(ctx, hook.Store, device, messageType, at, hook.WithPayload(rowJSON))
+hk.MarkTime(ctx, hook.Store, device, messageType, at, hook.WithPayloadFunc(func() []byte { return render(row) }))
+if hk.Watching(device) { ... }
+```
+
+- The hook sends the payload only while the device is watched, and only
+  after blanking the fields the project's `redact` list names. For any other
+  device it is ignored, and a payload given as a function is never built.
+- `watching(device)` says whether a mark for the device would carry it now,
+  for services that would rather not build the payload otherwise.
+- For an alias mark, the device is the one the alias resolved to.
+- Payloads that are not JSON objects, or that are larger than 16 KB once
+  redacted, are not sent.
+- Without `HOPWAKE_API`, or before the hook has read the capture list, no
+  payload is sent.
+
 ### Aggregated outputs
 
 A job that aggregates readings (hourly or daily totals, medians per site) marks each output it makes with what went in. In Go, Java and Python so far. In Go:
@@ -79,8 +104,8 @@ hk.MarkWindow(ctx, hook.Window{
 | endpoint, Hopwake's OTLP/HTTP address | `HOPWAKE_OTLP_ENDPOINT` | `http://localhost:4318` |
 | service, the `service.name` on the spans | | the hop name |
 | time precision, as `time_precision` in the rules file | `HOPWAKE_TIME_PRECISION` (`1s`, `500ms`, `1m`) | none: the time as given |
-| aliases, the journey service's base URL | `HOPWAKE_API` | none: `markTimeAlias` always says unknown |
-| token, a machine token with the `writer` and `tap` roles for the project ([access.md](access.md)), sent with every mark and alias look-up | `HOPWAKE_TOKEN` | none: a Hopwake that requires tokens refuses the marks and the alias list |
+| aliases and capture list, the journey service's base URL | `HOPWAKE_API` | none: `markTimeAlias` always says unknown, and no payload is sent |
+| token, a machine token with the `writer` and `tap` roles for the project ([access.md](access.md)), sent with every mark, alias look-up and capture list fetch | `HOPWAKE_TOKEN` | none: a Hopwake that requires tokens refuses the marks and the alias list |
 
 A setting given in code wins over the environment.
 
@@ -140,6 +165,41 @@ The alias list is `GET {aliases}/api/aliases`, a JSON array of
 fetches it when it starts and every 5 seconds after, replacing its copy
 each time. A failed fetch keeps the copy it has.
 
+### Payload samples
+
+The capture list is `GET {aliases}/api/capture`:
+
+```json
+{"redact": ["owner.email", "readings.gps"], "watches": [{"device": "EMS0000042", "until": "2026-11-20T15:00:00Z"}]}
+```
+
+A hook fetches it with its token when it starts and every 5 seconds after,
+replacing its copy each time; a failed fetch keeps the copy it has. A device
+is watched while its `until` is later than now. Before the first list
+arrives, nothing is watched. A list that cannot be read whole (no `redact`
+array, a field of the wrong type, an unreadable `until`) counts as a failed
+fetch.
+
+A payload given to a mark of a watched device is prepared like this:
+
+1. Parse it as JSON. Anything but an object is dropped.
+2. For each `redact` entry, split it at dots and walk the object: at the
+   last part, replace the value (whatever it is) with the string
+   `‹redacted›`; before it, go into an object, or into each object directly
+   inside an array (other array elements are left alone). A part that is
+   not there ends the walk.
+3. Write it as compact JSON. If that is more than 16,384 bytes of UTF-8,
+   drop it.
+
+The result is the attribute `hopwake.payload`. Key order and escaping are
+free: the shared vectors (`redact`) are compared as JSON. So a payload within
+a few bytes of the limit may be sent by one hook and left out by another;
+that is accepted. Numbers a 64-bit float cannot hold, and payloads a
+language's parser refuses (very deep nesting), are dropped.
+
+A `serve` mark goes only once per reading, and its payload with it: a
+reading served before its device was watched gets no sample later.
+
 ### On the wire
 
 Marks are OTLP/HTTP trace exports, `POST {endpoint}/v1/traces`, as protobuf
@@ -173,6 +233,7 @@ Attributes:
 | `messaging.system` | `hook` |
 | `hopwake.message.type` | time marks only: the message type, when not empty |
 | `hopwake.device.alias` | teach and alias marks only: `kind:value` |
+| `hopwake.payload` | watched devices only, when the mark was given a payload: the prepared payload |
 
 `hopwake.payload.bytes` (0) and `messaging.destination.name` (empty) may be
 sent; they are ignored for hooks.
@@ -196,7 +257,7 @@ Two checks, both run by `scripts/check-hooks.sh`:
 
 1. **Test vectors.** Each hook's unit tests read
    `pkg/hook/testdata/vectors.json` and compute every journey ID, formatted
-   time and alias in it. The file is written by the Go tests
+   time, alias and prepared payload in it. The file is written by the Go tests
    (`go test ./pkg/hook -run TestVectors -update`), so it changes only with
    the Go code that defines journey IDs.
 2. **The wire check.** `cmd/hookcheck` stands in for Hopwake. It runs a
@@ -204,6 +265,8 @@ Two checks, both run by `scripts/check-hooks.sh`:
    `HOPWAKE_TIME_PRECISION=1s`, `HOPWAKE_TENANT=conformance` and
    `HOPWAKE_HOP=hook:conformance.check` set, then compares the spans that
    arrived with the script below. Anything missing, extra or different fails.
+   Its capture list watches `EMS0000042` and redacts `owner.email` and
+   `readings.gps`.
 
 ### The conformance script
 
@@ -220,11 +283,19 @@ Each hook has a small program that does exactly this, with service name
    until the alias list has arrived (up to 15 seconds)
 8. `markTimeAlias(serve, "systemId", "999999", same type, same time)` must
    say unknown and send nothing; the program fails if it does not
-9. Hooks that mark aggregated outputs (Go, Java, Python so far; `hookcheck
+9. Wait until `watching("EMS0000042")` (up to 15 seconds); `watching("EMS0000043")`
+   must be false. Then, at 2026-11-18T10:00:01.250Z:
+   - `markTime(store, "EMS0000042", same type, that time, payload)` with the
+     payload `{"device_id":"EMS0000042","owner":{"email":"ops@example.org","site":"north"},"readings":[{"gps":"52.5,13.4","w":1200},{"gps":"52.6,13.5","w":800}],"power_w":2000}`:
+     sent with it redacted;
+   - `markTime(store, "EMS0000043", same type, that time, payload)`, the
+     payload given as a function where the hook takes one, which must not be
+     called: sent without a payload.
+10. Hooks that mark aggregated outputs (Go, Java, Python so far; `hookcheck
    -windows`): `markWindow(op "delta", key "100042", 2026-11-18T00:00:00Z to
    2026-11-19T00:00:00Z, input hop "hook:tsdb.stored", 276 inputs, devices
    ["systemId:100042"], output {"total_kwh":4.2})`
-10. `close()`
+11. `close()`
 
 ## Device marks
 

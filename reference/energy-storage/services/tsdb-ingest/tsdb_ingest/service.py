@@ -2,7 +2,8 @@
 series table, keyed by the record's key field and its time, then marks each
 stored row through the Hopwake hook (hop hook:tsdb.stored) when
 HOPWAKE_OTLP_ENDPOINT is set. With -alias-kind the mark is made under that
-alias and Hopwake resolves it.
+alias and Hopwake resolves it. While Hopwake watches a device, its marks
+carry the stored row as a payload sample.
 
 Faults, set by environment: FAULT_SKIP_KEYS (comma-separated key values) are
 not written from FAULT_AFTER on, the way a consumer bug loses rows.
@@ -179,7 +180,9 @@ def main(argv=None):
                     continue  # offsets stay uncommitted, so the batch is read again
                 written += len(rows)
                 for r in rows:
-                    if not marker.mark(r.key, args.as_type or r.message_type, r.at_ns):
+                    # The row goes with the mark only while Hopwake watches its device;
+                    # r.payload is called only then.
+                    if not marker.mark(r.key, args.as_type or r.message_type, r.at_ns, payload=r.payload):
                         unmarked += 1
             try:
                 consumer.commit(asynchronous=False)
