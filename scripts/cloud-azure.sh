@@ -8,15 +8,17 @@
 # Everything lives in one resource group, AZURE_GROUP (default hopwake-sandbox)
 # in AZURE_LOCATION (default germanywestcentral), tagged app=hopwake (HOPWAKE_TAG
 # changes the value), from reference/azure/cloud.json:
-#   - an S1 IoT hub (the free tier allows only one routing endpoint) with two routes, intake and telemetry, delivering
-#     every device message to the event hubs of the same names
+#   - an S1 IoT hub with two routes: telemetry, delivering every device message
+#     to the event hub of that name, and builtin, keeping them in the hub's own
+#     built-in endpoint, which Hopwake reads over AMQP in its own consumer group
+#     with a policy that has ServiceConnect only (hopwake-read)
 #   - a Standard Event Hubs namespace (Kafka needs Standard) with those two
 #     event hubs, a send-only rule for the hub and a listen-only rule for the
 #     tap and the function
 #   - devices dev-00000 to dev-00009, each with a key derived from a group key
 #
 # IoT Hub is no broker a tap can subscribe to, so the first hop Hopwake sees
-# is the intake route: what the hub received. Faults, FAULT_AFTER (default
+# is the built-in endpoint: what the hub received. Faults, FAULT_AFTER (default
 # 120 s) after run starts: the telemetry route is narrowed so dev-00003's
 # messages no longer reach its event hub, and the function drops dev-00004's.
 # A run sends about 3,000 messages. The hub is billed by the day (S1, about
@@ -45,6 +47,13 @@ up() {
   az eventhubs namespace authorization-rule keys list -g "$GROUP" --namespace-name "$name" --authorization-rule-name hopwake-listen \
     --query primaryConnectionString -o tsv > "$STATE/listen"
   chmod 600 "$STATE/listen"
+  az iot hub policy show --hub-name "$name" -g "$GROUP" -n hopwake-read -o none 2>/dev/null ||
+    az iot hub policy create --hub-name "$name" -g "$GROUP" -n hopwake-read --permissions ServiceConnect -o none
+  printf 'Endpoint=%s;SharedAccessKeyName=hopwake-read;SharedAccessKey=%s;EntityPath=%s' \
+    "$(az iot hub show -n "$name" -g "$GROUP" --query properties.eventHubEndpoints.events.endpoint -o tsv)" \
+    "$(az iot hub policy show --hub-name "$name" -g "$GROUP" -n hopwake-read --query primaryKey -o tsv)" \
+    "$(az iot hub show -n "$name" -g "$GROUP" --query properties.eventHubEndpoints.events.path -o tsv)" > "$STATE/builtin"
+  chmod 600 "$STATE/builtin"
   echo "devices"
   local owner; owner=$(az iot hub policy show -g "$GROUP" --hub-name "$name" -n iothubowner --query primaryKey -o tsv)
   OWNER_KEY=$owner GROUP_KEY=$(cat "$STATE/group.key") HOST="$name.azure-devices.net" DEVICES=$DEVICES python3 scripts/iothub-devices.py
@@ -60,6 +69,7 @@ run() {
   HOPWAKE_RULES=../reference/azure/cloud-rules.yaml HOPWAKE_FLEET=../reference/azure/fleet.txt \
     HOPWAKE_NETWORK=hopwake-azure-cloud_default TAP_KAFKA=$EVENTHUBS_KAFKA TAP_KAFKA_TLS=true TAP_KAFKA_MAX_VERSION=2.4 TAP_KAFKA_SASL=PLAIN \
     TAP_KAFKA_USER='$ConnectionString' TAP_KAFKA_PASSWORD=$listen TAP_MQTT= \
+    TAP_EVENTHUB="$(cat "$STATE/builtin")" TAP_EVENTHUB_GROUP=hopwake \
     docker compose -f deploy/compose.yaml up -d --build
   local fault=${FAULT_AFTER%s}
   sleep $(( fault - (SECONDS - started) > 0 ? fault - (SECONDS - started) : 0 ))

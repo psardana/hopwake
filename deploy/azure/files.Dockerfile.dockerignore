@@ -5,7 +5,6 @@
 !deploy/azure/collector.yaml
 !deploy/azure/images.*.yaml
 !deploy/azure/vm-deploy.sh
-!deploy/azure/projects/azure-builtin.yaml
 !reference/azure/cloud.compose.yaml
 !reference/azure/cloud-rules.yaml
 !reference/mosquitto

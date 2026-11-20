@@ -107,7 +107,7 @@ An `eventhub` source reads one event hub over AMQP. Its main use is Azure IoT Hu
 
 - The tap reads every partition from the newest event on and commits nothing.
 - `device_header` and the other header settings look in the event's application properties, then in the properties the service set.
-- IoT Hub's built-in endpoint reads only with a shared access policy that has **ServiceConnect**. On a Standard hub that right also sends cloud-to-device messages and invokes direct methods; the tap does neither, but the key could. Where that is too much, route a copy to an event hub of Hopwake's and read it with a Listen-only key (`kafka` source), as `reference/azure/cloud-rules.yaml` does. On a Basic hub those features don't exist.
+- IoT Hub's built-in endpoint reads only with a shared access policy that has **ServiceConnect**. On a Standard hub that right also sends cloud-to-device messages and invokes direct methods; the tap does neither, but the key could. On a Basic hub those features don't exist.
 - `reference/azure/builtin-rules.yaml` runs locally against the Event Hubs emulator, whose `messages-events` hub stands in for the built-in endpoint.
 - `scripts/cloud-aws.sh up`, `run` and `down` run the same pipeline once on real AWS: IoT Core and its rule, a two-shard stream, the devices and the function local. The tap reads IoT Core over TLS with its own certificate, whose policy only lets it connect, subscribe and receive, and the stream through a role that may only read it. Every taggable piece carries `app=hopwake`.
 
@@ -128,9 +128,9 @@ The tap reads an Event Hubs namespace through its Kafka endpoint, as an ordinary
 - Start the tap with `-kafka-max-version 2.4` (`TAP_KAFKA_MAX_VERSION`) against a real namespace: it closes the connection to a consumer group's coordinator when a client opens with newer request versions.
 - Event Hubs hands Kafka readers the properties of messages sent over AMQP still AMQP-encoded, as IoT Hub routing sends them: the device ID arrives as a type byte and a length before the text. The tap reads such header values as the text they hold; a header that is valid UTF-8 is taken as it is.
 - The event hub needs a consumer group for the tap (`hopwake-tap`, or the one `-group` names), or run it with `-group none`.
-- IoT Hub's own broker is not open to other readers, so the first hop Hopwake sees is an event hub, unless devices mark their sends (see Device marks). To see what the hub received, give it a second route with the condition `true` to an event hub of its own (`intake` in `reference/azure/cloud-rules.yaml`), and make that the route's first hop.
+- IoT Hub's own broker is not open to other readers, so the first hop Hopwake sees is what the hub received, read from its built-in endpoint with an `eventhub` source (below), unless devices mark their sends (see Device marks).
 - `reference/azure` is a pipeline shaped like IoT Hub routing to Event Hubs, run on Microsoft's Event Hubs emulator; `scripts/check-scenario.sh reference/azure/checks.env` runs the shared checks on it. The emulator starts only with its licence accepted (`ACCEPT_EULA=Y`).
-- `scripts/cloud-azure.sh up`, `run` and `down` run it once on real Azure, in one resource group made from `reference/azure/cloud.json`: an S1 IoT hub with the intake and telemetry routes (the free tier allows only one routing endpoint) and a Standard namespace (Kafka needs Standard), the devices and the function local. Each device signs in as itself, with a key derived from a group key as a DPS group enrollment derives them.
+- `scripts/cloud-azure.sh up`, `run` and `down` run it once on real Azure, in one resource group made from `reference/azure/cloud.json`: an S1 IoT hub with the telemetry route and a route to its built-in endpoint and a Standard namespace (Kafka needs Standard), the devices and the function local. Each device signs in as itself, with a key derived from a group key as a DPS group enrollment derives them.
 
 ## Schema registry sources
 
@@ -286,6 +286,7 @@ A type that no route covers is seen but never judged. The fleet API lists each s
 ```yaml
 ignore_types: [sparkplug.NBIRTH, sparkplug.DBIRTH]   # Sparkplug's own messages
 ```
+
 
 `route:` stays valid and means every type. Each route is a **channel** in the journey view: the fleet shows how many devices are in trouble on each channel and can be narrowed to one, and the device page has one tab per channel. A device can be healthy on one channel and stopped on another. The Mappings page in the journey view proposes mappings from watched devices' readings, one channel at a time: each channel is paired only on its own message types, since channels that share a hop carry different fields. It shows them as YAML to paste on that route's step; a confirmed mapping belongs to the route it is written on.
 

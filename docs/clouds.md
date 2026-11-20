@@ -112,26 +112,31 @@ IoT Hub speaks MQTT to devices, but it is not a broker anyone else can
 subscribe to: a device publishes only to `devices/{its id}/messages/events/`
 and may subscribe only to messages the cloud sends to it. Device data leaves
 the hub through its built-in endpoint (AMQP) or through routes to endpoints
-the tenant adds. So the tap reads event hubs, over their Kafka endpoint.
+the tenant adds. So the tap reads the built-in endpoint over AMQP, and the
+pipeline's event hubs over their Kafka endpoint.
 
 ```
-device ──MQTT/TLS, as itself──► IoT Hub ─route intake (condition: true)───────► event hub "intake"     ◄── tap
-                                         └route telemetry (the pipeline's own)─► event hub "telemetry"  ◄── tap
+device ──MQTT/TLS, as itself──► IoT Hub ─route builtin (condition: true)──────► built-in endpoint      ◄── tap (AMQP)
+                                         └route telemetry (the pipeline's own)─► event hub "telemetry"  ◄── tap (Kafka)
                                                                                      └──► consumer (Function) ──► store
 ```
 
-The `intake` route is Hopwake's: a copy of everything the hub received, which
-becomes the route's first hop. The pipeline's own route is the hop after it,
-so a route that stops delivering a device is named as the stop.
+The built-in endpoint holds everything the hub received and becomes the
+route's first hop. It is part of the hub's price: IoT Hub bills a device
+message once, on the way in, however many routes it takes. A copy in an event
+hub of Hopwake's would double the Event Hubs ingress and throughput instead,
+which at fleet scale costs about as much as the pipeline's own event hub
+(ADR 0031). Once a hub has routes, the built-in endpoint gets messages only
+through a route to it (`builtin` here) or the fallback route.
 
 ### What the tap reads
 
 ```yaml
 tenant: azure
 sources:
-  - name: what IoT Hub received, through its intake route
-    kind: kafka
-    match: intake
+  - name: what IoT Hub received, from its built-in endpoint
+    kind: eventhub
+    match: messages/events
     device_header: iothub-connection-device-id
     seq_field: seq
   - name: the event hub the telemetry route delivers to
@@ -143,14 +148,17 @@ sources:
     kind: hook
     match: store.stored
 route:
-  - hop: kafka:intake
+  - hop: eventhub:messages/events
   - hop: kafka:telemetry
     via: iothub-route
   - hop: hook:store.stored
     via: store
 ```
 
-A record as the tap read it in the real run:
+Over AMQP the tap gets IoT Hub's system properties as values, so
+`iothub-connection-device-id` reads as the device ID directly.
+
+A record as the tap read it from `telemetry` over Kafka in the real run:
 
 ```
 key:     (empty)
@@ -170,19 +178,24 @@ the device, but does not set a Kafka key.
 
 ### What the tenant sets up
 
-1. **An event hub for Hopwake (`intake`) and a route into it** with the
-   condition `true`. A hub on the free tier allows only one routing endpoint;
-   the pipeline's own endpoint already uses it, so this needs a paid tier
-   (S1 or above). The intake hub adds Event Hubs throughput to pay for.
-2. **A listen-only shared access policy** on the namespace (or on each event
-   hub). Kafka on Event Hubs needs the Standard tier or above.
-3. **A consumer group** for the tap on each event hub, or run the tap with
-   `TAP_GROUP=none`.
+1. **A route to the built-in endpoint** (`events`) with the condition
+   `true`, if the hub has routes and its fallback route is off, and a
+   **consumer group** there for the tap (`hopwake`). A hub has up to 20.
+2. **A shared access policy with ServiceConnect only** (`hopwake-read`) for
+   the built-in endpoint: the only right that reads it, used in the hub's
+   Event Hub-compatible connection string. On a Standard hub ServiceConnect
+   also sends cloud-to-device messages and invokes direct methods; the tap
+   does neither, but the key could, so the tenant should know. On a Basic
+   hub those features don't exist.
+3. **A listen-only shared access policy** on the Event Hubs namespace, for
+   the pipeline's own event hub, and a consumer group there, or
+   `TAP_GROUP=none`. Kafka on Event Hubs needs the Standard tier or above.
 4. **Optionally, one hook call** in the consumer, to see the stored hop.
 
-The ARM template the real run used is `reference/azure/cloud.json`: the hub,
-the namespace, both event hubs, both routes, a send-only rule for the hub and
-a listen-only rule for the tap.
+The ARM template the real run uses is `reference/azure/cloud.json`: the hub
+with both routes and the tap's consumer group, the namespace and its
+`telemetry` event hub, a send-only rule for the hub and a listen-only rule
+for the tap. `scripts/cloud-azure.sh up` adds the `hopwake-read` policy.
 
 ### The tap's settings
 
@@ -194,6 +207,8 @@ TAP_KAFKA_USER=$ConnectionString
 TAP_KAFKA_PASSWORD=<the listen-only connection string>
 TAP_KAFKA_MAX_VERSION=2.4
 TAP_MQTT=                       (empty: there is no broker to subscribe to)
+TAP_EVENTHUB=<the hub's Event Hub-compatible endpoint with hopwake-read's key and EntityPath>
+TAP_EVENTHUB_GROUP=hopwake
 ```
 
 `TAP_KAFKA_MAX_VERSION=2.4` matters: the namespace closes the connection to a
@@ -203,10 +218,10 @@ that read Event Hubs over Kafka meet the same.
 
 ### Limits
 
-- The first hop is a copy made by IoT Hub, not the device's send. To see the
+- The first hop is what IoT Hub received, not the device's send. To see the
   device's side too, devices can mark their sends (see `docs/rules.md`,
   Device marks).
-- The `intake` route is a change to the tenant's hub, and a paid tier.
+- Reading the built-in endpoint needs a ServiceConnect key (see above).
 - Routes deliver at least once and IoT Hub may batch: a reading can arrive
   at an event hub some seconds after the device sent it.
 
@@ -229,7 +244,7 @@ Results of the run on 19 November 2026:
 | --- | --- | --- |
 | Checks that apply | 1, 2, 7 pass | 1, 2, 7 pass |
 | Stop found | dev-00003 at `iot-rule`, dev-00004 at `store` | dev-00003 at `iothub-route`, dev-00004 at `store` |
-| Tap, after about 5 minutes | 1,198 seen at MQTT, 1,125 on Kinesis, 0 missed | 879 on intake, 792 on telemetry, 0 missed |
+| Tap, after about 5 minutes | 1,198 seen at MQTT, 1,125 on Kinesis, 0 missed | 879 on the intake copy, 792 on telemetry, 0 missed (19 Nov, before the built-in endpoint) |
 | Cost | under 1 US cent (IoT Core 0.0039, Kinesis 0.0037, provisional) | the S1 hub for the day (about 0.83) and the namespace for an hour |
 | Left after `down` | nothing tagged | no group tagged |
 

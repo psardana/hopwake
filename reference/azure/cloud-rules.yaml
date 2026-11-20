@@ -1,13 +1,14 @@
-# Hopwake rules for the real Azure run (scripts/cloud-azure.sh). IoT Hub is no
-# broker a tap can subscribe to, so the first hop is the hub's intake route,
-# delivering every device message to the intake event hub; the pipeline's own
-# route delivers to telemetry. Both are read over the namespace's Kafka
-# endpoint, the device taken from the system property the hub adds.
+# Hopwake rules for the real Azure runs (scripts/cloud-azure.sh, and the
+# azure project of scripts/azure-live.sh). IoT Hub is no broker a tap can
+# subscribe to, so the first hop is the hub's built-in endpoint: everything
+# the hub received, read over AMQP (ADR 0031). The pipeline's own route
+# delivers to telemetry, read over the namespace's Kafka endpoint. The device
+# comes from the system property the hub adds.
 tenant: azure
 sources:
-  - name: what IoT Hub received, through its intake route
-    kind: kafka
-    match: intake
+  - name: what IoT Hub received, from its built-in endpoint
+    kind: eventhub
+    match: messages/events
     device_header: iothub-connection-device-id
     seq_field: seq
   - name: the event hub the telemetry route delivers to
@@ -19,7 +20,7 @@ sources:
     kind: hook
     match: store.stored
 route:
-  - hop: kafka:intake
+  - hop: eventhub:messages/events
   - hop: kafka:telemetry
     via: iothub-route
   - hop: hook:store.stored

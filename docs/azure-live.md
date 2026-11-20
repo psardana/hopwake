@@ -11,7 +11,7 @@ sign in with Google; nothing that holds data is reachable from the internet.
 | --- | --- |
 | Container App `hopwake` | The journey service with both projects; HTTPS at `https://hopwake.<environment's default domain>` |
 | VM `hopwake-data` (D2ps v6, Arm, 8 GiB) | ClickHouse, the collector (one receiver per project), a tap per project, the energy-storage pipeline, the IoT Hub device simulators and the store function, each stack with `docker compose` |
-| IoT Hub (B1) and Event Hubs (Standard) | The Azure project's managed services: the pipeline's `telemetry` route and Hopwake's `intake` route (ADR 0031) |
+| IoT Hub (B1) and Event Hubs (Standard) | The Azure project's managed services: the pipeline's `telemetry` route, and a route keeping every message in the hub's built-in endpoint, which the tap reads over AMQP (ADR 0031) |
 | Key Vault | Every secret: tokens, passwords, the session key, the Google client, the access file |
 | Container Registry (Basic) | The images, and a files image with the VM's compose and configuration files |
 

@@ -2,75 +2,160 @@
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
   "metadata": {
-    "description": "The real Azure run of the IoT Hub pipeline (scripts/cloud-azure.sh): an S1 IoT hub (the free tier allows one routing endpoint) whose two routes deliver every device message to two event hubs in a Standard Event Hubs namespace. The intake route lets Hopwake see what the hub received (IoT Hub is no broker a tap can subscribe to); the telemetry route is the one the pipeline uses, and stopDevice narrows it for the fault."
+    "description": "The real Azure run of the IoT Hub pipeline (scripts/cloud-azure.sh): an S1 IoT hub whose telemetry route delivers every device message to an event hub in a Standard Event Hubs namespace (Kafka needs Standard), and whose builtin route keeps a copy in the hub's own built-in endpoint, part of the hub's price, which Hopwake reads over AMQP in its own consumer group (ADR 0031). stopDevice narrows the telemetry route for the fault."
   },
   "parameters": {
-    "name": {"type": "string"},
-    "location": {"type": "string", "defaultValue": "[resourceGroup().location]"},
-    "tag": {"type": "string", "defaultValue": "hopwake"},
-    "stopDevice": {"type": "string", "defaultValue": ""}
+    "name": {
+      "type": "string"
+    },
+    "location": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().location]"
+    },
+    "tag": {
+      "type": "string",
+      "defaultValue": "hopwake"
+    },
+    "stopDevice": {
+      "type": "string",
+      "defaultValue": ""
+    }
   },
   "variables": {
-    "tags": {"app": "[parameters('tag')]"},
+    "tags": {
+      "app": "[parameters('tag')]"
+    },
     "send": "[resourceId('Microsoft.EventHub/namespaces/authorizationRules', parameters('name'), 'iothub-send')]",
     "telemetryCondition": "[if(empty(parameters('stopDevice')), 'true', concat('$connectionDeviceId != ''', parameters('stopDevice'), ''''))]"
   },
   "resources": [
     {
-      "type": "Microsoft.EventHub/namespaces", "apiVersion": "2024-01-01",
-      "name": "[parameters('name')]", "location": "[parameters('location')]", "tags": "[variables('tags')]",
-      "sku": {"name": "Standard", "tier": "Standard", "capacity": 1},
-      "properties": {"minimumTlsVersion": "1.2"}
+      "type": "Microsoft.EventHub/namespaces",
+      "apiVersion": "2024-01-01",
+      "name": "[parameters('name')]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('tags')]",
+      "sku": {
+        "name": "Standard",
+        "tier": "Standard",
+        "capacity": 1
+      },
+      "properties": {
+        "minimumTlsVersion": "1.2"
+      }
     },
     {
-      "type": "Microsoft.EventHub/namespaces/eventhubs", "apiVersion": "2024-01-01",
-      "name": "[concat(parameters('name'), '/intake')]",
-      "dependsOn": ["[resourceId('Microsoft.EventHub/namespaces', parameters('name'))]"],
-      "properties": {"partitionCount": 2, "messageRetentionInDays": 1}
-    },
-    {
-      "type": "Microsoft.EventHub/namespaces/eventhubs", "apiVersion": "2024-01-01",
+      "type": "Microsoft.EventHub/namespaces/eventhubs",
+      "apiVersion": "2024-01-01",
       "name": "[concat(parameters('name'), '/telemetry')]",
-      "dependsOn": ["[resourceId('Microsoft.EventHub/namespaces', parameters('name'))]"],
-      "properties": {"partitionCount": 2, "messageRetentionInDays": 1}
-    },
-    {
-      "type": "Microsoft.EventHub/namespaces/authorizationRules", "apiVersion": "2024-01-01",
-      "name": "[concat(parameters('name'), '/iothub-send')]",
-      "dependsOn": ["[resourceId('Microsoft.EventHub/namespaces', parameters('name'))]"],
-      "properties": {"rights": ["Send"]}
-    },
-    {
-      "type": "Microsoft.EventHub/namespaces/authorizationRules", "apiVersion": "2024-01-01",
-      "name": "[concat(parameters('name'), '/hopwake-listen')]",
-      "dependsOn": ["[resourceId('Microsoft.EventHub/namespaces', parameters('name'))]"],
-      "properties": {"rights": ["Listen"]}
-    },
-    {
-      "type": "Microsoft.Devices/IotHubs", "apiVersion": "2023-06-30",
-      "name": "[parameters('name')]", "location": "[parameters('location')]", "tags": "[variables('tags')]",
-      "sku": {"name": "S1", "capacity": 1},
       "dependsOn": [
-        "[resourceId('Microsoft.EventHub/namespaces/eventhubs', parameters('name'), 'intake')]",
+        "[resourceId('Microsoft.EventHub/namespaces', parameters('name'))]"
+      ],
+      "properties": {
+        "partitionCount": 2,
+        "messageRetentionInDays": 1
+      }
+    },
+    {
+      "type": "Microsoft.EventHub/namespaces/authorizationRules",
+      "apiVersion": "2024-01-01",
+      "name": "[concat(parameters('name'), '/iothub-send')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.EventHub/namespaces', parameters('name'))]"
+      ],
+      "properties": {
+        "rights": [
+          "Send"
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.EventHub/namespaces/authorizationRules",
+      "apiVersion": "2024-01-01",
+      "name": "[concat(parameters('name'), '/hopwake-listen')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.EventHub/namespaces', parameters('name'))]"
+      ],
+      "properties": {
+        "rights": [
+          "Listen"
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Devices/IotHubs",
+      "apiVersion": "2023-06-30",
+      "name": "[parameters('name')]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('tags')]",
+      "sku": {
+        "name": "S1",
+        "capacity": 1
+      },
+      "dependsOn": [
         "[resourceId('Microsoft.EventHub/namespaces/eventhubs', parameters('name'), 'telemetry')]",
         "[variables('send')]"
       ],
       "properties": {
-        "eventHubEndpoints": {"events": {"retentionTimeInDays": 1, "partitionCount": 2}},
+        "eventHubEndpoints": {
+          "events": {
+            "retentionTimeInDays": 1,
+            "partitionCount": 2
+          }
+        },
         "routing": {
           "endpoints": {
             "eventHubs": [
-              {"name": "intake", "connectionString": "[concat(listKeys(variables('send'), '2024-01-01').primaryConnectionString, ';EntityPath=intake')]"},
-              {"name": "telemetry", "connectionString": "[concat(listKeys(variables('send'), '2024-01-01').primaryConnectionString, ';EntityPath=telemetry')]"}
+              {
+                "name": "telemetry",
+                "connectionString": "[concat(listKeys(variables('send'), '2024-01-01').primaryConnectionString, ';EntityPath=telemetry')]"
+              }
             ],
-            "serviceBusQueues": [], "serviceBusTopics": [], "storageContainers": []
+            "serviceBusQueues": [],
+            "serviceBusTopics": [],
+            "storageContainers": []
           },
           "routes": [
-            {"name": "intake", "source": "DeviceMessages", "condition": "true", "endpointNames": ["intake"], "isEnabled": true},
-            {"name": "telemetry", "source": "DeviceMessages", "condition": "[variables('telemetryCondition')]", "endpointNames": ["telemetry"], "isEnabled": true}
+            {
+              "name": "builtin",
+              "source": "DeviceMessages",
+              "condition": "true",
+              "endpointNames": [
+                "events"
+              ],
+              "isEnabled": true
+            },
+            {
+              "name": "telemetry",
+              "source": "DeviceMessages",
+              "condition": "[variables('telemetryCondition')]",
+              "endpointNames": [
+                "telemetry"
+              ],
+              "isEnabled": true
+            }
           ],
-          "fallbackRoute": {"name": "$fallback", "source": "DeviceMessages", "condition": "true", "endpointNames": ["events"], "isEnabled": false}
+          "fallbackRoute": {
+            "name": "$fallback",
+            "source": "DeviceMessages",
+            "condition": "true",
+            "endpointNames": [
+              "events"
+            ],
+            "isEnabled": false
+          }
         }
+      }
+    },
+    {
+      "type": "Microsoft.Devices/IotHubs/eventHubEndpoints/ConsumerGroups",
+      "apiVersion": "2023-06-30",
+      "name": "[concat(parameters('name'), '/events/hopwake')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Devices/IotHubs', parameters('name'))]"
+      ],
+      "properties": {
+        "name": "hopwake"
       }
     }
   ]

@@ -49,7 +49,6 @@ services:
     environment:
       HOPWAKE_TOKEN_AZURE_TAP: ${TAP_TOKEN_AZURE:?}
       HOPWAKE_TOKEN_AZURE_HOOKS: ${HOOK_TOKEN_AZURE:?}
-      HOPWAKE_TOKEN_AZURE_BUILTIN_TAP: ${TAP_TOKEN_AZURE_BUILTIN:?}
       HOPWAKE_TOKEN_EMS_TAP: ${TAP_TOKEN_ENERGY:?}
       HOPWAKE_TOKEN_EMS_HOOKS: ${HOOK_TOKEN_ENERGY:?}
       CLICKHOUSE_COLLECTOR_USER: hopwake_collector
@@ -58,30 +57,11 @@ services:
     depends_on:
       clickhouse: {condition: service_healthy}
 
-  # The Azure IoT Hub project: what the hub received (the intake route) and
-  # what the pipeline's route delivered, both read over Event Hubs' Kafka
-  # endpoint with a listen-only rule.
+  # The Azure IoT Hub project: what the hub received, from its built-in
+  # endpoint over AMQP with a ServiceConnect-only policy (ADR 0031), and what
+  # the pipeline's route delivered, over Event Hubs' Kafka endpoint with a
+  # listen-only rule.
   tap-azure:
-    <<: *tap
-    environment:
-      TAP_RULES: /etc/hopwake/journey-rules.yaml
-      TAP_MQTT: ""
-      TAP_KAFKA: ${EVENTHUBS_KAFKA:?}
-      TAP_KAFKA_TLS: "true"
-      TAP_KAFKA_SASL: PLAIN
-      TAP_KAFKA_USER: $$ConnectionString
-      TAP_KAFKA_PASSWORD: ${EVENTHUBS_LISTEN:?}
-      TAP_KAFKA_MAX_VERSION: "2.4"
-      TAP_CONTROL: ${PUBLIC_URL:?}/p/azure
-      TAP_TOKEN: ${TAP_TOKEN_AZURE}
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
-    volumes:
-      - ../../reference/azure/cloud-rules.yaml:/etc/hopwake/journey-rules.yaml:ro
-
-  # The azure-builtin project (HW-99): the same hub, its first hop read from
-  # the hub's built-in endpoint over AMQP with a ServiceConnect-only policy,
-  # instead of a copy in the intake event hub.
-  tap-azure-builtin:
     <<: *tap
     environment:
       TAP_RULES: /etc/hopwake/journey-rules.yaml
@@ -94,12 +74,11 @@ services:
       TAP_KAFKA_USER: $$ConnectionString
       TAP_KAFKA_PASSWORD: ${EVENTHUBS_LISTEN:?}
       TAP_KAFKA_MAX_VERSION: "2.4"
-      TAP_GROUP: hopwake-tap-builtin
-      TAP_CONTROL: ${PUBLIC_URL:?}/p/azure-builtin
-      TAP_TOKEN: ${TAP_TOKEN_AZURE_BUILTIN:?}
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4348
+      TAP_CONTROL: ${PUBLIC_URL:?}/p/azure
+      TAP_TOKEN: ${TAP_TOKEN_AZURE}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
     volumes:
-      - ./projects/azure-builtin.yaml:/etc/hopwake/journey-rules.yaml:ro
+      - ../../reference/azure/cloud-rules.yaml:/etc/hopwake/journey-rules.yaml:ro
 
   # The energy-storage project: its broker and Kafka, on the VM.
   tap-energy-storage:

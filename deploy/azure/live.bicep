@@ -215,12 +215,6 @@ resource ns 'Microsoft.EventHub/namespaces@2024-01-01' = {
   properties: {minimumTlsVersion: '1.2'}
 }
 
-resource intake 'Microsoft.EventHub/namespaces/eventhubs@2024-01-01' = {
-  parent: ns
-  name: 'intake'
-  properties: {partitionCount: 2, messageRetentionInDays: 1}
-}
-
 resource telemetry 'Microsoft.EventHub/namespaces/eventhubs@2024-01-01' = {
   parent: ns
   name: 'telemetry'
@@ -247,13 +241,12 @@ resource hub 'Microsoft.Devices/IotHubs@2023-06-30' = {
   // B1: routing works on the basic tier; the simulators need no
   // cloud-to-device messages or twins. 400,000 messages a day.
   sku: {name: 'B1', capacity: 1}
-  dependsOn: [intake, telemetry]
+  dependsOn: [telemetry]
   properties: {
     eventHubEndpoints: {events: {retentionTimeInDays: 1, partitionCount: 2}}
     routing: {
       endpoints: {
         eventHubs: [
-          {name: 'intake', connectionString: '${hubSend.listKeys().primaryConnectionString};EntityPath=intake'}
           {name: 'telemetry', connectionString: '${hubSend.listKeys().primaryConnectionString};EntityPath=telemetry'}
         ]
         serviceBusQueues: []
@@ -261,8 +254,6 @@ resource hub 'Microsoft.Devices/IotHubs@2023-06-30' = {
         storageContainers: []
       }
       routes: [
-        // Hopwake's: everything the hub received.
-        {name: 'intake', source: 'DeviceMessages', condition: 'true', endpointNames: ['intake'], isEnabled: true}
         // Hopwake's, without a copy: everything the hub received, into the
         // hub's own built-in endpoint, read there over AMQP (ADR 0031). The
         // built-in endpoint is part of the hub's price.

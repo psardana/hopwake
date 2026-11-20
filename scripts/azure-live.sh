@@ -53,7 +53,7 @@ secrets() {
   for _ in $(seq 30); do az keyvault secret list --vault-name "$VAULT" -o none 2>/dev/null && break; sleep 10; done
   local k
   for k in clickhouse-admin-password clickhouse-collector-password clickhouse-journey-password \
-           tap-token-azure hook-token-azure tap-token-energy-storage hook-token-energy-storage checks-token tap-token-azure-builtin \
+           tap-token-azure hook-token-azure tap-token-energy-storage hook-token-energy-storage checks-token \
            session-key iothub-group-key; do
     has "$k" || openssl rand -base64 32 | tr -d '\n' | put "$k"
   done
@@ -82,14 +82,12 @@ secrets() {
 projects:
   azure: {viewers: ["user:$owner"], watchers: ["user:$owner"]}
   energy-storage: {viewers: ["user:$owner"], watchers: ["user:$owner"]}
-  azure-builtin: {viewers: ["user:$owner"], watchers: ["user:$owner"]}
 tokens:
   - {name: tap-azure, projects: [azure], roles: [writer, tap], sha256: "$(sum "$(get tap-token-azure)")"}
   - {name: hooks-azure, projects: [azure], roles: [writer, tap], sha256: "$(sum "$(get hook-token-azure)")"}
   - {name: tap-energy-storage, projects: [energy-storage], roles: [writer, tap], sha256: "$(sum "$(get tap-token-energy-storage)")"}
   - {name: hooks-energy-storage, projects: [energy-storage], roles: [writer, tap], sha256: "$(sum "$(get hook-token-energy-storage)")"}
-  - {name: tap-azure-builtin, projects: [azure-builtin], roles: [writer, tap], sha256: "$(sum "$(get tap-token-azure-builtin)")"}
-  - {name: checks, projects: [azure, energy-storage, azure-builtin], roles: [viewer, watcher], sha256: "$(sum "$(get checks-token)")"}
+  - {name: checks, projects: [azure, energy-storage], roles: [viewer, watcher], sha256: "$(sum "$(get checks-token)")"}
 EOF
   echo "secrets in $VAULT"
 }
@@ -191,7 +189,6 @@ checks() {
   local token url; token=$(get checks-token) url=$(out publicUrl)
   HOPWAKE_CHECKS_TOKEN=$token API=$url/p/azure scripts/check-scenario.sh reference/azure/cloud-checks.env
   HOPWAKE_CHECKS_TOKEN=$token API=$url/p/energy-storage scripts/check-scenario.sh reference/energy-storage/checks.env
-  HOPWAKE_CHECKS_TOKEN=$token API=$url/p/azure-builtin scripts/check-scenario.sh deploy/azure/projects/azure-builtin-checks.env
 }
 
 cost() {
