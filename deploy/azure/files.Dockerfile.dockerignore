@@ -1,0 +1,13 @@
+# Only what the VM's stacks read.
+*
+!deploy/clickhouse-init.sh
+!deploy/azure/vm.compose.yaml
+!deploy/azure/collector.yaml
+!deploy/azure/images.*.yaml
+!deploy/azure/vm-deploy.sh
+!reference/azure/cloud.compose.yaml
+!reference/azure/cloud-rules.yaml
+!reference/mosquitto
+!reference/energy-storage
+reference/energy-storage/services
+reference/energy-storage/README.md

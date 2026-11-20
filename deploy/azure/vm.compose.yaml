@@ -1,0 +1,105 @@
+# Hopwake's data side on the Azure VM (ADR 0033): ClickHouse, the collector
+# with one receiver per project, and one tap per project. The journey service
+# runs as a Container App and reaches ClickHouse on the VM's private address.
+# scripts/azure-live.sh writes the .env beside this file on the VM from the
+# Key Vault; nothing here is a secret.
+#
+# It joins the networks of the two projects' pipelines, which start first:
+# hopwake-azure-cloud (reference/azure/cloud.compose.yaml) and
+# hopwake-energy-storage (reference/energy-storage/compose.yaml).
+name: hopwake
+
+x-tap: &tap
+  image: ${REGISTRY:?}/hopwake-tap:${TAG:?}
+  restart: unless-stopped
+  depends_on: [collector]
+
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_DB: hopwake
+      CLICKHOUSE_USER: hopwake
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_ADMIN_PASSWORD:?}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+      CLICKHOUSE_COLLECTOR_PASSWORD: ${CLICKHOUSE_COLLECTOR_PASSWORD:?}
+      CLICKHOUSE_JOURNEY_PASSWORD: ${CLICKHOUSE_JOURNEY_PASSWORD:?}
+    volumes:
+      - clickhouse:/var/lib/clickhouse
+      - ../clickhouse-init.sh:/docker-entrypoint-initdb.d/hopwake-users.sh:ro
+    ports:
+      # Only on the VM's private address; the network security group lets
+      # only the Container Apps subnet reach it.
+      - "${DATA_IP:?}:9000:9000"
+    ulimits:
+      nofile: {soft: 262144, hard: 262144}
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --user hopwake --password \"$$CLICKHOUSE_PASSWORD\" -q 'SELECT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  collector:
+    image: otel/opentelemetry-collector-contrib:0.164.0
+    restart: unless-stopped
+    command: ["--config=/etc/hopwake/collector.yaml"]
+    volumes:
+      - ./collector.yaml:/etc/hopwake/collector.yaml:ro
+    environment:
+      HOPWAKE_TOKEN_AZURE_TAP: ${TAP_TOKEN_AZURE:?}
+      HOPWAKE_TOKEN_AZURE_HOOKS: ${HOOK_TOKEN_AZURE:?}
+      HOPWAKE_TOKEN_EMS_TAP: ${TAP_TOKEN_ENERGY:?}
+      HOPWAKE_TOKEN_EMS_HOOKS: ${HOOK_TOKEN_ENERGY:?}
+      CLICKHOUSE_COLLECTOR_USER: hopwake_collector
+      CLICKHOUSE_COLLECTOR_PASSWORD: ${CLICKHOUSE_COLLECTOR_PASSWORD:?}
+    networks: [default, azure, energy]
+    depends_on:
+      clickhouse: {condition: service_healthy}
+
+  # The Azure IoT Hub project: what the hub received (the intake route) and
+  # what the pipeline's route delivered, both read over Event Hubs' Kafka
+  # endpoint with a listen-only rule.
+  tap-azure:
+    <<: *tap
+    environment:
+      TAP_RULES: /etc/hopwake/journey-rules.yaml
+      TAP_MQTT: ""
+      TAP_KAFKA: ${EVENTHUBS_KAFKA:?}
+      TAP_KAFKA_TLS: "true"
+      TAP_KAFKA_SASL: PLAIN
+      TAP_KAFKA_USER: $$ConnectionString
+      TAP_KAFKA_PASSWORD: ${EVENTHUBS_LISTEN:?}
+      TAP_KAFKA_MAX_VERSION: "2.4"
+      TAP_CONTROL: ${PUBLIC_URL:?}/p/azure
+      TAP_TOKEN: ${TAP_TOKEN_AZURE}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
+    volumes:
+      - ../../reference/azure/cloud-rules.yaml:/etc/hopwake/journey-rules.yaml:ro
+
+  # The energy-storage project: its broker and Kafka, on the VM.
+  tap-energy-storage:
+    <<: *tap
+    environment:
+      TAP_RULES: /etc/hopwake/journey-rules.yaml
+      TAP_MQTT: tcp://mosquitto:1883
+      TAP_KAFKA: kafka:29092
+      TAP_CONTROL: ${PUBLIC_URL:?}/p/energy-storage
+      TAP_TOKEN: ${TAP_TOKEN_ENERGY}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4328
+    volumes:
+      - ../../reference/energy-storage/rules.yaml:/etc/hopwake/journey-rules.yaml:ro
+      - ../../reference/energy-storage/protos:/etc/hopwake/protos:ro
+      - ../../reference/energy-storage/profiles:/etc/hopwake/profiles:ro
+    networks: [default, energy]
+
+volumes:
+  clickhouse:
+
+networks:
+  azure:
+    name: hopwake-azure-cloud_default
+    external: true
+  energy:
+    name: hopwake-energy-storage_default
+    external: true

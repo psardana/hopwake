@@ -75,8 +75,18 @@ check "compose: files are valid" sh -c '
     # here, and the cloud runs get stand-in names in place of their real ones.
     ACCEPT_EULA=N IOT_ENDPOINT=x HOPWAKE_CERTS=. AWS_REGION=x READ_ACCESS_KEY_ID=x READ_SECRET_ACCESS_KEY=x \
       READ_SESSION_TOKEN=x IOTHUB_HOST=x IOTHUB_GROUP_KEY=x EVENTHUBS_KAFKA=x EVENTHUBS_CONNECTION_STRING=x \
+      REGISTRY=x TAG=x DATA_IP=127.0.0.1 PUBLIC_URL=x EVENTHUBS_LISTEN=x CLICKHOUSE_ADMIN_PASSWORD=x \
+      CLICKHOUSE_COLLECTOR_PASSWORD=x CLICKHOUSE_JOURNEY_PASSWORD=x TAP_TOKEN_AZURE=x HOOK_TOKEN_AZURE=x \
+      TAP_TOKEN_ENERGY=x HOOK_TOKEN_ENERGY=x \
       docker compose -f "$f" config -q || { echo "invalid: $f"; exit 1; }
   done'
+
+# No real person's e-mail address in tracked files: deployments keep theirs
+# in their secrets (ADR 0032, 0033). Test and example domains are fine.
+check "e-mail: only test addresses" sh -c '
+  hits=$(git grep -n -I -o -E "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}" -- . ":!*.lock" ":!*-lock.json" ":!go.sum" \
+    | grep -v -E "@(hopwake\.test|example\.(org|com|net))$" || true)
+  [ -z "$hits" ] || { echo "e-mail addresses that are not test ones:"; echo "$hits"; exit 1; }'
 
 # Words that must not appear in tracked files or in the commit messages not
 # yet on main, one per line, in a local list outside the repository.

@@ -47,26 +47,7 @@ up() {
   chmod 600 "$STATE/listen"
   echo "devices"
   local owner; owner=$(az iot hub policy show -g "$GROUP" --hub-name "$name" -n iothubowner --query primaryKey -o tsv)
-  OWNER_KEY=$owner GROUP_KEY=$(cat "$STATE/group.key") HOST="$name.azure-devices.net" DEVICES=$DEVICES python3 - <<'PY'
-import base64, hashlib, hmac, json, os, time, urllib.parse, urllib.request
-host, n = os.environ["HOST"], int(os.environ["DEVICES"])
-def sign(key, msg): return base64.b64encode(hmac.new(base64.b64decode(key), msg.encode(), hashlib.sha256).digest()).decode()
-sr = urllib.parse.quote(host, safe="")
-se = str(int(time.time()) + 3600)
-token = "SharedAccessSignature sr=%s&sig=%s&se=%s&skn=iothubowner" % (sr, urllib.parse.quote(sign(os.environ["OWNER_KEY"], sr + "\n" + se), safe=""), se)
-for i in range(n):
-    dev = "dev-%05d" % i
-    key = sign(os.environ["GROUP_KEY"], dev)  # as a DPS group enrollment derives device keys
-    body = json.dumps({"deviceId": dev, "authentication": {"type": "sas", "symmetricKey": {"primaryKey": key, "secondaryKey": key}}}).encode()
-    req = urllib.request.Request("https://%s/devices/%s?api-version=2021-04-12" % (host, dev), data=body, method="PUT",
-                                 headers={"Authorization": token, "Content-Type": "application/json"})
-    try:
-        urllib.request.urlopen(req).read()
-    except urllib.error.HTTPError as e:
-        if e.code != 409:
-            raise SystemExit("%s: %s %s" % (dev, e.code, e.read()[:200]))
-print("%d devices" % n)
-PY
+  OWNER_KEY=$owner GROUP_KEY=$(cat "$STATE/group.key") HOST="$name.azure-devices.net" DEVICES=$DEVICES python3 scripts/iothub-devices.py
 }
 
 run() {

@@ -1,0 +1,6 @@
+# Image names for the Azure IoT Hub project's own programs
+# (reference/azure/cloud.compose.yaml) in the deployment's registry: built and
+# pushed from the owner's machine, pulled on the VM (ADR 0033).
+services:
+  devices: {image: "${REGISTRY:?}/azure-devices:${TAG:?}", restart: unless-stopped}
+  store: {image: "${REGISTRY:?}/azure-store:${TAG:?}", restart: unless-stopped}

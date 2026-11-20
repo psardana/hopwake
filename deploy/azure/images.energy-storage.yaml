@@ -1,0 +1,20 @@
+# Image names for the energy-storage project's own programs
+# (reference/energy-storage/compose.yaml) in the deployment's registry: built
+# for linux/arm64 on the owner's machine, pulled on the VM (ADR 0033).
+x-img: &restart {restart: unless-stopped}
+services:
+  controllers: {<<: *restart, image: "${REGISTRY:?}/es-controllers:${TAG:?}"}
+  mqtt-kafka-bridge: {<<: *restart, image: "${REGISTRY:?}/es-mqtt-kafka-bridge:${TAG:?}"}
+  type-router: {<<: *restart, image: "${REGISTRY:?}/es-type-router:${TAG:?}"}
+  measurements-service: {<<: *restart, image: "${REGISTRY:?}/es-measurements-service:${TAG:?}"}
+  tsdb-ingest: {<<: *restart, image: "${REGISTRY:?}/es-tsdb-ingest:${TAG:?}"}
+  daily-slices: {<<: *restart, image: "${REGISTRY:?}/es-daily-slices:${TAG:?}"}
+  apps-and-portal: {<<: *restart, image: "${REGISTRY:?}/es-apps-and-portal:${TAG:?}"}
+  # The VM publishes nothing: the security group lets nothing in anyway.
+  measurements-api: {<<: *restart, image: "${REGISTRY:?}/es-measurements-api:${TAG:?}", ports: !reset []}
+  app-proxy: {<<: *restart, image: "${REGISTRY:?}/es-app-proxy:${TAG:?}", ports: !reset []}
+  portal-backend: {<<: *restart, image: "${REGISTRY:?}/es-portal-backend:${TAG:?}", ports: !reset []}
+  # The pipeline's infrastructure comes back after the VM restarts too.
+  mosquitto: *restart
+  kafka: *restart
+  stores: *restart

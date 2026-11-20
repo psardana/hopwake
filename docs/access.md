@@ -83,7 +83,7 @@ come from the journey view's own origin.
 2. Add the authorized redirect URI `https://<public address>/auth/callback`.
 3. Set `HOPWAKE_OIDC_ISSUER=https://accounts.google.com`, the client's ID and
    secret, and name people in the access file by their Google e-mail
-   (`user:someone@gmail.com`). Google sends no groups.
+   (`user:you@example.com`, a Gmail or a Workspace address). Google sends no groups.
 
 ### Other providers
 
