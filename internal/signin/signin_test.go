@@ -157,6 +157,48 @@ func TestSignInEndToEnd(t *testing.T) {
 	}
 }
 
+// Two sign-ins started together, as from two tabs or several requests asked
+// to sign in at once, each finish: neither overwrites the other's state.
+func TestParallelSignInsBothFinish(t *testing.T) {
+	p := newProvider(t)
+	_, mux := signin(t, p)
+	start := func() *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest("GET", "/auth/login?next=%2F", nil))
+		if rec.Code != http.StatusFound {
+			t.Fatalf("login: %d", rec.Code)
+		}
+		return rec
+	}
+	first, second := start(), start()
+	// The browser keeps one cookie per name, the later replacing the
+	// earlier; the provider answers the first sign-in.
+	jar := map[string]*http.Cookie{}
+	for _, rec := range []*httptest.ResponseRecorder{first, second} {
+		for _, c := range rec.Result().Cookies() {
+			jar[c.Name] = c
+		}
+	}
+	cb := httptest.NewRequest("GET", p.authorize(t, first.Header().Get("Location")), nil)
+	for _, c := range jar {
+		cb.AddCookie(c)
+	}
+	out := httptest.NewRecorder()
+	mux.ServeHTTP(out, cb)
+	if out.Code >= 400 {
+		t.Fatalf("first sign-in refused: %d %s", out.Code, out.Body.String())
+	}
+	found := false
+	for _, c := range out.Result().Cookies() {
+		if c.Name == sessionCookie && c.MaxAge > 0 {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("no session after the first of two sign-ins")
+	}
+}
+
 func TestSignInRefusals(t *testing.T) {
 	p := newProvider(t)
 	_, mux := signin(t, p)

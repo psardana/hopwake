@@ -188,7 +188,10 @@ type pending struct {
 
 func (s *Signin) login(w http.ResponseWriter, r *http.Request) {
 	p := pending{State: random(), Nonce: random(), Verifier: oauth2.GenerateVerifier(), Next: safeNext(r.URL.Query().Get("next")), Expires: time.Now().Add(10 * time.Minute)}
-	if err := s.setCookie(w, loginCookie, p, 10*time.Minute); err != nil {
+	// Each sign-in keeps its own cookie, named by its state, so two that run
+	// at once (two tabs, or several requests asked to sign in together)
+	// cannot overwrite each other's.
+	if err := s.setCookie(w, pendingCookie(p.State), p, 10*time.Minute); err != nil {
 		http.Error(w, "sign-in failed", http.StatusInternalServerError)
 		return
 	}
@@ -197,11 +200,13 @@ func (s *Signin) login(w http.ResponseWriter, r *http.Request) {
 
 func (s *Signin) callback(w http.ResponseWriter, r *http.Request) {
 	var p pending
-	if err := s.readCookie(r, loginCookie, &p); err != nil || time.Now().After(p.Expires) {
+	state := r.URL.Query().Get("state")
+	name := pendingCookie(state)
+	if err := s.readCookie(r, name, &p); err != nil || time.Now().After(p.Expires) {
 		http.Error(w, "sign-in expired; start again at /auth/login", http.StatusBadRequest)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: loginCookie, Path: "/", MaxAge: -1, HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: name, Path: "/", MaxAge: -1, HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteLaxMode})
 	if e := r.URL.Query().Get("error"); e != "" {
 		http.Error(w, "the provider refused the sign-in: "+e, http.StatusForbidden)
 		return
@@ -315,6 +320,27 @@ func (s *Signin) readCookie(r *http.Request, name string, v any) error {
 		return err
 	}
 	return json.Unmarshal(plain, v)
+}
+
+// pendingCookie names the cookie of one sign-in in progress by its state:
+// the first 12 characters, which the state's own base64url alphabet keeps
+// valid in a cookie name. The cookie still holds the whole state, compared
+// at the callback.
+func pendingCookie(state string) string {
+	key := state
+	if len(key) > 12 {
+		key = key[:12]
+	}
+	ok := len(key) == 12
+	for _, c := range key {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+			ok = false
+		}
+	}
+	if !ok {
+		return loginCookie
+	}
+	return loginCookie + "_" + key
 }
 
 func random() string {
