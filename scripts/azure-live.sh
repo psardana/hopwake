@@ -53,7 +53,7 @@ secrets() {
   for _ in $(seq 30); do az keyvault secret list --vault-name "$VAULT" -o none 2>/dev/null && break; sleep 10; done
   local k
   for k in clickhouse-admin-password clickhouse-collector-password clickhouse-journey-password \
-           tap-token-azure hook-token-azure tap-token-energy-storage hook-token-energy-storage checks-token \
+           tap-token-azure hook-token-azure tap-token-energy-storage hook-token-energy-storage checks-token tap-token-azure-builtin \
            session-key iothub-group-key; do
     has "$k" || openssl rand -base64 32 | tr -d '\n' | put "$k"
   done
@@ -61,6 +61,16 @@ secrets() {
   has oidc-client-secret || printf unset | put oidc-client-secret
   az eventhubs namespace authorization-rule keys list -g "$GROUP" --namespace-name "$(name)" --authorization-rule-name hopwake-listen \
     --query primaryConnectionString -o tsv | tr -d '\n' | put eventhubs-listen
+  # The built-in endpoint reads only with a ServiceConnect policy (ADR 0031):
+  # Hopwake gets one of its own, with that right alone, never iothubowner.
+  local n; n=$(name)
+  az iot hub policy show --hub-name "$n" -g "$GROUP" -n hopwake-read -o none 2>/dev/null ||
+    az iot hub policy create --hub-name "$n" -g "$GROUP" -n hopwake-read --permissions ServiceConnect -o none
+  local ep path key
+  ep=$(az iot hub show -n "$n" -g "$GROUP" --query properties.eventHubEndpoints.events.endpoint -o tsv)
+  path=$(az iot hub show -n "$n" -g "$GROUP" --query properties.eventHubEndpoints.events.path -o tsv)
+  key=$(az iot hub policy show --hub-name "$n" -g "$GROUP" -n hopwake-read --query primaryKey -o tsv)
+  printf 'Endpoint=%s;SharedAccessKeyName=hopwake-read;SharedAccessKey=%s;EntityPath=%s' "$ep" "$key" "$path" | put iothub-builtin-read
   if ! has owner; then
     [ -n "${HOPWAKE_OWNER:-}" ] || { echo "set HOPWAKE_OWNER to the Google e-mail that gets full access"; exit 2; }
     printf %s "$HOPWAKE_OWNER" | put owner
@@ -72,12 +82,14 @@ secrets() {
 projects:
   azure: {viewers: ["user:$owner"], watchers: ["user:$owner"]}
   energy-storage: {viewers: ["user:$owner"], watchers: ["user:$owner"]}
+  azure-builtin: {viewers: ["user:$owner"], watchers: ["user:$owner"]}
 tokens:
   - {name: tap-azure, projects: [azure], roles: [writer, tap], sha256: "$(sum "$(get tap-token-azure)")"}
   - {name: hooks-azure, projects: [azure], roles: [writer, tap], sha256: "$(sum "$(get hook-token-azure)")"}
   - {name: tap-energy-storage, projects: [energy-storage], roles: [writer, tap], sha256: "$(sum "$(get tap-token-energy-storage)")"}
   - {name: hooks-energy-storage, projects: [energy-storage], roles: [writer, tap], sha256: "$(sum "$(get hook-token-energy-storage)")"}
-  - {name: checks, projects: [azure, energy-storage], roles: [viewer, watcher], sha256: "$(sum "$(get checks-token)")"}
+  - {name: tap-azure-builtin, projects: [azure-builtin], roles: [writer, tap], sha256: "$(sum "$(get tap-token-azure-builtin)")"}
+  - {name: checks, projects: [azure, energy-storage, azure-builtin], roles: [viewer, watcher], sha256: "$(sum "$(get checks-token)")"}
 EOF
   echo "secrets in $VAULT"
 }
@@ -128,9 +140,10 @@ infra() { # the resources, secrets and devices, without images or the app's firs
   if [ "$(az group exists -n "$GROUP")" = false ]; then
     az group create -n "$GROUP" -l "$LOCATION" --tags "app=$TAG_APP" "hopwake-name=hopwake-$(openssl rand -hex 3)" -o none
   fi
-  local withApp=false
-  az containerapp show -g "$GROUP" -n hopwake -o none 2>/dev/null && withApp=true
-  bicep $withApp
+  # An app that exists keeps the image it runs; the first run has none yet.
+  local image=""
+  image=$(az containerapp show -g "$GROUP" -n hopwake --query 'properties.template.containers[0].image' -o tsv 2>/dev/null || true)
+  if [ -n "$image" ]; then bicep true "$image"; else bicep false; fi
   secrets
   devices
   echo "Hopwake will be at $(out publicUrl); Google redirect URI: $(out publicUrl)/auth/callback"
@@ -178,6 +191,7 @@ checks() {
   local token url; token=$(get checks-token) url=$(out publicUrl)
   HOPWAKE_CHECKS_TOKEN=$token API=$url/p/azure scripts/check-scenario.sh reference/azure/cloud-checks.env
   HOPWAKE_CHECKS_TOKEN=$token API=$url/p/energy-storage scripts/check-scenario.sh reference/energy-storage/checks.env
+  HOPWAKE_CHECKS_TOKEN=$token API=$url/p/azure-builtin scripts/check-scenario.sh deploy/azure/projects/azure-builtin-checks.env
 }
 
 cost() {

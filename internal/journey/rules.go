@@ -316,8 +316,8 @@ func (s Source) HopName() string { return s.Kind + ":" + s.Match }
 // Source is one kind of message a tap reads.
 type Source struct {
 	Name            string `yaml:"name"`
-	Kind            string `yaml:"kind"`  // "mqtt", "kafka", "kinesis", "hook" or "device"
-	Match           string `yaml:"match"` // MQTT topic filter, Kafka topic name, or the name of a hook or device hop
+	Kind            string `yaml:"kind"`  // "mqtt", "kafka", "kinesis", "eventhub", "hook" or "device"
+	Match           string `yaml:"match"` // MQTT topic filter, Kafka topic name, Kinesis stream, the event hub's name in the hop (eventhub), or the name of a hook or device hop
 	Topic           string `yaml:"topic"` // device sources: the MQTT topic filter device marks arrive on
 	DeviceFromTopic string `yaml:"device_from_topic"`
 	DeviceField     string `yaml:"device_field"`
@@ -487,9 +487,18 @@ func (c *Config) check() error {
 	for i, s := range c.Sources {
 		where := fmt.Sprintf("source %d (%s)", i+1, s.Name)
 		switch s.Kind {
-		case "mqtt", "kafka", "kinesis", "hook", "device":
+		case "mqtt", "kafka", "kinesis", "eventhub", "hook", "device":
 		default:
-			return fmt.Errorf("%s: kind must be mqtt, kafka, kinesis, hook or device, not %q", where, s.Kind)
+			return fmt.Errorf("%s: kind must be mqtt, kafka, kinesis, eventhub, hook or device, not %q", where, s.Kind)
+		}
+		if s.Kind == "eventhub" {
+			// One tap reads one event hub over AMQP, the one its connection
+			// string names (TAP_EVENTHUB); match is the hop's name.
+			for _, o := range c.Sources[:i] {
+				if o.Kind == "eventhub" {
+					return fmt.Errorf("%s: a rules file has at most one eventhub source", where)
+				}
+			}
 		}
 		if s.Match == "" {
 			return fmt.Errorf("%s: match is required", where)
@@ -708,7 +717,7 @@ func (c *Config) Source(kind, topic string) (Source, bool) {
 		if s.Kind != kind {
 			continue
 		}
-		if (kind == "mqtt" && topicMatches(s.Match, topic)) || ((kind == "kafka" || kind == "kinesis") && s.Match == topic) {
+		if (kind == "mqtt" && topicMatches(s.Match, topic)) || ((kind == "kafka" || kind == "kinesis" || kind == "eventhub") && s.Match == topic) {
 			return s, true
 		}
 	}

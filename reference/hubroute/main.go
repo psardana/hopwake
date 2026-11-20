@@ -64,7 +64,8 @@ func main() {
 	defer kc.Close()
 
 	var routed, failed, dropped atomic.Uint64
-	mopts := mqtt.NewClientOptions().AddBroker(*broker).SetClientID("iothub-route").SetAutoReconnect(true).
+	// One client ID per event hub, so two routes can run side by side.
+	mopts := mqtt.NewClientOptions().AddBroker(*broker).SetClientID("iothub-route-" + *hub).SetAutoReconnect(true).
 		SetOnConnectHandler(func(c mqtt.Client) {
 			c.Subscribe("devices/+/messages/events/#", 1, func(_ mqtt.Client, m mqtt.Message) {
 				parts := strings.Split(m.Topic(), "/")

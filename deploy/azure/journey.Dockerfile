@@ -14,6 +14,8 @@ FROM alpine:3.22
 COPY --from=build /out/journey /usr/local/bin/journey
 COPY deploy/azure/projects/projects.yaml /etc/hopwake/projects/
 COPY reference/azure/cloud-rules.yaml reference/azure/fleet.txt /etc/hopwake/projects/azure/
+COPY deploy/azure/projects/azure-builtin.yaml /etc/hopwake/projects/azure-builtin/rules.yaml
+COPY deploy/azure/projects/azure-builtin-fleet.txt /etc/hopwake/projects/azure-builtin/fleet.txt
 COPY reference/energy-storage/rules.yaml reference/energy-storage/fleet.txt /etc/hopwake/projects/energy-storage/
 COPY reference/energy-storage/protos /etc/hopwake/projects/energy-storage/protos
 COPY reference/energy-storage/profiles /etc/hopwake/projects/energy-storage/profiles

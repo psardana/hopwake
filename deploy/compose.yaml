@@ -78,6 +78,10 @@ services:
       TAP_KAFKA_PASSWORD: ${TAP_KAFKA_PASSWORD:-}
       TAP_KAFKA_TLS: ${TAP_KAFKA_TLS:-}
       TAP_KAFKA_MAX_VERSION: ${TAP_KAFKA_MAX_VERSION:-}
+      # An event hub over AMQP, such as Azure IoT Hub's built-in endpoint: its
+      # connection string (with EntityPath), and the consumer group to read in.
+      TAP_EVENTHUB: ${TAP_EVENTHUB:-}
+      TAP_EVENTHUB_GROUP: ${TAP_EVENTHUB_GROUP:-}
       TAP_CONTROL: ${TAP_CONTROL:-http://journey:8090}
       # The tap's token for the watch list and aliases (ADR 0032); the
       # default is the test token in access.dev.yaml.

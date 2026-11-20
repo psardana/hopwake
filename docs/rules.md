@@ -17,7 +17,7 @@ Each source is something a tap reads, or a hop a service marks itself. A source'
 | Field | Meaning |
 | --- | --- |
 | `name` | For people |
-| `kind` | `mqtt`, `kafka`, `kinesis`, `hook` or `device` |
+| `kind` | `mqtt`, `kafka`, `kinesis`, `eventhub`, `hook` or `device` |
 | `match` | MQTT topic filter (`+`, `#`), Kafka topic, Kinesis stream name, or a hook's or device hop's name |
 | `topic` | Device sources only: the MQTT topic filter the device marks arrive on |
 | `device_from_topic` | MQTT and device sources: the topic with `{device}` in place of the device level |
@@ -94,6 +94,21 @@ A `kinesis` source reads an Amazon Kinesis data stream, for example the one an A
 - A shard that appears while the tap runs (a split or a merge) is read from its start. Each read waits a second, within Kinesis's five reads a second per shard; a throttled read waits longer.
 - How long a record sat in the stream (its arrival time) is the delay the tap reports in its health.
 - `reference/aws` is a pipeline shaped like IoT Core with a Kinesis rule action and a Lambda consumer, run locally; `scripts/check-scenario.sh reference/aws/checks.env` runs the shared checks on it.
+
+An `eventhub` source reads one event hub over AMQP. Its main use is Azure IoT Hub's built-in endpoint (`messages/events`), which speaks AMQP only: reading it there needs no copy of the messages in an event hub of Hopwake's (ADR 0031). `match` is the hop's name; the event hub itself is the one the connection string names (`EntityPath`), given in `TAP_EVENTHUB`, with the consumer group in `TAP_EVENTHUB_GROUP`. A rules file has at most one.
+
+```yaml
+  - name: what IoT Hub received, from its built-in endpoint
+    kind: eventhub
+    match: messages/events
+    device_header: iothub-connection-device-id   # a system property IoT Hub sets
+    seq_field: seq
+```
+
+- The tap reads every partition from the newest event on and commits nothing.
+- `device_header` and the other header settings look in the event's application properties, then in the properties the service set.
+- IoT Hub's built-in endpoint reads only with a shared access policy that has **ServiceConnect**. On a Standard hub that right also sends cloud-to-device messages and invokes direct methods; the tap does neither, but the key could. Where that is too much, route a copy to an event hub of Hopwake's and read it with a Listen-only key (`kafka` source), as `reference/azure/cloud-rules.yaml` does. On a Basic hub those features don't exist.
+- `reference/azure/builtin-rules.yaml` runs locally against the Event Hubs emulator, whose `messages-events` hub stands in for the built-in endpoint.
 - `scripts/cloud-aws.sh up`, `run` and `down` run the same pipeline once on real AWS: IoT Core and its rule, a two-shard stream, the devices and the function local. The tap reads IoT Core over TLS with its own certificate, whose policy only lets it connect, subscribe and receive, and the stream through a role that may only read it. Every taggable piece carries `app=hopwake`.
 
 ## Azure Event Hubs

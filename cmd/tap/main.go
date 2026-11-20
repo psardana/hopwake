@@ -457,8 +457,9 @@ func main() {
 		}
 	}
 
-	var mqttHops, kafkaHops, kinesisHops []string
+	var mqttHops, kafkaHops, kinesisHops, eventHubHops []string
 	var mqttFilters, kafkaTopics, kinesisStreams []string
+	eventHubHop := ""
 	for _, s := range rules.Sources {
 		switch s.Kind {
 		case "device":
@@ -475,10 +476,13 @@ func main() {
 		case "kinesis":
 			kinesisStreams = append(kinesisStreams, s.Match)
 			kinesisHops = append(kinesisHops, s.HopName())
+		case "eventhub":
+			eventHubHop = s.Match
+			eventHubHops = append(eventHubHops, s.HopName())
 		}
 	}
 
-	var mqttUp, kafkaUp, kinesisUp atomic.Bool
+	var mqttUp, kafkaUp, kinesisUp, eventHubUp atomic.Bool
 	mqttDown := map[string]bool{} // hops whose connection dropped during the interval
 	var downMu sync.Mutex
 	markDown := func(hops []string) {
@@ -672,6 +676,21 @@ func main() {
 		go kr.run(ctx)
 	}
 
+	// An event hub over AMQP, such as Azure IoT Hub's built-in endpoint. The
+	// connection string is a secret, so it comes only from the environment.
+	eventHubConn := os.Getenv("TAP_EVENTHUB")
+	if eventHubHop != "" && eventHubConn != "" {
+		er, err := newEventHubReader(eventHubConn, os.Getenv("TAP_EVENTHUB_GROUP"), func(data []byte, header func(string) string, delay time.Duration) {
+			observe("eventhub", eventHubHop, data, header, nil, delay)
+		}, &eventHubUp)
+		if err != nil {
+			log.Fatalf("event hub: %v", err)
+		}
+		go er.run(ctx)
+	} else if eventHubHop != "" {
+		log.Printf("the rules have an eventhub source but TAP_EVENTHUB is empty; it is not read")
+	}
+
 	// A hop's health is reported only once its source has connected the first
 	// time: before that the tap was not running there, which is no news, and
 	// reporting "not connected" would read as a blind tap at every start. A
@@ -738,6 +757,9 @@ func main() {
 			}
 			if *kinesisRegion != "" {
 				report(kinesisHops, &kinesisUp)
+			}
+			if eventHubConn != "" {
+				report(eventHubHops, &eventHubUp)
 			}
 		case <-logTick.C:
 			logTotals(hl)

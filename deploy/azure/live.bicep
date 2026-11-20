@@ -263,6 +263,10 @@ resource hub 'Microsoft.Devices/IotHubs@2023-06-30' = {
       routes: [
         // Hopwake's: everything the hub received.
         {name: 'intake', source: 'DeviceMessages', condition: 'true', endpointNames: ['intake'], isEnabled: true}
+        // Hopwake's, without a copy: everything the hub received, into the
+        // hub's own built-in endpoint, read there over AMQP (ADR 0031). The
+        // built-in endpoint is part of the hub's price.
+        {name: 'builtin', source: 'DeviceMessages', condition: 'true', endpointNames: ['events'], isEnabled: true}
         // The pipeline's own route.
         {
           name: 'telemetry', source: 'DeviceMessages', isEnabled: true, endpointNames: ['telemetry']
@@ -272,6 +276,12 @@ resource hub 'Microsoft.Devices/IotHubs@2023-06-30' = {
       fallbackRoute: {name: '$fallback', source: 'DeviceMessages', condition: 'true', endpointNames: ['events'], isEnabled: false}
     }
   }
+}
+
+resource builtinGroup 'Microsoft.Devices/IotHubs/eventHubEndpoints/ConsumerGroups@2023-06-30' = {
+  // The tap's own consumer group on the built-in endpoint.
+  name: '${hub.name}/events/hopwake'
+  properties: {name: 'hopwake'}
 }
 
 // --- The journey service ----------------------------------------------------

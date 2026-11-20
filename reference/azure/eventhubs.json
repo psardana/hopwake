@@ -9,13 +9,28 @@
             "Name": "telemetry",
             "PartitionCount": "2",
             "ConsumerGroups": [
-              {"Name": "store"},
-              {"Name": "hopwake-tap"}
+              {
+                "Name": "store"
+              },
+              {
+                "Name": "hopwake-tap"
+              }
+            ]
+          },
+          {
+            "Name": "messages-events",
+            "PartitionCount": "2",
+            "ConsumerGroups": [
+              {
+                "Name": "hopwake"
+              }
             ]
           }
         ]
       }
     ],
-    "LoggingConfig": {"Type": "File"}
+    "LoggingConfig": {
+      "Type": "File"
+    }
   }
 }

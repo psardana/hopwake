@@ -1,0 +1,27 @@
+# Hopwake rules for the Azure IoT Hub pipeline, read from IoT Hub's built-in
+# endpoint (ADR 0031). The first hop is what the hub received, read over AMQP
+# from the built-in endpoint (messages/events), so no copy of the messages
+# goes to an event hub of Hopwake's; the pipeline's own route delivers to
+# telemetry, read over the namespace's Kafka endpoint. Locally the emulator's
+# messages-events hub stands in for the built-in endpoint.
+tenant: azure
+sources:
+  - name: what IoT Hub received, from its built-in endpoint
+    kind: eventhub
+    match: messages/events
+    device_header: iothub-connection-device-id
+    seq_field: seq
+  - name: the event hub the telemetry route delivers to
+    kind: kafka
+    match: telemetry
+    device_header: iothub-connection-device-id
+    seq_field: seq
+  - name: the function, after storing
+    kind: hook
+    match: store.stored
+route:
+  - hop: eventhub:messages/events
+  - hop: kafka:telemetry
+    via: iothub-route
+  - hop: hook:store.stored
+    via: store

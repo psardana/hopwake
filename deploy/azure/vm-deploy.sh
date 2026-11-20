@@ -63,6 +63,8 @@ TAP_TOKEN_ENERGY='$(s tap-token-energy-storage)'
 HOOK_TOKEN_ENERGY='$(s hook-token-energy-storage)'
 EVENTHUBS_KAFKA='$NAME.servicebus.windows.net:9093'
 EVENTHUBS_LISTEN='$(s eventhubs-listen)'
+TAP_TOKEN_AZURE_BUILTIN='$(s tap-token-azure-builtin)'
+IOTHUB_BUILTIN_READ='$(s iothub-builtin-read)'
 EOF
 
 cd "$ROOT/repo"

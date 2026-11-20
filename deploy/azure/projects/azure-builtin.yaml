@@ -1,0 +1,20 @@
+# The third project of the Azure deployment (ADR 0031, HW-99): the same IoT
+# hub and devices as the azure project, its first hop read from the hub's
+# built-in endpoint over AMQP instead of a copy in an event hub of Hopwake's.
+# Two hops: the store function's marks belong to the azure project.
+tenant: azure-builtin
+sources:
+  - name: what IoT Hub received, from its built-in endpoint
+    kind: eventhub
+    match: messages/events
+    device_header: iothub-connection-device-id
+    seq_field: seq
+  - name: the event hub the telemetry route delivers to
+    kind: kafka
+    match: telemetry
+    device_header: iothub-connection-device-id
+    seq_field: seq
+route:
+  - hop: eventhub:messages/events
+  - hop: kafka:telemetry
+    via: iothub-route

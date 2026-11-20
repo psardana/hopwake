@@ -6,6 +6,8 @@
 extensions:
   bearertokenauth/azure:
     tokens: ["${env:HOPWAKE_TOKEN_AZURE_TAP}", "${env:HOPWAKE_TOKEN_AZURE_HOOKS}"]
+  bearertokenauth/azure-builtin:
+    tokens: ["${env:HOPWAKE_TOKEN_AZURE_BUILTIN_TAP}"]
   bearertokenauth/energy-storage:
     tokens: ["${env:HOPWAKE_TOKEN_EMS_TAP}", "${env:HOPWAKE_TOKEN_EMS_HOOKS}"]
 
@@ -13,6 +15,9 @@ receivers:
   otlp/azure:
     protocols:
       http: {endpoint: 0.0.0.0:4318, auth: {authenticator: bearertokenauth/azure}}
+  otlp/azure-builtin:
+    protocols:
+      http: {endpoint: 0.0.0.0:4348, auth: {authenticator: bearertokenauth/azure-builtin}}
   otlp/energy-storage:
     protocols:
       http: {endpoint: 0.0.0.0:4328, auth: {authenticator: bearertokenauth/energy-storage}}
@@ -21,6 +26,8 @@ processors:
   batch: {timeout: 2s, send_batch_size: 5000}
   attributes/azure:
     actions: [{key: hopwake.tenant, value: azure, action: upsert}]
+  attributes/azure-builtin:
+    actions: [{key: hopwake.tenant, value: azure-builtin, action: upsert}]
   attributes/energy-storage:
     actions: [{key: hopwake.tenant, value: energy-storage, action: upsert}]
 
@@ -37,11 +44,15 @@ exporters:
     retry_on_failure: {enabled: true, initial_interval: 2s, max_interval: 30s}
 
 service:
-  extensions: [bearertokenauth/azure, bearertokenauth/energy-storage]
+  extensions: [bearertokenauth/azure, bearertokenauth/azure-builtin, bearertokenauth/energy-storage]
   pipelines:
     traces/azure:
       receivers: [otlp/azure]
       processors: [attributes/azure, batch]
+      exporters: [clickhouse]
+    traces/azure-builtin:
+      receivers: [otlp/azure-builtin]
+      processors: [attributes/azure-builtin, batch]
       exporters: [clickhouse]
     traces/energy-storage:
       receivers: [otlp/energy-storage]

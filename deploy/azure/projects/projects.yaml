@@ -1,6 +1,7 @@
 # The two projects of the Azure deployment (ADR 0033), served by one journey
-# service under /p/azure/ and /p/energy-storage/. Paths are relative to this
+# service under /p/azure/, /p/energy-storage/ and /p/azure-builtin/. Paths are relative to this
 # file inside the journey image (deploy/azure/journey.Dockerfile).
 projects:
   - {name: azure, rules: azure/cloud-rules.yaml, fleet: azure/fleet.txt}
   - {name: energy-storage, rules: energy-storage/rules.yaml, fleet: energy-storage/fleet.txt}
+  - {name: azure-builtin, rules: azure-builtin/rules.yaml, fleet: azure-builtin/fleet.txt}
