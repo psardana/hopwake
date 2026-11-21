@@ -19,10 +19,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -167,6 +169,7 @@ type hopSpan struct {
 	at                      time.Time
 	alias, messageType      string
 	payload                 string // a watched device's payload sample
+	seq                     uint64 // numbered readings: the ID comes from it, not the time
 }
 
 // write puts spans into the span table, as the collector does; the
@@ -180,9 +183,12 @@ func write(t *testing.T, db driver.Conn, spans ...hopSpan) {
 	}
 	for _, s := range spans {
 		k := journey.Key{Tenant: s.tenant, Device: s.device, Type: s.messageType, Time: journey.FormatTime(s.at, time.Second)}
+		if s.seq > 0 {
+			k = journey.Key{Tenant: s.tenant, Device: s.device, Seq: s.seq}
+		}
 		attrs := map[string]string{
 			"hopwake.schema": "hop/v1", "hopwake.tenant": s.tenant, "hopwake.device.id": s.device,
-			"hopwake.seq": "0", "hopwake.journey.id": k.ID(), "hopwake.hop": s.hop, "hopwake.op": s.op,
+			"hopwake.seq": strconv.FormatUint(s.seq, 10), "hopwake.journey.id": k.ID(), "hopwake.hop": s.hop, "hopwake.op": s.op,
 			"hopwake.correlation": "derived", "messaging.system": "hook",
 		}
 		if s.alias != "" {
@@ -396,5 +402,58 @@ func TestDBSilencesAreKeptPerProjectAndEnd(t *testing.T) {
 	north.silence(rec, httptest.NewRequest("POST", "/api/silences", strings.NewReader(`{"devices":"EMS[0"}`)))
 	if rec.Code != 400 {
 		t.Fatalf("bad pattern: %d", rec.Code)
+	}
+}
+
+// A device that counted again from the start gives a journey ID again; the
+// journey view shows one reading, the newest or the one asked for, with its
+// payloads, and says when the others were.
+func TestDBJourneyShowsOneReadingWhenAnIDComesBack(t *testing.T) {
+	db := testStore(t)
+	s := projectServer(db, "north")
+	s.rules.Route = []journey.Step{{Hop: "kafka:in"}, {Hop: "kafka:out", Via: "svc"}, {Hop: "hook:store.stored", Via: "store"}}
+	day1 := time.Now().Add(-26 * time.Hour).Truncate(time.Second)
+	day2 := day1.Add(24 * time.Hour)
+	ms := time.Millisecond
+	write(t, db,
+		hopSpan{tenant: "north", device: "dev-1", hop: "kafka:in", op: "receive", at: day1, seq: 7},
+		hopSpan{tenant: "north", device: "dev-1", hop: "kafka:out", op: "receive", at: day1.Add(5 * ms), seq: 7},
+		hopSpan{tenant: "north", device: "dev-1", hop: "hook:store.stored", op: "store", at: day1.Add(9 * ms), seq: 7},
+		// A day later the device restarted and counts 7 again; the reading stops at svc.
+		hopSpan{tenant: "north", device: "dev-1", hop: "kafka:in", op: "receive", at: day2, seq: 7, payload: `{"seq":7}`},
+	)
+	id := journey.Key{Tenant: "north", Device: "dev-1", Seq: 7}.ID()
+	type other struct {
+		First, Last time.Time
+		Hops        int
+	}
+	get := func(query string) ([]readingHop, []other) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", "/api/journeys/"+id+query, nil)
+		r.SetPathValue("id", id)
+		s.journey(rec, r)
+		if rec.Code != 200 {
+			t.Fatalf("%s: %d %s", query, rec.Code, rec.Body)
+		}
+		var body struct {
+			Hops   []readingHop `json:"hops"`
+			Others []other      `json:"others"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		return body.Hops, body.Others
+	}
+	hops, others := get("")
+	if len(hops) != 1 || hops[0].Hop != "kafka:in" || !hops[0].At.Equal(day2) || hops[0].Payload != `{"seq":7}` {
+		t.Fatalf("newest reading: %+v", hops)
+	}
+	if len(others) != 1 || !others[0].First.Equal(day1) || others[0].Hops != 3 {
+		t.Fatalf("others: %+v", others)
+	}
+	hops, others = get("?at=" + url.QueryEscape(day1.Add(ms).Format(time.RFC3339Nano)))
+	if len(hops) != 3 || hops[2].Hop != "hook:store.stored" || len(others) != 1 || !others[0].First.Equal(day2) {
+		t.Fatalf("the reading a day earlier: %+v, others %+v", hops, others)
 	}
 }

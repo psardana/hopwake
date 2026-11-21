@@ -20,4 +20,6 @@ All notable changes to Hopwake. The format follows [Keep a Changelog](https://ke
 
 ### Fixed
 
+- The journey view of a reading no longer mixes in older readings that share its journey ID, as when a device counts again from the start after a restart: it shows the reading picked, and says when the others were.
+- Ending a silence in the same millisecond it was set now ends it.
 - A silent channel whose last reading is older than the view's window now names when that reading was, instead of "since its last one".

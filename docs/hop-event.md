@@ -86,7 +86,7 @@ Resolved in this order:
 A device that reboots usually starts its sequence number again, so its new readings derive the same journey IDs as old ones. Two safeguards:
 
 - **Boot field.** When the payload carries a boot counter or boot ID, `boot_field` on the source adds it to the journey ID, so readings from different boots never share an ID. Every source on a route must name the same boot information.
-- **Time split.** Without a boot field, the journey service treats events with the same journey ID that lie more than `-journey-span` apart (default 60 s) as different readings. This fails only if a device reboots and reaches the same sequence number within that span.
+- **Time split.** Without a boot field, the journey service treats events with the same journey ID that lie more than `-journey-span` (default 60 s) after a reading's first event as a different reading, in the device's list of readings and in the journey view alike: the view shows one reading and says when the others were. This fails only if a device reboots and reaches the same sequence number within that span.
 
 ## Rejections
 

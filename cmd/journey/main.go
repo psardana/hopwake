@@ -1249,6 +1249,14 @@ func (s *server) journey(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad journey id", http.StatusBadRequest)
 		return
 	}
+	var at time.Time
+	if v := r.URL.Query().Get("at"); v != "" {
+		var err error
+		if at, err = time.Parse(time.RFC3339Nano, v); err != nil {
+			http.Error(w, "at: a time like 2026-11-21T13:58:14Z", http.StatusBadRequest)
+			return
+		}
+	}
 	rows, err := s.db.Query(r.Context(), `
 		SELECT e.device, e.seq, e.hop, e.op, e.ts, e.bytes, e.reason, p.payload
 		FROM hop_events AS e
@@ -1258,26 +1266,34 @@ func (s *server) journey(w http.ResponseWriter, r *http.Request) {
 		httpError(w, err)
 		return
 	}
-	type row struct {
-		Device  string    `json:"device"`
-		Seq     uint64    `json:"seq"`
-		Hop     string    `json:"hop"`
-		Op      string    `json:"op"`
-		At      time.Time `json:"at"`
-		Bytes   uint32    `json:"bytes"`
-		Reason  string    `json:"reason,omitempty"`
-		Payload string    `json:"payload,omitempty"` // watched devices only
-	}
-	out := []row{}
+	var all []readingHop
 	for rows.Next() {
-		var x row
+		var x readingHop
 		if err := rows.Scan(&x.Device, &x.Seq, &x.Hop, &x.Op, &x.At, &x.Bytes, &x.Reason, &x.Payload); err != nil {
 			httpError(w, err)
 			return
 		}
-		out = append(out, x)
+		all = append(all, x)
 	}
-	writeJSON(w, map[string]any{"journey_id": id, "route": s.rules.Hops(), "via": s.via(), "hops": out})
+	// One ID can name several readings when a device counts again from the
+	// start (readings.go): show one, the one under way at ?at= or the newest,
+	// and say when the others were.
+	type other struct {
+		First time.Time `json:"first"`
+		Last  time.Time `json:"last"`
+		Hops  int       `json:"hops"`
+	}
+	out, others := []readingHop{}, []other{}
+	if readings := splitReadings(all, s.span); len(readings) > 0 {
+		pick := pickReading(readings, at)
+		out = readings[pick]
+		for i, rd := range readings {
+			if i != pick {
+				others = append(others, other{First: rd[0].At, Last: rd[len(rd)-1].At, Hops: len(rd)})
+			}
+		}
+	}
+	writeJSON(w, map[string]any{"journey_id": id, "route": s.rules.Hops(), "via": s.via(), "hops": out, "others": others})
 }
 
 // shapeChange is a payload shape that changed in the window: a device's

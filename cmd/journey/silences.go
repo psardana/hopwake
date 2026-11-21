@@ -43,7 +43,9 @@ func (sl silence) holds(device, channel string, now time.Time) bool {
 	return err == nil && ok
 }
 
-// activeSilences are the project's silences that have not ended.
+// activeSilences are the project's silences that have not ended. An ended
+// silence never comes back, so any row that ends it counts, even one written
+// in the same millisecond as the silence.
 func (s *server) activeSilences(ctx context.Context, now time.Time) ([]silence, error) {
 	if s.db == nil {
 		return nil, nil
@@ -51,7 +53,7 @@ func (s *server) activeSilences(ctx context.Context, now time.Time) ([]silence, 
 	rows, err := s.db.Query(ctx, `
 		SELECT id, argMax(devices, at), argMax(channel, at), argMax(start, at), argMax(until, at), argMax(by, at), argMax(note, at)
 		FROM silences WHERE tenant = ?
-		GROUP BY id HAVING argMax(removed, at) = 0 AND argMax(until, at) > ?
+		GROUP BY id HAVING max(removed) = 0 AND argMax(until, at) > ?
 		ORDER BY argMax(start, at)`, s.rules.Tenant, now)
 	if err != nil {
 		return nil, err

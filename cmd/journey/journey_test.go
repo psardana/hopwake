@@ -65,6 +65,7 @@ func TestBadRequests(t *testing.T) {
 		{"POST", "/api/devices/dev-1/watch", `{"minutes": 100000}`},
 		{"POST", "/api/devices/dev-1/watch", `not json`},
 		{"GET", "/api/journeys/xyz", ""},
+		{"GET", "/api/journeys/0691ea7ca63a802e5d955da45bb21894?at=yesterday", ""},
 		{"GET", "/api/windows/site-01/yesterday", ""},
 	} {
 		rec := httptest.NewRecorder()

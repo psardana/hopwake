@@ -6,7 +6,7 @@ The journey service's API, served per project at `/p/<project>/api/…` (and at 
 | --- | --- |
 | `GET :8090/api/fleet?window=15m` | Every device seen, plus every expected device from the fleet list, judged from the last time each hop saw it; problems first |
 | `GET :8090/api/devices/{device}?window=15m` | Verdict, hop counts and the latest journeys of one device |
-| `GET :8090/api/journeys/{journey_id}` | Every hop of one reading, with payloads for watched devices |
+| `GET :8090/api/journeys/{journey_id}?at=` | Every hop of one reading, with payloads for watched devices. When the ID named several readings (a device that counted again from the start), the one under way at `at`, or the newest, and when the others were (`others`) |
 | `POST`, `DELETE :8090/api/devices/{device}/watch` | Start or stop watching a device |
 | `GET :8090/api/capture` | The redact list and the devices watched now, for hooks sending payload samples |
 | `GET :8090/api/mappings` | Proposed and confirmed field mappings per channel and edge |

@@ -356,7 +356,7 @@ const names = list => list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${l
 const BAD = new Set(['stopped', 'silent']);
 const PALETTE = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)'];
 const openGroups = new Set();
-let selKind = null, fleet = null, windowsNow = null, aliases = [], current = null, selHop = null, timer = null, selJourney = null, selRoute = null, shownRoute = null, showHealthy = false, hopFilter = null, diffAll = false;
+let selKind = null, fleet = null, windowsNow = null, aliases = [], current = null, selHop = null, timer = null, selJourney = null, selJourneyAt = null, selRoute = null, shownRoute = null, showHealthy = false, hopFilter = null, diffAll = false;
 const journeyCache = {};
 
 // Theme: follows the system; a manual choice is remembered in this browser.
@@ -621,7 +621,7 @@ async function renderDevice(device, wantRoute) {
   const d = await get(`/api/devices/${encodeURIComponent(device)}?window=${win()}${selRoute ? `&route=${encodeURIComponent(selRoute)}` : ''}`);
   if (current !== device) { selHop = null; selJourney = null; diffAll = false; current = device; remember(device); }
   if (shownRoute !== d.route_name) { selHop = null; shownRoute = d.route_name; }
-  if (selJourney) { try { journeyCache[selJourney] = await get(`/api/journeys/${selJourney}`); } catch { selJourney = null; } }
+  if (selJourney) { try { journeyCache[selJourney] = await get(`/api/journeys/${selJourney}${selJourneyAt ? `?at=${encodeURIComponent(selJourneyAt)}` : ''}`); } catch { selJourney = null; } }
   d.journeys = d.journeys || [];
   const v = d.verdict, route = d.route, last = route.length - 1;
   const R = { labels: d.labels || {} };
@@ -749,7 +749,7 @@ async function renderDevice(device, wantRoute) {
   const rows = d.journeys.slice(0, 14).map(j => {
     const at = new Set(j.hops.map(h => h.hop));
     const young = Date.now() - new Date(j.first) < 15000;
-    return `<div class="grow pick${j.journey_id === selJourney ? ' on' : ''}" style="grid-template-columns:${cols}" data-j="${esc(j.journey_id)}" title="journey ${esc(j.journey_id)}">
+    return `<div class="grow pick${j.journey_id === selJourney ? ' on' : ''}" style="grid-template-columns:${cols}" data-j="${esc(j.journey_id)}" data-at="${esc(j.first)}" title="journey ${esc(j.journey_id)}">
       <span class="mono" style="padding-left:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(j.type || '')}">${typed ? esc(typeShort(j.type) || '—') : j.seq}</span><span class="mono quiet">${time(j.first)}</span>
       ${route.map((h, i) => {
         const hit = at.has(h);
@@ -840,7 +840,7 @@ async function renderDevice(device, wantRoute) {
   }
   for (const b of document.querySelectorAll('.tab[data-r]')) b.onclick = () => { selRoute = b.dataset.r; selHop = null; selJourney = null; history.replaceState(null, '', `#/device/${encodeURIComponent(device)}?r=${encodeURIComponent(selRoute)}`); renderDevice(device); };
   for (const b of document.querySelectorAll('.route .hb')) b.onclick = () => { const i = Number(b.dataset.i) - off; if (i < 0) return; selHop = i; selJourney = null; renderDevice(device); };
-  for (const r of document.querySelectorAll('.grow.pick')) r.onclick = () => { selJourney = selJourney === r.dataset.j ? null : r.dataset.j; renderDevice(device); };
+  for (const r of document.querySelectorAll('.grow.pick')) r.onclick = () => { selJourney = selJourney === r.dataset.j ? null : r.dataset.j; selJourneyAt = r.dataset.at; renderDevice(device); };
   $('more').ontoggle = () => { moreOpen = $('more').open; };
   if ($('diffAll')) $('diffAll').onclick = () => { diffAll = !diffAll; renderDevice(device); };
   if ($('closeReading')) $('closeReading').onclick = () => { selJourney = null; renderDevice(device); };
@@ -998,6 +998,7 @@ function readingPanel(j, route, L) {
       <div style="font-weight:600;font-size:15px;margin-top:2px">${first && first.seq ? `seq ${first.seq}` : esc(typeShort(j.type) || 'reading')}</div>
       <div class="mono quiet" style="word-break:break-all">${esc(j.journey_id)}</div></div>
       <button class="linkbtn" type="button" id="closeReading">Close</button></div>
+    ${(j.others || []).length ? `<p class="quiet" style="font-size:12px;margin:0">The device counted again from the start, so this journey ID also named ${plural(j.others.length, 'reading', 'readings')} from ${j.others.map(o => `${new Date(o.first).toLocaleDateString()} ${hm(o.first)}`).join(', ')}. Only this one is shown.</p>` : ''}
     ${sorted.map(x => `<div style="border-top:1px solid var(--line2);padding-top:10px">
       <div style="display:flex;justify-content:space-between;gap:8px"><span style="font-weight:500">${esc(L(x.hop))}</span><span class="mono quiet">${time(x.at)}${first ? ` · +${Math.max(0, new Date(x.at) - new Date(first.at))} ms` : ''}</span></div>
       ${x.op !== 'receive' ? `<div class="mono bad">${esc(x.op === 'drop' ? 'rejected' : x.op === 'error' ? "can't be read" : x.op)}${x.reason ? `: ${esc(x.reason)}` : ''}</div>` : ''}
