@@ -77,7 +77,8 @@ func main() {
 			return
 		}
 		stored.Add(1)
-		_ = hk.Mark(ctx, hook.Store, r.DeviceID, r.Seq)
+		// The record as the function handled it, sent only for a watched device.
+		_ = hk.Mark(ctx, hook.Store, r.DeviceID, r.Seq, hook.WithPayload(data))
 	}
 
 	var shards []types.Shard
