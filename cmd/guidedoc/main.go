@@ -662,8 +662,12 @@ func fill(kind string, as map[string]string, c Capture, rules, scenario string) 
 			fmt.Fprintf(&b, "| Field | Value |\n| --- | --- |\n| project (tenant) | `%s` |\n| device | `%s` |\n| sequence number | `%d` |\n| **journey ID** | **`%s`** |\n", c.Tenant, j.Device, j.Seq, j.ID)
 			break
 		}
-		fmt.Fprintf(&b, "| Field | Value |\n| --- | --- |\n| project (tenant) | `%s` |\n| device | `%s` |\n| message type | `%s` |\n| time, rounded down to `%s` | `%s` |\n| **journey ID** | **`%s`** |\n",
-			c.Tenant, j.Device, j.MessageType, c.Precision, j.Time, j.ID)
+		timeRow := "time, rounded down to `" + c.Precision + "`"
+		if c.Precision == "0s" || c.Precision == "" {
+			timeRow = "time, as the device gave it"
+		}
+		fmt.Fprintf(&b, "| Field | Value |\n| --- | --- |\n| project (tenant) | `%s` |\n| device | `%s` |\n| message type | `%s` |\n| %s | `%s` |\n| **journey ID** | **`%s`** |\n",
+			c.Tenant, j.Device, j.MessageType, timeRow, j.Time, j.ID)
 	case "hops":
 		b.WriteString("| # | Hop | Seen by | Op | After the first hop |\n| --- | --- | --- | --- | --- |\n")
 		t0 := c.Journey.Hops[0].At

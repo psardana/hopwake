@@ -48,7 +48,7 @@ case $scenario in
     echo "letting the alerts arrive (they wait 2 minutes)…"; sleep 150
     docker run --rm --network hopwake-energy-storage_default curlimages/curl:8.11.1 -s webhook-sink:8099/received >/tmp/guide-alerts.json
     note="the energy-storage scenario on one machine"
-    alerts=/tmp/guide-alerts.json also=""
+    alerts=/tmp/guide-alerts.json also="" precision=1s
     stop() { docker compose -f deploy/compose.yaml down -v; docker compose -f "$compose" down -v; } ;;
   plant)
     compose=reference/compose.yaml
@@ -74,7 +74,7 @@ case $scenario in
     wait_for "the planted faults" sh -c "[ \"\$(\"$0\" --state dev-00042)\" = stopped ]"
     sleep 60
     note="the plant reference pipeline on one machine"
-    alerts="" also=dev-00044,dev-00045
+    alerts="" also=dev-00044,dev-00045 precision=1s
     stop() { kill "$asker" 2>/dev/null || true; docker compose -f deploy/compose.yaml down -v; docker compose -f "$compose" down -v; } ;;
   registry)
     compose=reference/registry/compose.yaml
@@ -91,7 +91,7 @@ case $scenario in
     wait_for "the planted faults" sh -c "[ \"\$(\"$0\" --state dev-03)\" = stopped ] && [ \"\$(\"$0\" --state dev-04)\" = stopped ]"
     sleep 30
     note="the Schema Registry scenario on one machine"
-    alerts="" also=dev-05
+    alerts="" also=dev-05 precision=0s  # rules.yaml keeps times as given
     stop() { docker compose -f deploy/compose.yaml down -v; docker compose -f "$compose" down -v; } ;;
   sparkplug)
     compose=reference/sparkplug/compose.yaml
@@ -107,13 +107,13 @@ case $scenario in
     wait_for "the planted faults" sh -c "[ \"\$(\"$0\" --state plant/edge-3/pump-1)\" = stopped ]"
     sleep 30
     note="the Sparkplug B scenario on one machine"
-    alerts="" also=plant/edge-2/pump-3
+    alerts="" also=plant/edge-2/pump-3 precision=1ms
     stop() { docker compose -f deploy/compose.yaml down -v; docker compose -f "$compose" down -v; } ;;
   --state) fleet_state "$2"; exit 0 ;;
   *) echo "no capture recipe for $scenario yet" >&2; exit 2 ;;
 esac
 
-go run ./cmd/guidedoc capture -scenario "$scenario" -device "$device" ${alerts:+-alerts "$alerts"} ${also:+-also "$also"} -note "$note"
+go run ./cmd/guidedoc capture -scenario "$scenario" -device "$device" ${alerts:+-alerts "$alerts"} ${also:+-also "$also"} -precision "$precision" -note "$note"
 uv run --quiet scripts/guide-screens.py "$scenario" device="$device" stopped="$stopped"
 go run ./cmd/guidedoc render -scenario "$scenario"
 [ -n "${KEEP:-}" ] || stop

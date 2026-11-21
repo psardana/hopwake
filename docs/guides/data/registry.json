@@ -1,0 +1,108 @@
+{
+  "scenario": "registry",
+  "captured_at": "2026-11-21T06:28:16Z",
+  "note": "the Schema Registry scenario on one machine",
+  "tenant": "registry",
+  "time_precision": "0s",
+  "route": "avro",
+  "journey": {
+    "id": "aa39c5fbd24c9440f9dacf6c307d3768",
+    "device": "dev-01",
+    "message_type": "fleet.Reading",
+    "time": "2026-11-21T06:28:11.673Z",
+    "hops": [
+      {
+        "hop": "kafka:readings.avro",
+        "op": "receive",
+        "at": "2026-11-21T06:28:11.68978906Z",
+        "payload": {
+          "device": "dev-01",
+          "energy_wh": 381.76,
+          "firmware": "2.4.1",
+          "power_w": 4890.41,
+          "time": "2026-11-21T06:28:11.673Z"
+        }
+      },
+      {
+        "hop": "kafka:readings.stored",
+        "via": "store",
+        "op": "receive",
+        "at": "2026-11-21T06:28:11.697780507Z",
+        "payload": {
+          "device": "dev-01",
+          "energy_kwh": 0.38176,
+          "power_kw": 4.89041,
+          "time": "2026-11-21T06:28:11.673Z"
+        }
+      }
+    ]
+  },
+  "verdicts": [
+    {
+      "device": "dev-01",
+      "state": "ok",
+      "sentence": "dev-01: readings reach every hop, 9ms from first to last."
+    },
+    {
+      "device": "dev-03",
+      "state": "stopped",
+      "sentence": "dev-03: readings stop at store. 87 readings since 06:25:07 UTC reached kafka:readings.avro and never arrived at kafka:readings.stored."
+    },
+    {
+      "device": "dev-04",
+      "state": "stopped",
+      "sentence": "dev-04: the store rejected 87 readings since 06:25:07 UTC: power out of range."
+    },
+    {
+      "device": "dev-05",
+      "state": "stopped",
+      "sentence": "dev-05: readings arrive at kafka:readings.proto but cannot be read: schema 9999 not found in the registry.",
+      "invalid": [
+        {
+          "hop": "kafka:readings.avro",
+          "invalid": 93,
+          "invalid_reason": "schema 9999 not found in the registry"
+        },
+        {
+          "hop": "kafka:readings.proto",
+          "invalid": 93,
+          "invalid_reason": "schema 9999 not found in the registry"
+        }
+      ]
+    }
+  ],
+  "mappings": [
+    {
+      "from": "kafka:readings.avro",
+      "to": "kafka:readings.stored",
+      "via": "store",
+      "pairs": 188,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "device",
+          "expr": "device",
+          "kind": "equal"
+        },
+        {
+          "out": "energy_kwh",
+          "expr": "energy_wh * 0.001",
+          "kind": "scale"
+        },
+        {
+          "out": "power_kw",
+          "expr": "power_w * 0.001",
+          "kind": "scale"
+        },
+        {
+          "out": "time",
+          "expr": "time",
+          "kind": "equal"
+        }
+      ],
+      "dropped": [
+        "firmware"
+      ]
+    }
+  ]
+}
