@@ -68,14 +68,17 @@ func (g Group) Title() string {
 	if g.Channel != "" && g.Channel != "all" {
 		channel = " (" + g.Channel + ")"
 	}
-	verb := map[string]string{"stopped": "stop", "silent": "are silent"}[g.State]
+	verb := map[string]string{"stopped": "stop", "silent": "are silent", "wrong": "send wrong values"}[g.State]
 	if n == 1 {
-		verb = map[string]string{"stopped": "stops", "silent": "is silent"}[g.State]
+		verb = map[string]string{"stopped": "stops", "silent": "is silent", "wrong": "sends wrong values"}[g.State]
 	}
 	if g.State == "silent" {
 		where = ""
 	}
 	if g.Event == "resolved" {
+		if g.State == "wrong" {
+			return fmt.Sprintf("%s: %s values right again%s", g.Project, who, channel)
+		}
 		if n == 1 {
 			return fmt.Sprintf("%s: %s is back%s", g.Project, who, channel)
 		}
@@ -102,6 +105,8 @@ func (g Group) Text() string {
 		switch {
 		case g.State == "silent":
 			b.WriteString("No readings at any hop.")
+		case g.State == "wrong":
+			b.WriteString("Readings arrive, but at " + g.StopsAt + " their values break what the mapping there says.")
 		case g.StopsAt != "":
 			b.WriteString("Readings reach " + g.StopsAt + " and go no further.")
 		}

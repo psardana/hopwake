@@ -32,8 +32,9 @@ type alerter struct {
 	base    string // the journey service's public URL
 	started time.Time
 
-	first map[string]time.Time // device key → when its stop was first seen
-	open  map[string]alertStop // device key → the stop that was told
+	first  map[string]time.Time // device key → when its stop was first seen
+	open   map[string]alertStop // device key → the stop that was told
+	silent []silence            // the project's silences, read every round
 }
 
 // alertStop is one device's stop on one channel.
@@ -74,6 +75,11 @@ func (a *alerter) run(ctx context.Context) {
 			log.Printf("alerts: judging the fleet: %v", err)
 			continue
 		}
+		if sl, err := a.s.activeSilences(ctx, time.Now()); err == nil {
+			a.silent = sl
+		} else {
+			log.Printf("alerts: reading silences: %v", err)
+		}
 		devices, _ := view["devices"].([]fleetDevice)
 		blind, _ := view["tap"].([]*verdict.Blind)
 		for _, t := range a.round(append(devices, blindAsDevices(blind, time.Now())...), time.Now()) {
@@ -90,6 +96,15 @@ func stopsOf(fd fleetDevice) []alertStop {
 	if fd.BehindSilent {
 		return nil
 	}
+	var out []alertStop
+	// Wrong values: a watched device's readings break a confirmed mapping
+	// (HW-114). Told apart from stops, since the readings still arrive.
+	if f := fd.WrongValue; f != nil && fd.WrongValues > 0 {
+		e := f.Example
+		g := alert.Group{State: "wrong", Channel: f.Route, StopsAt: f.To, Service: f.Via,
+			Reason: fmt.Sprintf("%s does not follow its confirmed mapping %s = %s", e.Field, e.Field, e.Expr)}
+		out = append(out, alertStop{group: groupKey(g), device: fd.Device, g: g})
+	}
 	if fd.Device == blindTap {
 		g := alert.Group{State: "blind", StopsAt: fd.StoppedAfter, Reason: fd.Route}
 		return []alertStop{{group: groupKey(alert.Group{State: "blind", StopsAt: fd.StoppedAfter}), device: blindTap, g: g}}
@@ -98,7 +113,7 @@ func stopsOf(fd fleetDevice) []alertStop {
 	// per channel.
 	if fd.State == verdict.Silent {
 		g := alert.Group{State: string(verdict.Silent)}
-		return []alertStop{{group: groupKey(g), device: fd.Device, g: g}}
+		return append(out, alertStop{group: groupKey(g), device: fd.Device, g: g})
 	}
 	type state struct {
 		route, after, at, reason string
@@ -126,7 +141,6 @@ func stopsOf(fd fleetDevice) []alertStop {
 		}
 		sts = append(sts, state{fd.Route, fd.StoppedAfter, fd.StoppedAt, reason, fd.State})
 	}
-	var out []alertStop
 	for _, st := range sts {
 		if st.st != verdict.Stopped && st.st != verdict.Silent {
 			continue
@@ -210,6 +224,11 @@ func (a *alerter) round(devices []fleetDevice, now time.Time) []told {
 		if fd.State == verdict.OK {
 			okOn[fd.Device+"\x00"] = true // back from silence: the device-wide stop
 		}
+		if fd.Watched && fd.WrongValues == 0 {
+			// Values can be checked only while watched: right again means
+			// watched and following the mapping, not merely unwatched.
+			okOn[fd.Device+"\x00wrong"] = true
+		}
 	}
 	for k := range a.first {
 		if _, ok := current[k]; !ok {
@@ -222,7 +241,7 @@ func (a *alerter) round(devices []fleetDevice, now time.Time) []told {
 		if _, ok := a.first[k]; !ok {
 			a.first[k] = now
 		}
-		if _, told := a.open[k]; told || quiet || now.Sub(a.first[k]) < a.cfg.After {
+		if _, told := a.open[k]; told || quiet || now.Sub(a.first[k]) < a.cfg.After || a.held(st, now) {
 			continue
 		}
 		mk := messageKey(st.g)
@@ -243,7 +262,11 @@ func (a *alerter) round(devices []fleetDevice, now time.Time) []told {
 	// window: a device that went quiet beyond the window is still not back.
 	resolved := map[string]*told{}
 	for k, st := range a.open {
-		if _, still := current[k]; still || (st.device != blindTap && !okOn[st.device+"\x00"+st.g.Channel]) {
+		back := st.device == blindTap || okOn[st.device+"\x00"+st.g.Channel]
+		if st.g.State == "wrong" {
+			back = okOn[st.device+"\x00wrong"]
+		}
+		if _, still := current[k]; still || !back {
 			continue
 		}
 		mk := messageKey(st.g)
@@ -273,6 +296,21 @@ func (a *alerter) round(devices []fleetDevice, now time.Time) []told {
 		return out[i].Title() < out[j].Title()
 	})
 	return out
+}
+
+// held says whether a silence keeps the stop quiet now. A held stop is not
+// marked as told, so it is told when the silence ends, if it still lasts.
+func (a *alerter) held(st alertStop, now time.Time) bool {
+	for _, sl := range a.silent {
+		device := st.device
+		if device == blindTap {
+			device = "tap"
+		}
+		if sl.holds(device, st.g.Channel, now) {
+			return true
+		}
+	}
+	return false
 }
 
 // add puts a stop in a message: its device once, its channel once.

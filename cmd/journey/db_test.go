@@ -15,6 +15,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -349,5 +350,51 @@ func TestDBConversionsNeedMoreThanOneDevice(t *testing.T) {
 	}
 	if !found || len(e.Held) != 0 {
 		t.Fatalf("two devices: held %v, relations %+v", e.Held, e.Relations)
+	}
+}
+
+func TestDBSilencesAreKeptPerProjectAndEnd(t *testing.T) {
+	db := testStore(t)
+	north, south := projectServer(db, "north"), projectServer(db, "south")
+	post := func(s *server, body string) silence {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		s.silence(rec, httptest.NewRequest("POST", "/api/silences", strings.NewReader(body)))
+		if rec.Code != 200 {
+			t.Fatalf("%s: %d %s", body, rec.Code, rec.Body)
+		}
+		var sl silence
+		_ = json.Unmarshal(rec.Body.Bytes(), &sl)
+		return sl
+	}
+	now := time.Now()
+	a := post(north, `{"devices":"EMS00000*","minutes":60,"note":"firmware rollout"}`)
+	post(north, `{"devices":"EMS0000099","channel":"status","minutes":120,"from":"`+now.Add(2*time.Hour).UTC().Format(time.RFC3339)+`"}`)
+	if a.Until.Sub(a.From) != time.Hour || a.Devices != "EMS00000*" {
+		t.Fatalf("%+v", a)
+	}
+	list, err := north.activeSilences(context.Background(), now)
+	if err != nil || len(list) != 2 {
+		t.Fatalf("north: %v %+v", err, list)
+	}
+	if l, _ := south.activeSilences(context.Background(), now); len(l) != 0 {
+		t.Fatalf("south sees north's silences: %+v", l)
+	}
+	// Ending one leaves the other.
+	req := httptest.NewRequest("DELETE", "/api/silences/"+a.ID, nil)
+	req.SetPathValue("id", a.ID)
+	rec := httptest.NewRecorder()
+	north.unsilence(rec, req)
+	if rec.Code != 204 {
+		t.Fatalf("end: %d", rec.Code)
+	}
+	if l, _ := north.activeSilences(context.Background(), now); len(l) != 1 || l[0].Devices != "EMS0000099" {
+		t.Fatalf("after ending one: %+v", l)
+	}
+	// A pattern that is not one is refused.
+	rec = httptest.NewRecorder()
+	north.silence(rec, httptest.NewRequest("POST", "/api/silences", strings.NewReader(`{"devices":"EMS[0"}`)))
+	if rec.Code != 400 {
+		t.Fatalf("bad pattern: %d", rec.Code)
 	}
 }

@@ -257,6 +257,7 @@
   <symbol id="i-mark" viewBox="0 0 24 24"><path d="M3 13c3-6 6-6 9 0s6 6 9 0"/><circle cx="3" cy="13" r="1.8" fill="currentColor" stroke="none"/><circle cx="21" cy="13" r="1.8" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-fleet" viewBox="0 0 24 24"><path d="M3 12h4M10 12h4M17 12h4"/><circle cx="7" cy="12" r="1.6"/><circle cx="14" cy="12" r="1.6"/></symbol>
   <symbol id="i-x" viewBox="0 0 10 10"><path d="M2 2l6 6M8 2l-6 6" stroke-width="2"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1"/><path d="M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></symbol>
@@ -779,6 +780,7 @@ async function renderDevice(device, wantRoute) {
       </div>
       <div style="display:flex;gap:8px">
         <button class="btn" type="button" id="watchBtn" ${canWatch() ? '' : 'hidden'} title="${d.watch ? 'Stop capturing payloads' : 'Capture full payloads at every hop for one hour; kept 24 hours'}">${icon('eye', 15)}${d.watch ? 'Stop watching' : 'Watch for 1 hour'}</button>
+        <button class="btn" type="button" id="silenceBtn" hidden title="Send no alerts about this device for 8 hours; a stop that still lasts afterwards is told then">${icon('bell', 15)}Silence alerts</button>
         <button class="btn icon" type="button" id="copyLink" aria-label="Copy link">${icon('link', 15)}</button>
       </div>
     </header>
@@ -848,6 +850,31 @@ async function renderDevice(device, wantRoute) {
     renderDevice(device);
   };
   $('copyLink').onclick = async () => { try { await navigator.clipboard.writeText(location.href); $('copyLink').innerHTML = icon('check', 15); } catch {} };
+  showSilence(device);
+}
+// Silences (HW-111): a device's alerts can be silenced for 8 hours from its
+// page; a silence that covers it by pattern shows here too.
+const globRe = p => new RegExp('^' + p.split('*').map(x => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\?/g, '.')).join('.*') + '$');
+async function showSilence(device) {
+  const b = $('silenceBtn');
+  if (!b || !canWatch()) return;
+  let list = [];
+  try { const r = await fetch(`${BASE}/api/silences`); if (r.ok) list = await r.json(); } catch { return; }
+  const now = Date.now();
+  const sl = list.find(x => Date.parse(x.from) <= now && (x.devices === '*' || globRe(x.devices).test(device)));
+  b.hidden = false;
+  b.innerHTML = `${icon('bell', 15)}${sl ? `Alerts silenced until ${hm(sl.until)}` : 'Silence alerts'}`;
+  b.title = sl ? `${sl.devices === device ? 'This device' : `Devices matching ${sl.devices}`}${sl.channel ? `, ${sl.channel} channel` : ''}, by ${sl.by}${sl.note ? `: ${sl.note}` : ''}. Click to end it now.` : b.title;
+  b.onclick = async () => {
+    b.disabled = true;
+    try {
+      const r = sl ? await fetch(`${BASE}/api/silences/${encodeURIComponent(sl.id)}`, { method: 'DELETE' })
+        : await fetch(`${BASE}/api/silences`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ devices: device, minutes: 480 }) });
+      if (r.status === 401) return signIn();
+    } catch {}
+    b.disabled = false;
+    showSilence(device);
+  };
 }
 let moreOpen = false;
 

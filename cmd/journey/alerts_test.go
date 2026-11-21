@@ -197,3 +197,67 @@ func TestABlindTapIsToldAndResolved(t *testing.T) {
 		t.Fatalf("%+v", ts)
 	}
 }
+
+func TestWrongValuesAreToldWhileWatched(t *testing.T) {
+	t0 := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
+	a := testAlerter(t, t0.Add(-time.Hour))
+	f := &finding{Route: "measurements", Via: "normaliser", From: "kafka:telemetry.raw", To: "kafka:telemetry.normalized", Checked: 10, Broken: 10}
+	f.Example.Field, f.Example.Expr = "temperature_k", "temp_c + 273.15"
+	wrong := fleetDevice{Device: "dev-00044", State: verdict.OK, Watched: true, WrongValues: 10, WrongValue: f,
+		Channels: []channelState{{Route: "measurements", State: verdict.OK}}}
+	a.round([]fleetDevice{wrong}, t0)
+	ts := a.round([]fleetDevice{wrong}, t0.Add(6*time.Minute))
+	if len(ts) != 1 || ts[0].State != "wrong" || ts[0].Title() != "energy-storage: dev-00044 sends wrong values at normaliser (measurements)" {
+		t.Fatalf("%+v", ts)
+	}
+	if !strings.Contains(ts[0].Text(), "temperature_k does not follow its confirmed mapping temperature_k = temp_c + 273.15") {
+		t.Errorf("text %q", ts[0].Text())
+	}
+	// The watch ending is not the values being right.
+	unwatched := fleetDevice{Device: "dev-00044", State: verdict.OK, Channels: wrong.Channels}
+	if ts := a.round([]fleetDevice{unwatched}, t0.Add(7*time.Minute)); len(ts) != 0 {
+		t.Fatalf("resolved by the watch ending: %+v", ts)
+	}
+	right := unwatched
+	right.Watched = true
+	if ts := a.round([]fleetDevice{right}, t0.Add(8*time.Minute)); len(ts) != 1 || ts[0].Event != "resolved" || !strings.Contains(ts[0].Title(), "values right again") {
+		t.Fatalf("right again: %+v", ts)
+	}
+}
+
+func TestASilenceHoldsAStopUntilItEnds(t *testing.T) {
+	t0 := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
+	a := testAlerter(t, t0.Add(-time.Hour))
+	a.silent = []silence{
+		{ID: "s1", Devices: "EMS00000*", From: t0, Until: t0.Add(30 * time.Minute)},
+		// A maintenance window later on, for another device.
+		{ID: "s2", Devices: "EMS0000099", Channel: "status", From: t0.Add(2 * time.Hour), Until: t0.Add(3 * time.Hour)},
+	}
+	stopped := stoppedAt("EMS0000042", "measurements", "mqtt:fleet/+/telemetry", "mqtt-kafka-bridge")
+	a.round([]fleetDevice{stopped}, t0)
+	if ts := a.round([]fleetDevice{stopped}, t0.Add(10*time.Minute)); len(ts) != 0 {
+		t.Fatalf("told while silenced: %+v", ts)
+	}
+	// The silence ends and the stop still lasts: told at once.
+	ts := a.round([]fleetDevice{stopped}, t0.Add(31*time.Minute))
+	if len(ts) != 1 || ts[0].Event != "stopped" || !ts[0].Since.Equal(t0) {
+		t.Fatalf("after the silence: %+v", ts)
+	}
+	for _, c := range []struct {
+		sl      silence
+		dev, ch string
+		at      time.Time
+		want    bool
+	}{
+		{a.silent[1], "EMS0000099", "status", t0.Add(150 * time.Minute), true},
+		{a.silent[1], "EMS0000099", "measurements", t0.Add(150 * time.Minute), false},
+		{a.silent[1], "EMS0000099", "measurements, status", t0.Add(150 * time.Minute), true},
+		{a.silent[1], "EMS0000099", "status", t0.Add(time.Hour), false},
+		{silence{Devices: "*", Until: t0.Add(time.Hour)}, "tap", "", t0, true},
+		{silence{Devices: "plant/edge-2/*", Until: t0.Add(time.Hour)}, "plant/edge-2/pump-3", "", t0, true},
+	} {
+		if got := c.sl.holds(c.dev, c.ch, c.at); got != c.want {
+			t.Errorf("%+v holds %s %q at %s = %v", c.sl, c.dev, c.ch, c.at, got)
+		}
+	}
+}

@@ -184,6 +184,21 @@ var schema = []string{
 		SpanAttributes['hopwake.message.type'] AS message_type
 	FROM otel_traces
 	WHERE SpanAttributes['hopwake.payload'] != ''`,
+	// Silences of alerts (HW-111); every change is a row, the newest counts.
+	`CREATE TABLE IF NOT EXISTS silences (
+		tenant LowCardinality(String),
+		id String,
+		devices String,
+		channel String,
+		start DateTime64(3),
+		until DateTime64(3),
+		by String,
+		note String,
+		removed UInt8,
+		at DateTime64(3)
+	) ENGINE = MergeTree
+	ORDER BY (tenant, id, at)
+	TTL toDateTime(at) + INTERVAL 90 DAY`,
 	// Aggregated outputs and how to find the readings behind them.
 	`CREATE TABLE IF NOT EXISTS window_records (
 		tenant LowCardinality(String),
@@ -894,6 +909,7 @@ type fleetDevice struct {
 	ShapeChanged bool                 `json:"shape_changed"`          // more than one payload shape at a hop in the window
 	Invalid      uint64               `json:"invalid,omitempty"`      // hop events that broke a declared schema in the window
 	WrongValues  int                  `json:"wrong_values,omitempty"` // watched readings that broke a confirmed mapping
+	WrongValue   *finding             `json:"wrong_value,omitempty"`  // the first such mapping, for alerts
 	Watched      bool                 `json:"watched,omitempty"`
 	Channels     []channelState       `json:"channels,omitempty"`      // one per route the device's readings follow
 	Kind         string               `json:"kind,omitempty"`          // the device's profile, unless base
@@ -1068,7 +1084,7 @@ func (s *server) fleetView(ctx context.Context, window time.Duration) (map[strin
 		return nil, err
 	}
 	// Only watched devices have payloads, so only they can break a mapping.
-	wrong, watchedNow := map[string]int{}, map[string]bool{}
+	wrong, watchedNow, firstWrong := map[string]int{}, map[string]bool{}, map[string]*finding{}
 	ws, err := s.activeWatches(ctx, "")
 	if err != nil {
 		return nil, err
@@ -1081,6 +1097,10 @@ func (s *server) fleetView(ctx context.Context, window time.Duration) (map[strin
 		}
 		for _, f := range fs {
 			wrong[wd.Device] += f.Broken
+			if f.Broken > 0 && firstWrong[wd.Device] == nil {
+				ff := f
+				firstWrong[wd.Device] = &ff
+			}
 		}
 	}
 	// When each device last sent each type, over the whole retention: an
@@ -1151,7 +1171,7 @@ func (s *server) fleetView(ctx context.Context, window time.Duration) (map[strin
 			}
 		}
 		best.LastSeen, best.Expected, best.ShapeChanged, best.Invalid = all, expected[device], changed[device], invalid[device]
-		best.WrongValues, best.Watched, best.Channels = wrong[device], watchedNow[device], channels
+		best.WrongValues, best.WrongValue, best.Watched, best.Channels = wrong[device], firstWrong[device], watchedNow[device], channels
 		if kind.Name != journey.Base.Name {
 			best.Kind = kind.Name
 		}
@@ -1857,6 +1877,9 @@ func projectMux(s *server, g *guard, static http.Handler) *http.ServeMux {
 	mux.HandleFunc("GET /api/mappings", g.need(s.mappings, access.Viewer))
 	mux.HandleFunc("GET /api/windows", g.need(s.windows, access.Viewer))
 	mux.HandleFunc("GET /api/windows/{key}/{start}", g.need(s.windowDetail, access.Viewer))
+	mux.HandleFunc("GET /api/silences", g.need(s.silences, access.Viewer))
+	mux.HandleFunc("POST /api/silences", g.need(s.silence, access.Watcher))
+	mux.HandleFunc("DELETE /api/silences/{id}", g.need(s.unsilence, access.Watcher))
 	mux.HandleFunc("POST /api/devices/{device}/watch", g.need(s.watch, access.Watcher))
 	mux.HandleFunc("DELETE /api/devices/{device}/watch", g.need(s.unwatch, access.Watcher))
 	return mux
