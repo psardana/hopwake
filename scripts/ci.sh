@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Every check Hopwake has, in one command, run locally before changes land.
 #
-#   scripts/ci.sh            everything: Go, the page, scripts, Compose files,
-#                            blocked words, and every hook in every language
+#   scripts/ci.sh            everything: Go, the journey service's queries on
+#                            ClickHouse (Docker), the page, scripts, Compose
+#                            files, blocked words, and every hook in every language
 #   scripts/ci.sh --quick    the same without the hooks in other languages
 #                            (about fifteen seconds)
 #   scripts/ci.sh --images   everything, and builds the Docker images too
@@ -55,6 +56,11 @@ check "go: vet" sh -c 'go vet $(go list ./... | grep -v /scenarios/)'
 check "go: tests" sh -c 'go test -count=1 $(go list ./... | grep -v /scenarios/)'
 check "go: tests with the race detector" sh -c 'go test -race -count=1 ./internal/... ./cmd/...'
 check "go: builds every command" go build -o /dev/null ./cmd/...
+# The journey service's queries against a throwaway ClickHouse in Docker
+# (cmd/journey/db_test.go); skipped by plain go test.
+if ! $quick; then
+  check "journey: queries on ClickHouse" sh -c 'HOPWAKE_DB_TESTS=require go test -count=1 -run "^TestDB" ./cmd/journey'
+fi
 
 # The journey view and the projects overview: their scripts must parse.
 check "page: script parses" node -e '
