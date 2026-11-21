@@ -33,6 +33,31 @@ the page does, and sends on changes.
 - What was told is kept in the `alerts` table for 30 days, so a restarted
   journey service neither repeats an alert nor forgets to resolve one.
 
+- **Wrong values.** While a device is watched, its readings are checked
+  against the mappings confirmed in the rules file. When they break one, that
+  is told as `"state": "wrong"`, naming the field and the mapping it should
+  follow. It resolves only while the device is still watched and its readings
+  follow the mapping again: a watch that ends is not the values being right.
+
+## Silences and maintenance windows
+
+A silence keeps alerts quiet for devices matching a pattern (`EMS0000042`,
+`EMS00000*`, `plant/edge-2/*`, or `*` for all, including the tap), on every
+channel or one, from now or from a later time (a maintenance window), for up
+to 30 days. A stop a silence holds back is told when the silence ends, if it
+still lasts; resolves are always told.
+
+From a device's page, **Silence alerts** silences that device for 8 hours, and
+shows a silence that covers it. With the API (the `watcher` role):
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"devices":"EMS00000*","channel":"measurements","from":"2026-11-22T02:00:00Z","minutes":120,"note":"firmware rollout"}' \
+  https://hopwake.example.org/p/energy-storage/api/silences
+curl -H "Authorization: Bearer $TOKEN" https://hopwake.example.org/p/energy-storage/api/silences
+curl -X DELETE -H "Authorization: Bearer $TOKEN" https://hopwake.example.org/p/energy-storage/api/silences/<id>
+```
+
 ## Setting it up
 
 In the project's rules file:
@@ -81,8 +106,9 @@ The links in messages start from `HOPWAKE_PUBLIC_URL`.
 }
 ```
 
-`event` is `stopped` or `resolved`; `state` is `stopped`, `silent` or
-`blind` (the tap, not a device);
+`event` is `stopped` or `resolved`; `state` is `stopped`, `silent`,
+`wrong` (values that break a confirmed mapping) or `blind` (the tap, not a
+device);
 `reason` is present when Hopwake knows why (a schema break with its message,
 or a service rejecting the readings).
 

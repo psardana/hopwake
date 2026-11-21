@@ -15,5 +15,8 @@ The journey service's API, served per project at `/p/<project>/api/…` (and at 
 | `GET :8090/api/aliases` | The alias pairs learned from teaching marks (taps and hooks read this) |
 | `GET :8090/api/watches` | The devices watched now (taps read this) |
 | `GET :8090/api/projects` | The projects the caller may see |
+| `GET :8090/api/silences` | Alert silences that have not ended, current and planned |
+| `POST :8090/api/silences` | Silence alerts: `{"devices", "channel", "from", "minutes", "note"}` (watcher) |
+| `DELETE :8090/api/silences/{id}` | End a silence now (watcher) |
 
 The lists taps and hooks poll (aliases, watches, capture) are answered from a copy at most 2 seconds old.
