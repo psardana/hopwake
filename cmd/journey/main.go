@@ -963,11 +963,18 @@ func (s *server) fleetView(ctx context.Context, window time.Duration) (map[strin
 	}
 	last := map[string]map[string]time.Time{}             // device → hop → last seen, any type
 	typed := map[string]map[string]map[string]time.Time{} // device → type → hop → last seen
+	ignoredOnly := map[string]bool{}                      // devices seen with ignored types
 	for rows.Next() {
 		var device, hopName, msgType string
 		var at time.Time
 		if err := rows.Scan(&device, &hopName, &msgType, &at); err != nil {
 			return nil, err
+		}
+		if msgType != "" && msgType != counterType && s.rules.Ignored(msgType) {
+			// Not readings (Sparkplug births and deaths, for one): they make
+			// no device a reading went missing from.
+			ignoredOnly[device] = true // kept only if it also sent a type a route follows
+			continue
 		}
 		if last[device] == nil {
 			last[device] = map[string]time.Time{}
@@ -989,6 +996,18 @@ func (s *server) fleetView(ctx context.Context, window time.Duration) (map[strin
 		}
 		if at.After(typed[device][msgType][hopName]) {
 			typed[device][msgType][hopName] = at
+		}
+	}
+	// A device that sent only ignored types (an edge node's own births) is
+	// not a device of any route, unless the fleet list expects it.
+	expectedSet := map[string]bool{}
+	for _, d := range s.expected {
+		expectedSet[d] = true
+	}
+	for d := range ignoredOnly {
+		if len(typed[d]) == 0 && !expectedSet[d] {
+			delete(last, d)
+			delete(typed, d)
 		}
 	}
 	unrouted := unroutedTypes(s.rules, typed)
