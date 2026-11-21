@@ -1,0 +1,2 @@
+# The devices that should report, one per line, so a device that never does
+# shows as a problem rather than as absent. Leave empty to judge only devices seen.

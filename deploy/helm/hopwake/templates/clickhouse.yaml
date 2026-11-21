@@ -1,0 +1,55 @@
+{{- if .Values.clickhouse.enabled }}
+{{- $c := dict "root" . "component" "clickhouse" }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-clickhouse
+  labels: {{- include "hopwake.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "hopwake.select" $c | nindent 4 }}
+  ports: [{name: native, port: 9000, targetPort: 9000}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ .Release.Name }}-clickhouse
+  labels: {{- include "hopwake.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ .Release.Name }}-clickhouse
+  replicas: 1
+  selector:
+    matchLabels: {{- include "hopwake.select" $c | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "hopwake.select" $c | nindent 8 }}
+    spec:
+      containers:
+        - name: clickhouse
+          image: {{ .Values.clickhouse.image }}
+          env:
+            - {name: CLICKHOUSE_DB, value: hopwake}
+            - {name: CLICKHOUSE_USER, value: hopwake}
+            - {name: CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT, value: "1"}
+            - {name: CLICKHOUSE_PASSWORD, valueFrom: {secretKeyRef: {name: {{ include "hopwake.secret" . }}, key: clickhouse-admin-password}}}
+            - {name: CLICKHOUSE_COLLECTOR_PASSWORD, valueFrom: {secretKeyRef: {name: {{ include "hopwake.secret" . }}, key: clickhouse-collector-password}}}
+            - {name: CLICKHOUSE_JOURNEY_PASSWORD, valueFrom: {secretKeyRef: {name: {{ include "hopwake.secret" . }}, key: clickhouse-journey-password}}}
+          ports: [{containerPort: 9000, name: native}]
+          readinessProbe:
+            exec: {command: ["sh", "-c", "clickhouse-client --user hopwake --password \"$CLICKHOUSE_PASSWORD\" -q 'SELECT 1'"]}
+            periodSeconds: 5
+          resources: {{- toYaml .Values.clickhouse.resources | nindent 12 }}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/clickhouse}
+            - {name: init, mountPath: /docker-entrypoint-initdb.d}
+      volumes:
+        - name: init
+          configMap: {name: {{ .Release.Name }}-clickhouse-init, defaultMode: 0755}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with .Values.clickhouse.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources: {requests: {storage: {{ .Values.clickhouse.storage }}}}
+{{- end }}

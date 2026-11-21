@@ -1,0 +1,39 @@
+{{- $c := dict "root" . "component" "collector" }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-collector
+  labels: {{- include "hopwake.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.collector.service.type }}
+  selector: {{- include "hopwake.select" $c | nindent 4 }}
+  ports: [{name: otlp-http, port: {{ .Values.collector.service.port }}, targetPort: 4318}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-collector
+  labels: {{- include "hopwake.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{- include "hopwake.select" $c | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "hopwake.select" $c | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/config.yaml") . | sha256sum }}
+    spec:
+      containers:
+        - name: collector
+          image: {{ .Values.collector.image }}
+          args: ["--config=/etc/hopwake/collector.yaml"]
+          env:
+            - {name: HOPWAKE_WRITER_TOKEN, valueFrom: {secretKeyRef: {name: {{ include "hopwake.secret" . }}, key: machine-token}}}
+            - {name: CLICKHOUSE_COLLECTOR_PASSWORD, valueFrom: {secretKeyRef: {name: {{ include "hopwake.secret" . }}, key: clickhouse-collector-password}}}
+          ports: [{containerPort: 4318, name: otlp-http}]
+          resources: {{- toYaml .Values.collector.resources | nindent 12 }}
+          volumeMounts: [{name: config, mountPath: /etc/hopwake}]
+      volumes:
+        - name: config
+          configMap: {name: {{ .Release.Name }}-collector}

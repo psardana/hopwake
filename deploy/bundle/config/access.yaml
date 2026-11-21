@@ -1,0 +1,9 @@
+# Who may do what (docs/access.md). Nothing is open without an entry here.
+projects:
+  my-fleet:                               # the tenant in rules.yaml
+    viewers:  [user:you@example.org]      # or group:<id or e-mail> with HOPWAKE_OIDC_GROUPS
+    watchers: [user:you@example.org]      # may also turn payload capture on and off
+tokens:
+  # The machine token in .env (HOPWAKE_MACHINE_TOKEN), kept only as its SHA-256:
+  #   printf %s "$HOPWAKE_MACHINE_TOKEN" | shasum -a 256
+  - {name: taps-and-hooks, projects: [my-fleet], roles: [writer, tap], sha256: "0000000000000000000000000000000000000000000000000000000000000000"}

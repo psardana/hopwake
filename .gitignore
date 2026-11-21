@@ -21,3 +21,4 @@
 # dependencies
 node_modules/
 .sim-step.yaml
+dist/

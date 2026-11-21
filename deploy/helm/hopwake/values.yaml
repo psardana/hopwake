@@ -1,0 +1,80 @@
+# Hopwake on Kubernetes. Everything a running Hopwake needs: the store
+# (ClickHouse), an OpenTelemetry Collector, the tap and the journey service.
+# See deploy/helm/README.md.
+
+image:
+  registry: ghcr.io/psardana
+  tag: ""            # default: the chart's appVersion
+  pullPolicy: IfNotPresent
+
+# The project: what to follow, who may see it, which devices should report.
+# Give the files here, or name a ConfigMap holding rules.yaml, access.yaml,
+# fleet.txt (and any protos/schemas/profiles files) in existingConfigMap.
+config:
+  existingConfigMap: ""
+  rules: |
+    tenant: my-fleet
+    sources:
+      - {name: devices, kind: mqtt, match: plant/+/+/telemetry, device_from_topic: plant/+/{device}/telemetry, seq_field: seq}
+    route:
+      - hop: mqtt:plant/+/+/telemetry
+    redact: []
+  access: |
+    projects:
+      my-fleet:
+        viewers: [user:you@example.org]
+        watchers: [user:you@example.org]
+    tokens:
+      - {name: taps-and-hooks, projects: [my-fleet], roles: [writer, tap], sha256: "0000000000000000000000000000000000000000000000000000000000000000"}
+  fleet: ""
+
+# Secrets: name an existing Secret with these keys, or let the chart make one
+# from secretValues (fine for a trial; use your secret store in production).
+#   machine-token, session-key, oidc-client-secret, clickhouse-admin-password,
+#   clickhouse-collector-password, clickhouse-journey-password,
+#   and the tap's broker credentials: mqtt-password, kafka-password (optional)
+existingSecret: ""
+secretValues: {}
+
+publicURL: https://hopwake.example.org
+oidc:
+  issuer: ""
+  clientID: ""
+  userClaim: email
+  groups: claim      # claim | entra | google
+  scopes: ""
+
+tap:
+  replicas: 1
+  mqtt: {url: "", user: "", clientID: "", share: ""}
+  kafka: {brokers: "", sasl: "", user: "", tls: false, group: ""}
+  sample: 1
+  env: {}            # any other TAP_* setting (docs/tap.md)
+  resources: {requests: {cpu: 250m, memory: 256Mi}}
+
+journey:
+  retention: 30d
+  rawRetention: 1d
+  payloadRetention: 24h
+  env: {}            # alert channels and other HOPWAKE_* settings (docs/alerts.md)
+  resources: {requests: {cpu: 100m, memory: 128Mi}}
+  service: {type: ClusterIP, port: 8090}
+  ingress:
+    enabled: false
+    className: ""
+    host: hopwake.example.org
+    tls: []          # [{secretName: hopwake-tls, hosts: [hopwake.example.org]}]
+    annotations: {}
+
+collector:
+  image: otel/opentelemetry-collector-contrib:0.164.0
+  service: {type: ClusterIP, port: 4318}   # hooks send their marks here
+  resources: {requests: {cpu: 100m, memory: 128Mi}}
+
+clickhouse:
+  enabled: true      # false: use an existing ClickHouse at externalAddress
+  image: clickhouse/clickhouse-server:24.8
+  externalAddress: ""
+  storage: 20Gi
+  storageClass: ""
+  resources: {requests: {cpu: 500m, memory: 1Gi}}

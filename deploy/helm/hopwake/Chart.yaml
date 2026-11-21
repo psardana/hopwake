@@ -1,0 +1,9 @@
+apiVersion: v2
+name: hopwake
+description: Follow each device's data through every hop of an IoT pipeline, and see where a reading stopped and why.
+type: application
+version: 0.1.0
+appVersion: "dev"
+home: https://github.com/psardana/hopwake
+sources: [https://github.com/psardana/hopwake]
+keywords: [iot, mqtt, kafka, tracing, opentelemetry, observability]

@@ -1,0 +1,141 @@
+# Hopwake, installed beside your pipeline from published images.
+#
+#   cp .env.example .env        then fill it in
+#   edit config/rules.yaml, config/access.yaml and config/fleet.txt
+#   docker compose up -d
+#
+# Hopwake reaches your broker and Kafka at the addresses in .env, read-only.
+# Hooks in your services send their marks to this machine's port 4318, and
+# people open the journey view on port 8090 (put HTTPS in front of it).
+name: hopwake
+
+x-image: &image
+  restart: unless-stopped
+
+services:
+  clickhouse:
+    <<: *image
+    image: clickhouse/clickhouse-server:24.8
+    environment:
+      CLICKHOUSE_DB: hopwake
+      CLICKHOUSE_USER: hopwake
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_ADMIN_PASSWORD:?set CLICKHOUSE_ADMIN_PASSWORD in .env}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+      CLICKHOUSE_COLLECTOR_PASSWORD: ${CLICKHOUSE_COLLECTOR_PASSWORD:?set CLICKHOUSE_COLLECTOR_PASSWORD in .env}
+      CLICKHOUSE_JOURNEY_PASSWORD: ${CLICKHOUSE_JOURNEY_PASSWORD:?set CLICKHOUSE_JOURNEY_PASSWORD in .env}
+    volumes:
+      - ./clickhouse-init.sh:/docker-entrypoint-initdb.d/hopwake-users.sh:ro
+      - clickhouse:/var/lib/clickhouse
+    ulimits:
+      nofile: { soft: 262144, hard: 262144 }
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --user hopwake --password \"$$CLICKHOUSE_PASSWORD\" -q 'SELECT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  collector:
+    <<: *image
+    image: otel/opentelemetry-collector-contrib:0.164.0
+    command: ["--config=/etc/hopwake/collector.yaml"]
+    volumes:
+      - ./collector.yaml:/etc/hopwake/collector.yaml:ro
+    environment:
+      HOPWAKE_WRITER_TOKEN: ${HOPWAKE_MACHINE_TOKEN:?set HOPWAKE_MACHINE_TOKEN in .env}
+      CLICKHOUSE_COLLECTOR_USER: hopwake_collector
+      CLICKHOUSE_COLLECTOR_PASSWORD: ${CLICKHOUSE_COLLECTOR_PASSWORD}
+    ports:
+      - "${HOPWAKE_OTLP_PORT:-4318}:4318"
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+
+  tap:
+    <<: *image
+    image: ${HOPWAKE_IMAGES:-ghcr.io/psardana}/hopwake-tap:${HOPWAKE_VERSION:-latest}
+    environment:
+      TAP_RULES: /etc/hopwake/config/rules.yaml
+      TAP_MQTT: ${TAP_MQTT:-}
+      TAP_MQTT_USER: ${TAP_MQTT_USER:-}
+      TAP_MQTT_PASSWORD: ${TAP_MQTT_PASSWORD:-}
+      TAP_MQTT_CA: ${TAP_MQTT_CA:-}
+      TAP_MQTT_CERT: ${TAP_MQTT_CERT:-}
+      TAP_MQTT_KEY: ${TAP_MQTT_KEY:-}
+      TAP_MQTT_CLIENT_ID: ${TAP_MQTT_CLIENT_ID:-}
+      TAP_MQTT_SHARE: ${TAP_MQTT_SHARE:-}
+      TAP_KAFKA: ${TAP_KAFKA:-}
+      TAP_KAFKA_SASL: ${TAP_KAFKA_SASL:-}
+      TAP_KAFKA_USER: ${TAP_KAFKA_USER:-}
+      TAP_KAFKA_PASSWORD: ${TAP_KAFKA_PASSWORD:-}
+      TAP_KAFKA_TLS: ${TAP_KAFKA_TLS:-}
+      TAP_KAFKA_CA: ${TAP_KAFKA_CA:-}
+      TAP_KAFKA_CERT: ${TAP_KAFKA_CERT:-}
+      TAP_KAFKA_KEY: ${TAP_KAFKA_KEY:-}
+      TAP_GROUP: ${TAP_GROUP:-}
+      TAP_EVENTHUB: ${TAP_EVENTHUB:-}
+      TAP_EVENTHUB_GROUP: ${TAP_EVENTHUB_GROUP:-}
+      TAP_KINESIS_REGION: ${TAP_KINESIS_REGION:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      TAP_SAMPLE: ${TAP_SAMPLE:-1}
+      TAP_CONTROL: http://journey:8090
+      TAP_TOKEN: ${HOPWAKE_MACHINE_TOKEN}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
+    volumes:
+      - ./config:/etc/hopwake/config:ro
+    depends_on:
+      - collector
+
+  ingest:
+    <<: *image
+    image: ${HOPWAKE_IMAGES:-ghcr.io/psardana}/hopwake-ingest:${HOPWAKE_VERSION:-latest}
+    profiles: [ingest]  # only for services that already trace with OpenTelemetry (spans: in the rules)
+    environment:
+      INGEST_RULES: /etc/hopwake/config/rules.yaml
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
+      HOPWAKE_ACCESS: /etc/hopwake/config/access.yaml
+      INGEST_TOKEN: ${HOPWAKE_MACHINE_TOKEN}
+    volumes:
+      - ./config:/etc/hopwake/config:ro
+    ports:
+      - "${HOPWAKE_INGEST_PORT:-4319}:4319"
+    depends_on:
+      - collector
+
+  journey:
+    <<: *image
+    image: ${HOPWAKE_IMAGES:-ghcr.io/psardana}/hopwake-journey:${HOPWAKE_VERSION:-latest}
+    environment:
+      JOURNEY_RULES: /etc/hopwake/config/rules.yaml
+      JOURNEY_FLEET: ${JOURNEY_FLEET:-/etc/hopwake/config/fleet.txt}
+      JOURNEY_PROJECTS: ${JOURNEY_PROJECTS:-}
+      JOURNEY_CLICKHOUSE: clickhouse:9000
+      JOURNEY_USER: hopwake_journey
+      JOURNEY_PASSWORD: ${CLICKHOUSE_JOURNEY_PASSWORD}
+      HOPWAKE_ACCESS: /etc/hopwake/config/access.yaml
+      HOPWAKE_PUBLIC_URL: ${HOPWAKE_PUBLIC_URL:?set HOPWAKE_PUBLIC_URL in .env}
+      HOPWAKE_SESSION_KEY: ${HOPWAKE_SESSION_KEY:?set HOPWAKE_SESSION_KEY in .env}
+      HOPWAKE_OIDC_ISSUER: ${HOPWAKE_OIDC_ISSUER:-}
+      HOPWAKE_OIDC_CLIENT_ID: ${HOPWAKE_OIDC_CLIENT_ID:-}
+      HOPWAKE_OIDC_CLIENT_SECRET: ${HOPWAKE_OIDC_CLIENT_SECRET:-}
+      HOPWAKE_OIDC_USER_CLAIM: ${HOPWAKE_OIDC_USER_CLAIM:-email}
+      HOPWAKE_OIDC_GROUPS: ${HOPWAKE_OIDC_GROUPS:-claim}
+      HOPWAKE_OIDC_SCOPES: ${HOPWAKE_OIDC_SCOPES:-}
+      HOPWAKE_GOOGLE_GROUPS_KEY: ${HOPWAKE_GOOGLE_GROUPS_KEY:-}
+      HOPWAKE_ALERT_WEBHOOK_URL: ${HOPWAKE_ALERT_WEBHOOK_URL:-}
+      HOPWAKE_ALERT_SLACK_URL: ${HOPWAKE_ALERT_SLACK_URL:-}
+      HOPWAKE_ALERT_TEAMS_URL: ${HOPWAKE_ALERT_TEAMS_URL:-}
+      HOPWAKE_SMTP_URL: ${HOPWAKE_SMTP_URL:-}
+      HOPWAKE_RETENTION: ${HOPWAKE_RETENTION:-30d}
+      HOPWAKE_RAW_RETENTION: ${HOPWAKE_RAW_RETENTION:-1d}
+      HOPWAKE_PAYLOAD_RETENTION: ${HOPWAKE_PAYLOAD_RETENTION:-24h}
+    volumes:
+      - ./config:/etc/hopwake/config:ro
+    ports:
+      - "${HOPWAKE_HTTP_PORT:-8090}:8090"
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+
+volumes:
+  clickhouse:

@@ -1,0 +1,46 @@
+{{- $c := dict "root" . "component" "tap" }}
+{{- $t := .Values.tap }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-tap
+  labels: {{- include "hopwake.labels" . | nindent 4 }}
+spec:
+  replicas: {{ $t.replicas }}
+  selector:
+    matchLabels: {{- include "hopwake.select" $c | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "hopwake.select" $c | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/config.yaml") . | sha256sum }}
+    spec:
+      containers:
+        - name: tap
+          image: {{ include "hopwake.image" (dict "root" . "cmd" "tap") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - {name: TAP_RULES, value: /etc/hopwake/config/rules.yaml}
+            - {name: TAP_CONTROL, value: "http://{{ .Release.Name }}-journey:{{ .Values.journey.service.port }}"}
+            - {name: TAP_TOKEN, valueFrom: {secretKeyRef: {name: {{ include "hopwake.secret" . }}, key: machine-token}}}
+            - {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://{{ .Release.Name }}-collector:{{ .Values.collector.service.port }}"}
+            - {name: TAP_MQTT, value: {{ $t.mqtt.url | quote }}}
+            - {name: TAP_MQTT_USER, value: {{ $t.mqtt.user | quote }}}
+            - {name: TAP_MQTT_PASSWORD, valueFrom: {secretKeyRef: {name: {{ include "hopwake.secret" . }}, key: mqtt-password, optional: true}}}
+            - {name: TAP_MQTT_CLIENT_ID, value: {{ $t.mqtt.clientID | quote }}}
+            - {name: TAP_MQTT_SHARE, value: {{ $t.mqtt.share | quote }}}
+            - {name: TAP_KAFKA, value: {{ $t.kafka.brokers | quote }}}
+            - {name: TAP_KAFKA_SASL, value: {{ $t.kafka.sasl | quote }}}
+            - {name: TAP_KAFKA_USER, value: {{ $t.kafka.user | quote }}}
+            - {name: TAP_KAFKA_PASSWORD, valueFrom: {secretKeyRef: {name: {{ include "hopwake.secret" . }}, key: kafka-password, optional: true}}}
+            - {name: TAP_KAFKA_TLS, value: {{ ternary "true" "" $t.kafka.tls | quote }}}
+            - {name: TAP_GROUP, value: {{ $t.kafka.group | quote }}}
+            - {name: TAP_SAMPLE, value: {{ $t.sample | quote }}}
+            {{- range $k, $v := $t.env }}
+            - {name: {{ $k }}, value: {{ $v | quote }}}
+            {{- end }}
+          resources: {{- toYaml $t.resources | nindent 12 }}
+          volumeMounts: [{name: config, mountPath: /etc/hopwake/config}]
+      volumes:
+        - name: config
+          configMap: {name: {{ include "hopwake.config" . }}}

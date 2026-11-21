@@ -116,3 +116,9 @@ func TestGroupsMatchWithoutCaseAndOnlyNamedOnesAreKept(t *testing.T) {
 		}
 	}
 }
+
+func TestBundleExampleLoads(t *testing.T) {
+	if _, err := Load("../../deploy/bundle/config/access.yaml"); err != nil {
+		t.Fatal(err)
+	}
+}

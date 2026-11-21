@@ -1,0 +1,7 @@
+Hopwake is starting in {{ .Release.Namespace }}.
+
+  The journey view: {{ .Values.publicURL }}  (service {{ .Release.Name }}-journey:{{ .Values.journey.service.port }})
+  Hooks send marks to: http://{{ .Release.Name }}-collector.{{ .Release.Namespace }}:{{ .Values.collector.service.port }}
+  with HOPWAKE_API={{ .Values.publicURL }} and the machine token.
+
+  Is the tap reading?   kubectl logs -n {{ .Release.Namespace }} deploy/{{ .Release.Name }}-tap

@@ -1,0 +1,56 @@
+{{- if not .Values.config.existingConfigMap }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-config
+  labels: {{- include "hopwake.labels" . | nindent 4 }}
+data:
+  rules.yaml: {{ required "config.rules is needed" .Values.config.rules | quote }}
+  access.yaml: {{ required "config.access is needed" .Values.config.access | quote }}
+  fleet.txt: {{ .Values.config.fleet | quote }}
+{{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-collector
+  labels: {{- include "hopwake.labels" . | nindent 4 }}
+data:
+  collector.yaml: |
+    # Stock OpenTelemetry Collector: hop events in over OTLP, out to ClickHouse;
+    # only senders with the machine token get in (ADR 0032).
+    extensions:
+      bearertokenauth:
+        tokens: ["${env:HOPWAKE_WRITER_TOKEN}"]
+    receivers:
+      otlp:
+        protocols:
+          http: {endpoint: "0.0.0.0:4318", auth: {authenticator: bearertokenauth}}
+          grpc: {endpoint: "0.0.0.0:4317", auth: {authenticator: bearertokenauth}}
+    processors:
+      batch: {timeout: 2s, send_batch_size: 5000}
+    exporters:
+      clickhouse:
+        endpoint: tcp://{{ include "hopwake.clickhouse" . }}?dial_timeout=10s
+        database: hopwake
+        username: hopwake_collector
+        password: ${env:CLICKHOUSE_COLLECTOR_PASSWORD}
+        traces_table_name: otel_traces
+        create_schema: true
+        ttl: 72h
+        timeout: 10s
+        retry_on_failure: {enabled: true, initial_interval: 2s, max_interval: 30s}
+    service:
+      extensions: [bearertokenauth]
+      pipelines:
+        traces: {receivers: [otlp], processors: [batch], exporters: [clickhouse]}
+{{- if .Values.clickhouse.enabled }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-clickhouse-init
+  labels: {{- include "hopwake.labels" . | nindent 4 }}
+data:
+  hopwake-users.sh: {{ .Files.Get "files/clickhouse-init.sh" | quote }}
+{{- end }}

@@ -234,7 +234,7 @@ route:
 // Every rules file the repository ships must load.
 func TestShippedRulesLoad(t *testing.T) {
 	var files []string
-	for _, g := range []string{"../../reference/*rules.yaml", "../../reference/*/*rules.yaml", "../../reference/*/*/*rules.yaml"} {
+	for _, g := range []string{"../../reference/*rules.yaml", "../../reference/*/*rules.yaml", "../../reference/*/*/*rules.yaml", "../../deploy/bundle/config/rules.yaml"} {
 		m, _ := filepath.Glob(g)
 		files = append(files, m...)
 	}

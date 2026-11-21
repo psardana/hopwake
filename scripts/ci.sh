@@ -79,6 +79,10 @@ if command -v shellcheck >/dev/null; then
   check "scripts: shellcheck" sh -c 'shellcheck -S warning $(git ls-files "*.sh")'
 fi
 
+if command -v helm >/dev/null; then
+  check "helm: chart renders" sh -c 'helm lint deploy/helm/hopwake --strict --set secretValues.machine-token=t,secretValues.session-key=k,secretValues.clickhouse-admin-password=a,secretValues.clickhouse-collector-password=c,secretValues.clickhouse-journey-password=j >/dev/null && helm template t deploy/helm/hopwake --set existingSecret=s >/dev/null'
+fi
+
 check "compose: files are valid" sh -c '
   for f in $(git ls-files "*compose.yaml"); do
     # Validating starts nothing, so a licence the file asks for is declined

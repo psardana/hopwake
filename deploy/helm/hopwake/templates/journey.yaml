@@ -1,0 +1,86 @@
+{{- $c := dict "root" . "component" "journey" }}
+{{- $j := .Values.journey }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-journey
+  labels: {{- include "hopwake.labels" . | nindent 4 }}
+spec:
+  type: {{ $j.service.type }}
+  selector: {{- include "hopwake.select" $c | nindent 4 }}
+  ports: [{name: http, port: {{ $j.service.port }}, targetPort: 8090}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-journey
+  labels: {{- include "hopwake.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{- include "hopwake.select" $c | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "hopwake.select" $c | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/config.yaml") . | sha256sum }}
+    spec:
+      containers:
+        - name: journey
+          image: {{ include "hopwake.image" (dict "root" . "cmd" "journey") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - {name: JOURNEY_RULES, value: /etc/hopwake/config/rules.yaml}
+            - {name: JOURNEY_FLEET, value: /etc/hopwake/config/fleet.txt}
+            - {name: JOURNEY_CLICKHOUSE, value: {{ include "hopwake.clickhouse" . | quote }}}
+            - {name: JOURNEY_USER, value: hopwake_journey}
+            - {name: JOURNEY_PASSWORD, valueFrom: {secretKeyRef: {name: {{ include "hopwake.secret" . }}, key: clickhouse-journey-password}}}
+            - {name: HOPWAKE_ACCESS, value: /etc/hopwake/config/access.yaml}
+            - {name: HOPWAKE_PUBLIC_URL, value: {{ .Values.publicURL | quote }}}
+            - {name: HOPWAKE_SESSION_KEY, valueFrom: {secretKeyRef: {name: {{ include "hopwake.secret" . }}, key: session-key}}}
+            - {name: HOPWAKE_OIDC_ISSUER, value: {{ .Values.oidc.issuer | quote }}}
+            - {name: HOPWAKE_OIDC_CLIENT_ID, value: {{ .Values.oidc.clientID | quote }}}
+            - {name: HOPWAKE_OIDC_CLIENT_SECRET, valueFrom: {secretKeyRef: {name: {{ include "hopwake.secret" . }}, key: oidc-client-secret, optional: true}}}
+            - {name: HOPWAKE_OIDC_USER_CLAIM, value: {{ .Values.oidc.userClaim | quote }}}
+            - {name: HOPWAKE_OIDC_GROUPS, value: {{ .Values.oidc.groups | quote }}}
+            - {name: HOPWAKE_OIDC_SCOPES, value: {{ .Values.oidc.scopes | quote }}}
+            - {name: HOPWAKE_RETENTION, value: {{ $j.retention | quote }}}
+            - {name: HOPWAKE_RAW_RETENTION, value: {{ $j.rawRetention | quote }}}
+            - {name: HOPWAKE_PAYLOAD_RETENTION, value: {{ $j.payloadRetention | quote }}}
+            {{- range $k, $v := $j.env }}
+            - {name: {{ $k }}, value: {{ $v | quote }}}
+            {{- end }}
+          ports: [{containerPort: 8090, name: http}]
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+          resources: {{- toYaml $j.resources | nindent 12 }}
+          volumeMounts: [{name: config, mountPath: /etc/hopwake/config}]
+      volumes:
+        - name: config
+          configMap: {name: {{ include "hopwake.config" . }}}
+{{- if $j.ingress.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Release.Name }}-journey
+  labels: {{- include "hopwake.labels" . | nindent 4 }}
+  {{- with $j.ingress.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with $j.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with $j.ingress.tls }}
+  tls: {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    - host: {{ $j.ingress.host }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: {service: {name: {{ .Release.Name }}-journey, port: {name: http}}}
+{{- end }}

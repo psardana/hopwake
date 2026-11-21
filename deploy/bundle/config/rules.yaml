@@ -1,0 +1,36 @@
+# What Hopwake follows in your pipeline (docs/rules.md). This example is the
+# plant reference pipeline's shape: devices publish JSON with a sequence
+# number on plant/{site}/{device}/telemetry, a bridge forwards to Kafka, a
+# normaliser rewrites it, and a recorder stores it. Change the topics and
+# fields to yours; the guides (docs/guides) show more shapes.
+tenant: my-fleet
+sources:
+  - name: devices
+    kind: mqtt
+    match: plant/+/+/telemetry
+    device_from_topic: plant/+/{device}/telemetry
+    seq_field: seq
+  - name: readings the bridge forwards
+    kind: kafka
+    match: telemetry.raw
+    device_field: device_id
+    seq_field: seq
+  - name: normalised readings
+    kind: kafka
+    match: telemetry.normalized
+    device_field: device
+    seq_field: seq
+  # A hop inside a service, marked by a hook (docs/hooks.md).
+  - name: readings stored
+    kind: hook
+    match: recorder.stored
+route:
+  - hop: mqtt:plant/+/+/telemetry
+  - hop: kafka:telemetry.raw
+    via: bridge
+  - hop: kafka:telemetry.normalized
+    via: normaliser
+  - hop: hook:recorder.stored
+    via: recorder
+# Fields blanked before a watched device's payload leaves the tap or a hook.
+redact: []
