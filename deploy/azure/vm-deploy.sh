@@ -36,6 +36,7 @@ IOTHUB_GROUP_KEY='$(s iothub-group-key)'
 EVENTHUBS_KAFKA='$NAME.servicebus.windows.net:9093'
 EVENTHUBS_CONNECTION_STRING='$(s eventhubs-listen)'
 HOPWAKE_HOOK_TOKEN='$(s hook-token-azure)'
+HOPWAKE_API='$PUBLIC_URL/p/azure'
 EOF
 cat > "$ROOT/energy-storage.env" <<EOF
 REGISTRY='$REGISTRY'

@@ -257,7 +257,8 @@ func capture(args []string) error {
 			Payload string    `json:"payload"`
 		} `json:"hops"`
 	}
-	deadline := time.Now().Add(*wait)
+	started := time.Now()
+	deadline := started.Add(*wait)
 	var dev devResp
 	var found *CapturedJourney
 	for found == nil {
@@ -279,6 +280,12 @@ func capture(args []string) error {
 			complete := true
 			seen := map[string]bool{}
 			for _, h := range jr.Hops {
+				// Devices that start counting again when they restart give a
+				// journey ID again; only readings since the capture began
+				// belong to this one (payloads exist only while watched).
+				if h.At.Before(started.Add(-time.Minute)) {
+					continue
+				}
 				if seen[h.Hop] {
 					continue // a served reading may be marked again; the first counts
 				}
@@ -758,7 +765,11 @@ func fill(kind string, as map[string]string, c Capture, rules, scenario string) 
 			if m.From != as["from"] || m.To != as["to"] {
 				continue
 			}
-			fmt.Fprintf(&b, "From %d paired readings of %d watched devices:\n\n| Field at `%s` | Proposed from `%s` | Kind |\n| --- | --- | --- |\n", m.Pairs, m.Devices, m.To, m.From)
+			devices := fmt.Sprintf("%d watched devices", m.Devices)
+			if m.Devices == 1 {
+				devices = "1 watched device"
+			}
+			fmt.Fprintf(&b, "From %d paired readings of %s:\n\n| Field at `%s` | Proposed from `%s` | Kind |\n| --- | --- | --- |\n", m.Pairs, devices, m.To, m.From)
 			for _, r := range m.Relations {
 				fmt.Fprintf(&b, "| `%s` | `%s` | %s |\n", r.Out, r.Expr, r.Kind)
 			}
