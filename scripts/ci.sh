@@ -63,6 +63,10 @@ if ! $quick; then
 fi
 
 # The journey view and the projects overview: their scripts must parse.
+# Every scenario guide matches the values it was captured with
+# (docs/guides; go run ./cmd/guidedoc capture and render).
+check "guides: match captured values" go run ./cmd/guidedoc check
+
 check "page: script parses" node -e '
   const fs = require("fs");
   for (const f of ["cmd/journey/web/index.html", "cmd/journey/web/projects.html"]) {
