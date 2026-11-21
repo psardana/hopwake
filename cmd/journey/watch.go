@@ -51,22 +51,20 @@ func (s *server) activeWatches(ctx context.Context, device string) ([]watchState
 
 // watches lists the devices being watched now; taps read it.
 func (s *server) watches(w http.ResponseWriter, r *http.Request) {
-	list, err := s.activeWatches(r.Context(), "")
-	if err != nil {
-		httpError(w, err)
-		return
-	}
-	writeJSON(w, list)
+	s.serveList(w, r, "watches", func(ctx context.Context) (any, error) { return s.activeWatches(ctx, "") })
 }
 
 // capture is what a hook needs to attach payload samples (ADR 0035): the
 // project's redact list and the devices watched now. Hooks redact before a
 // payload leaves the service, so they read the same list the taps load.
 func (s *server) capture(w http.ResponseWriter, r *http.Request) {
-	list, err := s.activeWatches(r.Context(), "")
+	s.serveList(w, r, "capture", s.captureList)
+}
+
+func (s *server) captureList(ctx context.Context) (any, error) {
+	list, err := s.activeWatches(ctx, "")
 	if err != nil {
-		httpError(w, err)
-		return
+		return nil, err
 	}
 	type watch struct {
 		Device string    `json:"device"`
@@ -79,7 +77,7 @@ func (s *server) capture(w http.ResponseWriter, r *http.Request) {
 	for _, x := range list {
 		out.Watches = append(out.Watches, watch{x.Device, x.Until})
 	}
-	writeJSON(w, out)
+	return out, nil
 }
 
 // watch starts or extends watching a device: {"minutes": 60, "note": "..."}.
@@ -139,6 +137,8 @@ func (s *server) recordWatch(w http.ResponseWriter, r *http.Request, device stri
 		httpError(w, err)
 		return
 	}
+	// Taps and hooks see the change at their next poll, not after the cache.
+	s.lists.clear("watches", "capture")
 	log.Printf("watch: %s until %s by %s (%s)", device, until.Format(time.RFC3339), by, note)
 	writeJSON(w, watchState{Device: device, Until: until, By: by, Note: note, Since: now})
 }

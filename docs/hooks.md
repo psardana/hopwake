@@ -175,7 +175,10 @@ The capture list is `GET {aliases}/api/capture`:
 
 A hook fetches it with its token when it starts and every 5 seconds after,
 replacing its copy each time; a failed fetch keeps the copy it has. A device
-is watched while its `until` is later than now. Before the first list
+is watched while its `until` is later than now. The journey service answers
+the capture, watch and alias lists from a copy at most 2 seconds old, so a
+fleet of many instances polling costs one query per list every 2 seconds; a
+watch started or stopped clears the copy, so it shows at the next poll. Before the first list
 arrives, nothing is watched. A list that cannot be read whole (no `redact`
 array, a field of the wrong type, an unreadable `until`) counts as a failed
 fetch.

@@ -299,6 +299,7 @@ type server struct {
 	grace     time.Duration
 	expected  []string      // devices that should report; empty when no fleet file is given
 	span      time.Duration // the longest a reading may take across all hops
+	lists     listCache     // the lists taps and hooks poll, cached briefly
 }
 
 func main() {
@@ -1312,27 +1313,31 @@ func (s *server) deviceAliases(ctx context.Context, device string) ([]deviceAlia
 // aliases lists the other names devices go by, as learned at hops that
 // know both: taps and hooks further down resolve them back to the device.
 func (s *server) aliases(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.db.Query(r.Context(), `
+	s.serveList(w, r, "aliases", s.aliasList)
+}
+
+// aliasList is every alias pair learned from teaching marks, the newest
+// device for each alias.
+func (s *server) aliasList(ctx context.Context) (any, error) {
+	rows, err := s.db.Query(ctx, `
 		SELECT alias, argMax(device, ts) FROM hop_events
 		WHERE tenant = ? AND alias != ''
 		GROUP BY alias`, s.rules.Tenant)
 	if err != nil {
-		httpError(w, err)
-		return
+		return nil, err
 	}
 	defer rows.Close()
 	out := []alias.Pair{}
 	for rows.Next() {
 		var a, device string
 		if err := rows.Scan(&a, &device); err != nil {
-			httpError(w, err)
-			return
+			return nil, err
 		}
 		if kind, value, ok := alias.Parse(a); ok {
 			out = append(out, alias.Pair{Kind: kind, Value: value, Device: device})
 		}
 	}
-	writeJSON(w, out)
+	return out, rows.Err()
 }
 
 // judge works out one route's verdict for a device.
