@@ -998,7 +998,7 @@ function readingPanel(j, route, L) {
       <div style="font-weight:600;font-size:15px;margin-top:2px">${first && first.seq ? `seq ${first.seq}` : esc(typeShort(j.type) || 'reading')}</div>
       <div class="mono quiet" style="word-break:break-all">${esc(j.journey_id)}</div></div>
       <button class="linkbtn" type="button" id="closeReading">Close</button></div>
-    ${(j.others || []).length ? `<p class="quiet" style="font-size:12px;margin:0">The device counted again from the start, so this journey ID also named ${plural(j.others.length, 'reading', 'readings')} from ${j.others.map(o => `${new Date(o.first).toLocaleDateString()} ${hm(o.first)}`).join(', ')}. Only this one is shown.</p>` : ''}
+    ${(j.others || []).length ? `<p class="quiet" style="font-size:12px;margin:0">The device counted again from the start, so this journey ID also names ${plural(j.others.length, 'other reading', 'other readings')}: ${j.others.slice(-3).reverse().map(o => `${new Date(o.first).toLocaleDateString()} ${hm(o.first)}`).join(', ')}${j.others.length > 3 ? ' and earlier' : ''}. Only this one is shown.</p>` : ''}
     ${sorted.map(x => `<div style="border-top:1px solid var(--line2);padding-top:10px">
       <div style="display:flex;justify-content:space-between;gap:8px"><span style="font-weight:500">${esc(L(x.hop))}</span><span class="mono quiet">${time(x.at)}${first ? ` · +${Math.max(0, new Date(x.at) - new Date(first.at))} ms` : ''}</span></div>
       ${x.op !== 'receive' ? `<div class="mono bad">${esc(x.op === 'drop' ? 'rejected' : x.op === 'error' ? "can't be read" : x.op)}${x.reason ? `: ${esc(x.reason)}` : ''}</div>` : ''}
