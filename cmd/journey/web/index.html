@@ -893,6 +893,7 @@ async function renderMappings() {
       </tbody></table></div>` : `<div class="quiet">${/^(hook|span):/.test(e.to) ? `No payloads at the ${esc(lower(labelOf(e.to, r)))}: ${esc(e.via || 'the service')} marks readings there without them, so there is nothing to map.` : e.pairs < m.min_pairs ? `${e.pairs} of ${m.min_pairs} paired readings so far. Watch a device to collect more.` : 'No field follows from the input consistently.'}</div>`}
       ${e.new.length ? `<div class="quiet">New at the ${esc(lower(labelOf(e.to, r)))}: <span class="mono">${e.new.map(esc).join(', ')}</span></div>` : ''}
       ${e.dropped.length ? `<div class="quiet">Not carried on from the ${esc(lower(labelOf(e.from, r)))}: <span class="mono">${e.dropped.map(esc).join(', ')}</span></div>` : ''}
+      ${e.held && e.held.length ? `<div class="quiet">Conversions held back until a second device is watched (one device's values can fit by chance): <span class="mono">${e.held.map(esc).join(', ')}</span></div>` : ''}
       ${e.unseen ? `<div class="quiet">Confirmed but not seen in the readings: <span class="mono">${Object.entries(e.unseen).map(([f, x]) => esc(`${f} = ${x}`)).join(', ')}</span></div>` : ''}
       ${e.relations.length ? `<div><div class="quiet" style="font-size:12px;margin-bottom:4px">As it would go on the route step for the ${esc(lower(labelOf(e.to, r)))}</div><pre class="payload">${esc(e.yaml)}</pre></div>` : ''}
     </div>`).join('') || (bare.length ? '' : '<div class="empty">No services seen between two hops yet.</div>')}

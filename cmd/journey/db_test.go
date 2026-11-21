@@ -165,6 +165,7 @@ type hopSpan struct {
 	tenant, device, hop, op string
 	at                      time.Time
 	alias, messageType      string
+	payload                 string // a watched device's payload sample
 }
 
 // write puts spans into the span table, as the collector does; the
@@ -188,6 +189,9 @@ func write(t *testing.T, db driver.Conn, spans ...hopSpan) {
 		}
 		if s.messageType != "" {
 			attrs["hopwake.message.type"] = s.messageType
+		}
+		if s.payload != "" {
+			attrs["hopwake.payload"] = s.payload
 		}
 		sid := make([]byte, 8)
 		_, _ = rand.Read(sid)
@@ -296,5 +300,54 @@ func TestDBPolledListsAreCachedAndAWatchShowsAtOnce(t *testing.T) {
 	south.lists.clear("capture")
 	if c := get(south, "/api/capture", capture); strings.Contains(c, "EMS0000030") {
 		t.Errorf("south's capture shows north's watch: %s", c)
+	}
+}
+
+func TestDBConversionsNeedMoreThanOneDevice(t *testing.T) {
+	db := testStore(t)
+	s := projectServer(db, "north")
+	rt := journey.TypedRoute{Name: "r"}
+	t0 := time.Now().Add(-10 * time.Minute)
+	reading := func(device string, i int) []hopSpan {
+		wh := 100.0 + float64(i)*7.3
+		at := t0.Add(time.Duration(i) * time.Second)
+		return []hopSpan{
+			{tenant: "north", device: device, hop: "kafka:in", op: "receive", at: at, payload: fmt.Sprintf(`{"id":%d,"energy_wh":%g}`, i, wh)},
+			{tenant: "north", device: device, hop: "kafka:out", op: "receive", at: at.Add(time.Millisecond), payload: fmt.Sprintf(`{"id":%d,"energy_kwh":%g}`, i, wh/1000)},
+		}
+	}
+	var spans []hopSpan
+	for i := 0; i < 25; i++ {
+		spans = append(spans, reading("d1", i)...)
+	}
+	write(t, db, spans...)
+	e, err := s.edge(context.Background(), rt, "kafka:in", "kafka:out", "svc", t0.Add(-time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range e.Relations {
+		if r.Out == "energy_kwh" {
+			t.Fatalf("a conversion proposed from one device: %+v", r)
+		}
+	}
+	if e.Devices != 1 || !slices.Equal(e.Held, []string{"energy_kwh"}) {
+		t.Fatalf("one device: devices %d, held %v, relations %+v", e.Devices, e.Held, e.Relations)
+	}
+	// A second device makes the conversion worth proposing.
+	spans = nil
+	for i := 0; i < 25; i++ {
+		spans = append(spans, reading("d2", 100+i)...)
+	}
+	write(t, db, spans...)
+	e, err = s.edge(context.Background(), rt, "kafka:in", "kafka:out", "svc", t0.Add(-time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, r := range e.Relations {
+		found = found || (r.Out == "energy_kwh" && r.Expr == "energy_wh * 0.001")
+	}
+	if !found || len(e.Held) != 0 {
+		t.Fatalf("two devices: held %v, relations %+v", e.Held, e.Relations)
 	}
 }

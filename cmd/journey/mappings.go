@@ -10,10 +10,12 @@ import (
 	"github.com/psardana/hopwake/internal/mapping"
 )
 
-// Mapping proposals need enough paired readings, nearly all agreeing.
+// Mapping proposals need enough paired readings, nearly all agreeing, and a
+// conversion (a scale or an offset) needs readings of more than one device.
 const (
-	minPairs   = 20
-	agreeShare = 0.95
+	minPairs          = 20
+	agreeShare        = 0.95
+	minConvertDevices = 2
 )
 
 type pairPoint struct {
@@ -91,6 +93,10 @@ type edgeMapping struct {
 	Dropped   []string           `json:"dropped"`
 	New       []string           `json:"new"`
 	YAML      string             `json:"yaml"`
+	// Held lists conversions (scales, offsets) not proposed because the
+	// pairs come from one device: counters that grow in step fit each other
+	// for one device by chance. Watch another device to see them.
+	Held []string `json:"held,omitempty"`
 }
 
 // mappings proposes, per channel and edge, how the service maps fields, from
@@ -128,9 +134,21 @@ func (s *server) edge(ctx context.Context, rt journey.TypedRoute, in, to, via st
 		devices[p.Device] = true
 	}
 	prop := mapping.Propose(raw, minPairs, agreeShare)
+	var held []string
+	if len(devices) < minConvertDevices {
+		kept := prop.Relations[:0]
+		for _, rel := range prop.Relations {
+			if rel.Kind != "equal" {
+				held = append(held, rel.Out)
+				continue
+			}
+			kept = append(kept, rel)
+		}
+		prop.Relations = kept
+	}
 	confirmed := rt.Mapping(to)
 	e := edgeMapping{Route: rt.Name, From: in, To: to, Via: via, Pairs: prop.Pairs, Devices: len(devices),
-		Dropped: prop.Dropped, New: prop.New, YAML: mapping.YAML(prop.Relations), Relations: []proposedRelation{}}
+		Dropped: prop.Dropped, New: prop.New, YAML: mapping.YAML(prop.Relations), Relations: []proposedRelation{}, Held: held}
 	seen := map[string]bool{}
 	for _, rel := range prop.Relations {
 		pr := proposedRelation{Relation: rel, Status: "new"}
