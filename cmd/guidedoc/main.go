@@ -235,8 +235,8 @@ func capture(args []string) error {
 		Aggr      struct {
 			Fed []Aggregate `json:"fed"`
 		} `json:"aggregates"`
-		Hops      []Invalid         `json:"hops"`
-		Journeys  []struct {
+		Hops     []Invalid `json:"hops"`
+		Journeys []struct {
 			ID   string `json:"journey_id"`
 			Hops []struct {
 				Hop string `json:"hop"`

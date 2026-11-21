@@ -1,0 +1,108 @@
+{
+  "scenario": "sparkplug",
+  "captured_at": "2026-11-21T06:40:07Z",
+  "note": "the Sparkplug B scenario on one machine",
+  "tenant": "sparkplug",
+  "time_precision": "1ms",
+  "route": "data",
+  "journey": {
+    "id": "89e0ef7cd7e93bead956b481d7cd23df",
+    "device": "plant/edge-1/pump-1",
+    "message_type": "sparkplug.DDATA",
+    "time": "2026-11-21T06:40:04.264Z",
+    "hops": [
+      {
+        "hop": "mqtt:spBv1.0/plant/#",
+        "op": "receive",
+        "at": "2026-11-21T06:40:04.265178913Z",
+        "payload": {
+          "metrics": {
+            "flow_lpm": 45.14,
+            "pressure_bar": 3.12,
+            "running": true,
+            "starts": 2
+          },
+          "seq": 247,
+          "timestamp": 1795243204264
+        }
+      },
+      {
+        "hop": "kafka:plant.metrics",
+        "via": "host",
+        "op": "receive",
+        "at": "2026-11-21T06:40:04.27865379Z",
+        "payload": {
+          "device": "plant/edge-1/pump-1",
+          "flow_lpm": 45.14,
+          "pressure_bar": 3.12,
+          "running": true,
+          "starts": 2,
+          "time": "2026-11-21T06:40:04.264Z"
+        }
+      }
+    ]
+  },
+  "verdicts": [
+    {
+      "device": "plant/edge-1/pump-1",
+      "state": "ok",
+      "sentence": "plant/edge-1/pump-1: readings reach every hop, 14ms from first to last."
+    },
+    {
+      "device": "plant/edge-2/pump-3",
+      "state": "stopped",
+      "sentence": "plant/edge-2/pump-3: readings stop at host. 17 readings since 06:39:18 UTC reached mqtt:spBv1.0/plant/# and never arrived at kafka:plant.metrics. They could not be read at mqtt:spBv1.0/plant/#: sparkplug: unknown metric alias: DDATA plant/edge-2/pump-3 used alias 201, 202, 203, 204, which no birth of this session defined.",
+      "invalid": [
+        {
+          "hop": "mqtt:spBv1.0/plant/#",
+          "invalid": 24,
+          "invalid_reason": "sparkplug: unknown metric alias: DDATA plant/edge-2/pump-3 used alias 201, 202, 203, 204, which no birth of this session defined"
+        }
+      ]
+    },
+    {
+      "device": "plant/edge-3/pump-1",
+      "state": "stopped",
+      "sentence": "plant/edge-3/pump-1: readings stop at host. 16 readings since 06:39:20 UTC reached mqtt:spBv1.0/plant/# and never arrived at kafka:plant.metrics."
+    }
+  ],
+  "mappings": [
+    {
+      "from": "mqtt:spBv1.0/plant/#",
+      "to": "kafka:plant.metrics",
+      "via": "host",
+      "pairs": 141,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "flow_lpm",
+          "expr": "metrics.flow_lpm",
+          "kind": "equal"
+        },
+        {
+          "out": "pressure_bar",
+          "expr": "metrics.pressure_bar",
+          "kind": "equal"
+        },
+        {
+          "out": "running",
+          "expr": "metrics.running",
+          "kind": "equal"
+        },
+        {
+          "out": "starts",
+          "expr": "metrics.starts",
+          "kind": "equal"
+        }
+      ],
+      "dropped": [
+        "seq",
+        "timestamp"
+      ],
+      "new": [
+        "device",
+        "time"
+      ]
+    }
+  ]
+}

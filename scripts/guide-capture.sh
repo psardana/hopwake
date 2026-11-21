@@ -95,16 +95,21 @@ case $scenario in
     stop() { docker compose -f deploy/compose.yaml down -v; docker compose -f "$compose" down -v; } ;;
   sparkplug)
     compose=reference/sparkplug/compose.yaml
-    # Edge node 3's pump-1 stops reaching Kafka at the host, and edge node 2's
-    # pump-3 starts sending a metric of the wrong type, 120 s in.
-    docker compose -f "$compose" up -d --build
+    # Edge node 3's pump-1 stops reaching Kafka at the host, and edge node 2
+    # starts a new session that leaves pump-3's birth out, 120 s in.
+    # Births are not retained: Hopwake starts before the edge nodes, so its
+    # tap sees their births and can name every metric.
+    docker compose -f "$compose" up -d --build mosquitto kafka
     HOPWAKE_RULES=../reference/sparkplug/rules.yaml HOPWAKE_FLEET=../reference/sparkplug/fleet.txt \
     HOPWAKE_NETWORK=hopwake-sparkplug_default docker compose -f deploy/compose.yaml up -d --build
+    wait_for "the tap" sh -c "docker logs hopwake-tap-1 2>&1 | grep -q 'mqtt: watching'"
+    docker compose -f "$compose" up -d --build
     device=plant/edge-1/pump-1 stopped=plant/edge-3/pump-1
     wait_for "Hopwake" curl -sf -o /dev/null -H "Authorization: Bearer $token" "$api/api/fleet"
     curl -s -o /dev/null -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
       -d '{"minutes":120,"note":"guide capture"}' "$api/api/devices/plant%2Fedge-1%2Fpump-2/watch"
-    wait_for "the planted faults" sh -c "[ \"\$(\"$0\" --state plant/edge-3/pump-1)\" = stopped ]"
+    # Both faults, not a stop seen while the host was still starting.
+    wait_for "the planted faults" sh -c "[ \"\$(\"$0\" --state plant/edge-3/pump-1)\" = stopped ] && [ \"\$(\"$0\" --state plant/edge-2/pump-3)\" = stopped ]"
     sleep 30
     note="the Sparkplug B scenario on one machine"
     alerts="" also=plant/edge-2/pump-3 precision=1ms
