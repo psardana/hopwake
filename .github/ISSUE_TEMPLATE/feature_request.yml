@@ -1,0 +1,20 @@
+name: Idea or request
+description: Something Hopwake should follow, say or do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to find out about your pipeline, and why Hopwake does not answer it today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like
+  - type: textarea
+    id: pipeline
+    attributes:
+      label: Your pipeline
+      description: Brokers, formats, services and roughly how many devices, if you can share them.

@@ -1,0 +1,36 @@
+name: Bug report
+description: Hopwake said something wrong, missed a hop, or did not start.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting. Please leave out tokens, passwords and real device data you may not share.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you ran, and what Hopwake said or did. A device's verdict sentence helps most.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: rules
+    attributes:
+      label: Rules file and pipeline
+      description: The relevant part of your rules file, and which brokers, topics or services are involved.
+      render: yaml
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The commit or image tag you ran.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where it runs
+      options: [A guide's scenario, Docker Compose, Kubernetes, Azure (deploy/azure), Other]
