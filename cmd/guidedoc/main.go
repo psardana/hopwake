@@ -31,6 +31,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -53,13 +54,28 @@ type Capture struct {
 	Verdicts   []Verdict       `json:"verdicts"`
 	Mappings   []Mapping       `json:"mappings"`
 	Alerts     []Alert         `json:"alerts,omitempty"`
+	Aggregates []Aggregate     `json:"aggregates,omitempty"` // outputs the device's readings went into
+}
+
+// Aggregate is one output a job made from many readings.
+type Aggregate struct {
+	Hop      string    `json:"hop"`
+	Op       string    `json:"op"`
+	Key      string    `json:"key"`
+	Start    time.Time `json:"start"`
+	End      time.Time `json:"end"`
+	InputHop string    `json:"input_hop"`
+	Inputs   int       `json:"inputs"`
+	Devices  int       `json:"device_count"`
+	Output   string    `json:"output,omitempty"`
 }
 
 type CapturedJourney struct {
 	ID          string `json:"id"`
 	Device      string `json:"device"`
-	MessageType string `json:"message_type"`
-	Time        string `json:"time"` // as it enters the journey ID
+	MessageType string `json:"message_type,omitempty"`
+	Time        string `json:"time,omitempty"` // as it enters the journey ID
+	Seq         uint64 `json:"seq,omitempty"`  // for readings that carry a sequence number
 	Hops        []Hop  `json:"hops"`
 }
 
@@ -73,9 +89,33 @@ type Hop struct {
 }
 
 type Verdict struct {
-	Device   string `json:"device"`
-	State    string `json:"state"`
-	Sentence string `json:"sentence"`
+	Device   string    `json:"device"`
+	State    string    `json:"state"`
+	Sentence string    `json:"sentence"`
+	Findings []Finding `json:"findings,omitempty"` // readings that broke a confirmed mapping
+	Invalid  []Invalid `json:"invalid,omitempty"`  // readings that broke a declared schema
+}
+
+// Finding is a watched device's readings checked against a confirmed mapping.
+type Finding struct {
+	Via     string `json:"via"`
+	Checked int    `json:"checked"`
+	Broken  int    `json:"broken"`
+	Seq     uint64 `json:"seq"`
+	Example struct {
+		Field string `json:"field"`
+		Expr  string `json:"expr"`
+		In    any    `json:"in"`
+		Want  any    `json:"want"`
+		Got   any    `json:"got"`
+	} `json:"example"`
+}
+
+// Invalid is a hop where a device's readings broke the declared schema.
+type Invalid struct {
+	Hop    string `json:"hop"`
+	Count  int    `json:"invalid"`
+	Reason string `json:"invalid_reason"`
 }
 
 type Mapping struct {
@@ -171,6 +211,7 @@ func capture(args []string) error {
 	token := fs.String("token", envOr("HOPWAKE_CHECKS_TOKEN", "hopwake-dev-checks"), "a token with viewer and watcher roles")
 	alertsFile := fs.String("alerts", "", "a file with what the alert webhook received (JSON array), optional")
 	note := fs.String("note", "", "where this run happened, shown in the guide")
+	also := fs.String("also", "", "devices to capture in full though the fleet calls them healthy, comma-separated (wrong values, schema breaks)")
 	wait := fs.Duration("wait", 6*time.Minute, "how long to wait for a complete reading")
 	precision := fs.Duration("precision", time.Second, "the rules file's time_precision")
 	_ = fs.Parse(args)
@@ -179,7 +220,7 @@ func capture(args []string) error {
 	}
 	ctx := context.Background()
 	c := client{base: strings.TrimRight(*api, "/"), token: *token, http: &http.Client{Timeout: 30 * time.Second}}
-	if err := c.post(ctx, "/api/devices/"+*device+"/watch", `{"minutes":60,"note":"guide capture"}`); err != nil {
+	if err := c.post(ctx, "/api/devices/"+url.PathEscape(*device)+"/watch", `{"minutes":60,"note":"guide capture"}`); err != nil {
 		return err
 	}
 	type devResp struct {
@@ -190,6 +231,11 @@ func capture(args []string) error {
 		Labels    map[string]string `json:"labels"`
 		Via       map[string]string `json:"via"`
 		Verdict   Verdict           `json:"verdict"`
+		Findings  []Finding         `json:"findings"`
+		Aggr      struct {
+			Fed []Aggregate `json:"fed"`
+		} `json:"aggregates"`
+		Hops      []Invalid         `json:"hops"`
 		Journeys  []struct {
 			ID   string `json:"journey_id"`
 			Hops []struct {
@@ -204,6 +250,7 @@ func capture(args []string) error {
 	type jResp struct {
 		Hops []struct {
 			Device  string    `json:"device"`
+			Seq     uint64    `json:"seq"`
 			Hop     string    `json:"hop"`
 			Op      string    `json:"op"`
 			At      time.Time `json:"at"`
@@ -217,11 +264,11 @@ func capture(args []string) error {
 		if time.Now().After(deadline) {
 			return fmt.Errorf("no reading of %s reached every hop with its payload within %s", *device, *wait)
 		}
-		if err := c.get(ctx, "/api/devices/"+*device, &dev); err != nil {
+		if err := c.get(ctx, "/api/devices/"+url.PathEscape(*device), &dev); err != nil {
 			return err
 		}
 		for _, j := range dev.Journeys {
-			if len(j.Hops) < len(dev.Route) {
+			if len(j.Hops) < len(dev.Route)-len(dev.Optional) {
 				continue
 			}
 			var jr jResp
@@ -236,27 +283,53 @@ func capture(args []string) error {
 					continue // a served reading may be marked again; the first counts
 				}
 				seen[h.Hop] = true
+				if h.Seq > 0 {
+					cj.Seq = h.Seq
+				}
 				x := Hop{Hop: h.Hop, Label: dev.Labels[h.Hop], Via: dev.Via[h.Hop], Op: h.Op, At: h.At}
 				if h.Payload != "" {
 					x.Payload = json.RawMessage(h.Payload)
-				} else if !strings.HasPrefix(h.Hop, "device:") {
-					complete = false // device marks carry no payload; every other hop must
+				} else if !strings.HasPrefix(h.Hop, "device:") && !strings.HasPrefix(h.Hop, "span:") {
+					complete = false // device marks and services' own spans carry no payload; taps and hooks must
 				}
 				cj.Hops = append(cj.Hops, x)
 			}
+			optional := map[string]bool{}
+			for _, h := range dev.Optional {
+				optional[h] = true
+			}
+			// Prefer a reading that also reached the optional hops; settle for
+			// one without them only in the second half of the wait.
+			strict := time.Until(deadline) > *wait/2
 			for _, h := range dev.Route {
-				if !seen[h] {
+				if !seen[h] && (strict || !optional[h]) {
 					complete = false
 				}
 			}
 			if complete {
 				// In the route's order: hops a few microseconds apart may
 				// have been recorded the other way round.
+				// A hop off the route (a service's own span) goes after the
+				// route hop it followed in time.
 				pos := map[string]int{}
 				for i, h := range dev.Route {
-					pos[h] = i
+					pos[h] = 2 * i
 				}
-				sort.SliceStable(cj.Hops, func(a, b int) bool { return pos[cj.Hops[a].Hop] < pos[cj.Hops[b].Hop] })
+				key := map[string]int{}
+				for _, h := range cj.Hops {
+					if p, ok := pos[h.Hop]; ok {
+						key[h.Hop] = p
+						continue
+					}
+					k := -1
+					for _, r := range cj.Hops {
+						if p, ok := pos[r.Hop]; ok && !r.At.After(h.At) && p+1 > k {
+							k = p + 1
+						}
+					}
+					key[h.Hop] = k
+				}
+				sort.SliceStable(cj.Hops, func(a, b int) bool { return key[cj.Hops[a].Hop] < key[cj.Hops[b].Hop] })
 				found = &cj
 				break
 			}
@@ -291,13 +364,21 @@ func capture(args []string) error {
 			break
 		}
 	}
-	if found.Time != "" {
+	if found.Seq > 0 {
+		found.MessageType, found.Time = "", "" // known by its number, not its time
+		if id := journey.ID(dev.Tenant, *device, found.Seq); id != found.ID {
+			return fmt.Errorf("the journey ID worked out from the values (%s) is not the one Hopwake gave (%s)", id, found.ID)
+		}
+	} else if found.Time != "" {
 		k := journey.Key{Tenant: dev.Tenant, Device: *device, Type: found.MessageType, Time: found.Time}
 		if k.ID() != found.ID {
 			return fmt.Errorf("the journey ID worked out from the values (%s) is not the one Hopwake gave (%s)", k.ID(), found.ID)
 		}
 	}
-	out := Capture{Scenario: *scenario, CapturedAt: time.Now().UTC().Truncate(time.Second), Note: *note, Tenant: dev.Tenant,
+	if n := len(dev.Aggr.Fed); n > 0 {
+		dev.Aggr.Fed = dev.Aggr.Fed[:min(n, 1)]
+	}
+	out := Capture{Aggregates: dev.Aggr.Fed, Scenario: *scenario, CapturedAt: time.Now().UTC().Truncate(time.Second), Note: *note, Tenant: dev.Tenant,
 		Precision: precision.String(), Route: dev.RouteName, Journey: *found}
 	// Every device that is not healthy, in its own words.
 	var fleet struct {
@@ -310,15 +391,27 @@ func capture(args []string) error {
 		return err
 	}
 	out.Verdicts = append(out.Verdicts, Verdict{Device: *device, State: dev.Verdict.State, Sentence: dev.Verdict.Sentence})
+	extra := map[string]bool{}
+	for _, d := range strings.Split(*also, ",") {
+		if d = strings.TrimSpace(d); d != "" {
+			extra[d] = true
+		}
+	}
 	for _, d := range fleet.Devices {
-		if d.State == "ok" || d.Device == *device {
+		if (d.State == "ok" && !extra[d.Device]) || d.Device == *device {
 			continue
 		}
 		var dr devResp
-		if err := c.get(ctx, "/api/devices/"+d.Device, &dr); err != nil {
+		if err := c.get(ctx, "/api/devices/"+url.PathEscape(d.Device), &dr); err != nil {
 			return err
 		}
-		out.Verdicts = append(out.Verdicts, Verdict{Device: d.Device, State: d.State, Sentence: dr.Verdict.Sentence})
+		v := Verdict{Device: d.Device, State: d.State, Sentence: dr.Verdict.Sentence, Findings: dr.Findings}
+		for _, h := range dr.Hops {
+			if h.Count > 0 {
+				v.Invalid = append(v.Invalid, h)
+			}
+		}
+		out.Verdicts = append(out.Verdicts, v)
 	}
 	sort.Slice(out.Verdicts[1:], func(i, j int) bool { return out.Verdicts[i+1].Device < out.Verdicts[j+1].Device })
 	var maps struct {
@@ -565,6 +658,10 @@ func fill(kind string, as map[string]string, c Capture, rules, scenario string) 
 		b.WriteString("```yaml\n" + lines + "```\n")
 	case "journey-id":
 		j := c.Journey
+		if j.Seq > 0 {
+			fmt.Fprintf(&b, "| Field | Value |\n| --- | --- |\n| project (tenant) | `%s` |\n| device | `%s` |\n| sequence number | `%d` |\n| **journey ID** | **`%s`** |\n", c.Tenant, j.Device, j.Seq, j.ID)
+			break
+		}
 		fmt.Fprintf(&b, "| Field | Value |\n| --- | --- |\n| project (tenant) | `%s` |\n| device | `%s` |\n| message type | `%s` |\n| time, rounded down to `%s` | `%s` |\n| **journey ID** | **`%s`** |\n",
 			c.Tenant, j.Device, j.MessageType, c.Precision, j.Time, j.ID)
 	case "hops":
@@ -586,6 +683,8 @@ func fill(kind string, as map[string]string, c Capture, rules, scenario string) 
 				by = "hook in " + h.Via
 			case strings.HasPrefix(h.Hop, "device:"):
 				by = "the device's own mark"
+			case strings.HasPrefix(h.Hop, "span:"):
+				by = "the service's own trace span"
 			}
 			fmt.Fprintf(&b, "| %d | %s (`%s`) | %s | %s | %s |\n", i+1, label, h.Hop, by, h.Op, ms(h.At.Sub(t0)))
 		}
@@ -605,9 +704,49 @@ func fill(kind string, as map[string]string, c Capture, rules, scenario string) 
 			}
 		}
 		return "", fmt.Errorf("no verdict captured for %s", as["device"])
+	case "finding":
+		for _, v := range c.Verdicts {
+			if v.Device != as["device"] || len(v.Findings) == 0 {
+				continue
+			}
+			f := v.Findings[0]
+			e := f.Example
+			in := strings.Fields(e.Expr)
+			fmt.Fprintf(&b, "> The %s turned `%s` %v into `%s` %v (reading %d); the confirmed mapping `%s = %s` expects %v. %d of %d watched readings broke it.\n",
+				f.Via, in[0], e.In, e.Field, e.Got, f.Seq, e.Field, e.Expr, e.Want, f.Broken, f.Checked)
+			return b.String(), nil
+		}
+		return "", fmt.Errorf("no mapping finding captured for %s", as["device"])
+	case "invalid":
+		for _, v := range c.Verdicts {
+			if v.Device != as["device"] || len(v.Invalid) == 0 {
+				continue
+			}
+			for i, x := range v.Invalid {
+				if i > 0 {
+					b.WriteString(">\n")
+				}
+				fmt.Fprintf(&b, "> At `%s`, %d readings broke the declared schema: %s.\n", x.Hop, x.Count, x.Reason)
+			}
+			return b.String(), nil
+		}
+		return "", fmt.Errorf("no schema break captured for %s", as["device"])
+	case "aggregate":
+		if len(c.Aggregates) == 0 {
+			return "", errors.New("no aggregate captured")
+		}
+		a := c.Aggregates[0]
+		fmt.Fprintf(&b, "| Field | Value |\n| --- | --- |\n| made at | `%s` (`%s`) |\n| key | `%s` |\n| window | %s to %s |\n| built from | %d readings of %d devices, read at `%s` |\n",
+			a.Hop, a.Op, a.Key, a.Start.UTC().Format("15:04:05"), a.End.UTC().Format("15:04:05 UTC"), a.Inputs, a.Devices, a.InputHop)
+		if a.Output != "" {
+			fmt.Fprintf(&b, "| output | `%s` |\n", strings.ReplaceAll(a.Output, "|", "\\|"))
+		}
 	case "verdicts":
 		b.WriteString("| Device | State | What Hopwake says |\n| --- | --- | --- |\n")
 		for _, v := range c.Verdicts[1:] {
+			if v.State == "ok" {
+				continue // captured for its findings, not a problem the fleet shows
+			}
 			fmt.Fprintf(&b, "| `%s` | %s | %s |\n", v.Device, v.State, strings.ReplaceAll(v.Sentence, "|", "\\|"))
 		}
 	case "mapping":

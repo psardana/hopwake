@@ -1,0 +1,337 @@
+{
+  "scenario": "plant",
+  "captured_at": "2026-11-21T06:19:04Z",
+  "note": "the plant reference pipeline on one machine",
+  "tenant": "reference",
+  "time_precision": "1s",
+  "route": "all",
+  "journey": {
+    "id": "284435d1c2402011689c4d2816bd24e0",
+    "device": "dev-00001",
+    "seq": 284,
+    "hops": [
+      {
+        "hop": "mqtt:plant/+/+/telemetry",
+        "op": "receive",
+        "at": "2026-11-21T06:18:56.933372877Z",
+        "payload": {
+          "device_id": "dev-00001",
+          "pressure_kpa": 102.57,
+          "seq": 284,
+          "site": "site-01",
+          "temp_c": 25.81,
+          "ts": "2026-11-21T06:18:56.931945419Z",
+          "vibration_mm_s": 1.254
+        }
+      },
+      {
+        "hop": "kafka:telemetry.raw",
+        "via": "bridge",
+        "op": "receive",
+        "at": "2026-11-21T06:18:56.942883875Z",
+        "payload": {
+          "device_id": "dev-00001",
+          "pressure_kpa": 102.57,
+          "seq": 284,
+          "site": "site-01",
+          "temp_c": 25.81,
+          "ts": "2026-11-21T06:18:56.931945419Z",
+          "vibration_mm_s": 1.254
+        }
+      },
+      {
+        "hop": "span:normaliser.process",
+        "op": "transform",
+        "at": "2026-11-21T06:18:56.943085958Z"
+      },
+      {
+        "hop": "kafka:telemetry.normalized",
+        "via": "normaliser",
+        "op": "receive",
+        "at": "2026-11-21T06:18:56.951409207Z",
+        "payload": {
+          "device": "dev-00001",
+          "observed_at": "2026-11-21T06:18:56.931945419Z",
+          "pressure_pa": 102570,
+          "schema": "telemetry/v2",
+          "seq": 284,
+          "site": "site-01",
+          "temperature_k": 298.96,
+          "vibration_mm_s": 1.254
+        }
+      },
+      {
+        "hop": "hook:recorder.stored",
+        "via": "recorder",
+        "op": "store",
+        "at": "2026-11-21T06:18:56.959963205Z",
+        "payload": {
+          "device": "dev-00001",
+          "observed_at": "2026-11-21T06:18:56.931945419Z",
+          "pressure_pa": 102570,
+          "seq": 284,
+          "site": "site-01",
+          "temperature_k": 298.96,
+          "vibration_mm_s": 1.254
+        }
+      },
+      {
+        "hop": "hook:api.served",
+        "via": "api",
+        "op": "serve",
+        "at": "2026-11-21T06:18:58.289Z",
+        "payload": {
+          "seq": 284,
+          "site": "site-01",
+          "observed_at": "2026-11-21T06:18:56.931Z",
+          "stored_at": "2026-11-21T06:18:56.950Z",
+          "temperature_c": 25.81,
+          "pressure_pa": 102570,
+          "vibration_mm_s": 1.254
+        }
+      }
+    ]
+  },
+  "verdicts": [
+    {
+      "device": "dev-00001",
+      "state": "ok",
+      "sentence": "dev-00001: readings reach every hop, 1.1s from first to last."
+    },
+    {
+      "device": "dev-00042",
+      "state": "stopped",
+      "sentence": "dev-00042: readings stop at bridge. 120 readings since 06:16:50 UTC reached mqtt:plant/+/+/telemetry and never arrived at kafka:telemetry.raw."
+    },
+    {
+      "device": "dev-00043",
+      "state": "stopped",
+      "sentence": "dev-00043: the normaliser rejected 127 readings since 06:16:43 UTC: no field temp_c.",
+      "invalid": [
+        {
+          "hop": "kafka:telemetry.raw",
+          "invalid": 140,
+          "invalid_reason": "missing property 'temp_c'"
+        },
+        {
+          "hop": "mqtt:plant/+/+/telemetry",
+          "invalid": 140,
+          "invalid_reason": "missing property 'temp_c'"
+        },
+        {
+          "hop": "span:normaliser.process",
+          "invalid": 137,
+          "invalid_reason": "no field temp_c"
+        }
+      ]
+    },
+    {
+      "device": "dev-00044",
+      "state": "ok",
+      "sentence": "dev-00044: readings reach every hop, 20ms from first to last.",
+      "findings": [
+        {
+          "via": "normaliser",
+          "checked": 225,
+          "broken": 225,
+          "seq": 289,
+          "example": {
+            "field": "temperature_k",
+            "expr": "temp_c + 273.15",
+            "in": 24.54,
+            "want": 297.69,
+            "got": 297.19
+          }
+        }
+      ]
+    },
+    {
+      "device": "dev-00045",
+      "state": "ok",
+      "sentence": "dev-00045: readings reach every hop, 32ms from first to last.",
+      "invalid": [
+        {
+          "hop": "kafka:telemetry.raw",
+          "invalid": 232,
+          "invalid_reason": "pressure_kpa: got string, want number"
+        },
+        {
+          "hop": "mqtt:plant/+/+/telemetry",
+          "invalid": 235,
+          "invalid_reason": "pressure_kpa: got string, want number"
+        }
+      ]
+    },
+    {
+      "device": "dev-00048",
+      "state": "unknown",
+      "sentence": "dev-00048: never seen at any hop."
+    },
+    {
+      "device": "dev-00049",
+      "state": "unknown",
+      "sentence": "dev-00049: never seen at any hop."
+    }
+  ],
+  "mappings": [
+    {
+      "from": "mqtt:plant/+/+/telemetry",
+      "to": "kafka:telemetry.raw",
+      "via": "bridge",
+      "pairs": 686,
+      "devices": 4,
+      "relations": [
+        {
+          "out": "device_id",
+          "expr": "device_id",
+          "kind": "equal"
+        },
+        {
+          "out": "pressure_kpa",
+          "expr": "pressure_kpa",
+          "kind": "equal"
+        },
+        {
+          "out": "seq",
+          "expr": "seq",
+          "kind": "equal"
+        },
+        {
+          "out": "site",
+          "expr": "site",
+          "kind": "equal"
+        },
+        {
+          "out": "temp_c",
+          "expr": "temp_c",
+          "kind": "equal"
+        },
+        {
+          "out": "ts",
+          "expr": "ts",
+          "kind": "equal"
+        },
+        {
+          "out": "vibration_mm_s",
+          "expr": "vibration_mm_s",
+          "kind": "equal"
+        }
+      ]
+    },
+    {
+      "from": "kafka:telemetry.raw",
+      "to": "kafka:telemetry.normalized",
+      "via": "normaliser",
+      "pairs": 686,
+      "devices": 4,
+      "relations": [
+        {
+          "out": "device",
+          "expr": "device_id",
+          "kind": "equal"
+        },
+        {
+          "out": "observed_at",
+          "expr": "ts",
+          "kind": "equal"
+        },
+        {
+          "out": "pressure_pa",
+          "expr": "pressure_kpa * 1000",
+          "kind": "scale"
+        },
+        {
+          "out": "seq",
+          "expr": "seq",
+          "kind": "equal"
+        },
+        {
+          "out": "site",
+          "expr": "site",
+          "kind": "equal"
+        },
+        {
+          "out": "temperature_k",
+          "expr": "temp_c + 273.15",
+          "kind": "offset"
+        },
+        {
+          "out": "vibration_mm_s",
+          "expr": "vibration_mm_s",
+          "kind": "equal"
+        }
+      ],
+      "new": [
+        "schema"
+      ]
+    },
+    {
+      "from": "kafka:telemetry.normalized",
+      "to": "hook:recorder.stored",
+      "via": "recorder",
+      "pairs": 674,
+      "devices": 4,
+      "relations": [
+        {
+          "out": "device",
+          "expr": "device",
+          "kind": "equal"
+        },
+        {
+          "out": "observed_at",
+          "expr": "observed_at",
+          "kind": "equal"
+        },
+        {
+          "out": "pressure_pa",
+          "expr": "pressure_pa",
+          "kind": "equal"
+        },
+        {
+          "out": "seq",
+          "expr": "seq",
+          "kind": "equal"
+        },
+        {
+          "out": "site",
+          "expr": "site",
+          "kind": "equal"
+        },
+        {
+          "out": "temperature_k",
+          "expr": "temperature_k",
+          "kind": "equal"
+        },
+        {
+          "out": "vibration_mm_s",
+          "expr": "vibration_mm_s",
+          "kind": "equal"
+        }
+      ],
+      "dropped": [
+        "schema"
+      ]
+    },
+    {
+      "from": "hook:recorder.stored",
+      "to": "hook:api.served",
+      "via": "api",
+      "pairs": 8,
+      "devices": 1,
+      "relations": null
+    }
+  ],
+  "aggregates": [
+    {
+      "hop": "kafka:telemetry.site_minute",
+      "op": "median",
+      "key": "site-01",
+      "start": "2026-11-21T06:17:00Z",
+      "end": "2026-11-21T06:18:00Z",
+      "input_hop": "kafka:telemetry.normalized",
+      "inputs": 719,
+      "device_count": 12,
+      "output": "{\"site\":\"site-01\",\"window_start\":\"2026-11-21T06:17:00Z\",\"window_end\":\"2026-11-21T06:18:00Z\",\"readings\":719,\"devices\":12,\"median_temperature_k\":295.14,\"median_pressure_pa\":101270}"
+    }
+  ]
+}

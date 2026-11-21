@@ -98,6 +98,7 @@ func main() {
 	type key struct {
 		device string
 		seq    uint64
+		row    reading // the row as stored, the payload sample while the device is watched
 	}
 
 	var stored, minutes, skipped int
@@ -132,7 +133,7 @@ func main() {
 				batch.Queue(`INSERT INTO readings (device, site, seq, observed_at, temperature_k, pressure_pa, vibration_mm_s)
 					VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING`,
 					v.Device, v.Site, v.Seq, v.ObservedAt, v.TemperatureK, v.PressurePa, v.Vibration)
-				written = append(written, key{v.Device, uint64(v.Seq)})
+				written = append(written, key{v.Device, uint64(v.Seq), v})
 				stored++
 			case *minutesTopic:
 				var v siteMinute
@@ -165,7 +166,12 @@ func main() {
 		}
 		if stores != nil {
 			for _, k := range written {
-				_ = stores.Mark(ctx, hook.Store, k.device, k.seq)
+				row := k.row
+				// The row as the table holds it, built only for a watched device.
+				_ = stores.Mark(ctx, hook.Store, k.device, k.seq, hook.WithPayloadFunc(func() []byte {
+					b, _ := json.Marshal(row)
+					return b
+				}))
 			}
 		}
 		if err := kc.CommitUncommittedOffsets(ctx); err != nil && ctx.Err() == nil {

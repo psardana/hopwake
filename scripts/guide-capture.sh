@@ -11,6 +11,9 @@
 # binary if Playwright's own is not installed). Takes about 12 minutes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# One block, read whole before it runs, so editing this file mid-run cannot
+# change what a running capture does.
+{
 
 scenario=${1:?usage: scripts/guide-capture.sh <scenario>}
 api=http://localhost:8090
@@ -45,13 +48,75 @@ case $scenario in
     echo "letting the alerts arrive (they wait 2 minutes)…"; sleep 150
     docker run --rm --network hopwake-energy-storage_default curlimages/curl:8.11.1 -s webhook-sink:8099/received >/tmp/guide-alerts.json
     note="the energy-storage scenario on one machine"
+    alerts=/tmp/guide-alerts.json also=""
+    stop() { docker compose -f deploy/compose.yaml down -v; docker compose -f "$compose" down -v; } ;;
+  plant)
+    compose=reference/compose.yaml
+    # 48 devices run; the fleet list expects 50. Four faults: the bridge drops
+    # dev-00042 150 s in; dev-00043's firmware renames temp_c 150 s in; the
+    # normaliser converts dev-00044 with the wrong constant; dev-00045 sends
+    # its pressure as text.
+    DEVICES=48 INTERVAL=1s BRIDGE_FAULT_DEVICES=dev-00042 BRIDGE_FAULT_DROP=1 BRIDGE_FAULT_AFTER=150s \
+    FIRMWARE_RENAME_DEVICES=dev-00043 FIRMWARE_RENAME_AFTER=150s NORMALISER_FAULT_KELVIN_DEVICES=dev-00044 \
+    FIRMWARE_TEXT_PRESSURE_DEVICES=dev-00045 HOPWAKE_OTLP_ENDPOINT=http://collector:4318 HOPWAKE_API=http://journey:8090 \
+    NORMALISER_OTEL_ENDPOINT=http://ingest:4319 NORMALISER_OTEL_DISABLED=false \
+      docker compose -f "$compose" up -d --build
+    docker compose -f deploy/compose.yaml up -d --build
+    device=dev-00001 stopped=dev-00042
+    wait_for "Hopwake" curl -sf -o /dev/null -H "Authorization: Bearer $token" "$api/api/fleet"
+    for d in dev-00002 dev-00044 dev-00045; do
+      curl -s -o /dev/null -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+        -d '{"minutes":120,"note":"guide capture"}' "$api/api/devices/$d/watch"
+    done
+    # Someone asks the API for the watched device's readings, so they are served.
+    (while true; do curl -s -o /dev/null "http://localhost:8080/api/devices/$device/readings?limit=5"; sleep 2; done) &
+    asker=$!
+    wait_for "the planted faults" sh -c "[ \"\$(\"$0\" --state dev-00042)\" = stopped ]"
+    sleep 60
+    note="the plant reference pipeline on one machine"
+    alerts="" also=dev-00044,dev-00045
+    stop() { kill "$asker" 2>/dev/null || true; docker compose -f deploy/compose.yaml down -v; docker compose -f "$compose" down -v; } ;;
+  registry)
+    compose=reference/registry/compose.yaml
+    # dev-03's readings stop at the store, dev-04's are refused with a reason,
+    # dev-05's break their schema and dev-01's Protobuf schema gains a version,
+    # all 120 s in.
+    docker compose -f "$compose" up -d --build
+    HOPWAKE_RULES=../reference/registry/rules.yaml HOPWAKE_FLEET=../reference/registry/fleet.txt \
+    HOPWAKE_NETWORK=hopwake-registry_default docker compose -f deploy/compose.yaml up -d --build
+    device=dev-01 stopped=dev-04
+    wait_for "Hopwake" curl -sf -o /dev/null -H "Authorization: Bearer $token" "$api/api/fleet"
+    curl -s -o /dev/null -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+      -d '{"minutes":120,"note":"guide capture"}' "$api/api/devices/dev-02/watch"
+    wait_for "the planted faults" sh -c "[ \"\$(\"$0\" --state dev-03)\" = stopped ] && [ \"\$(\"$0\" --state dev-04)\" = stopped ]"
+    sleep 30
+    note="the Schema Registry scenario on one machine"
+    alerts="" also=dev-05
+    stop() { docker compose -f deploy/compose.yaml down -v; docker compose -f "$compose" down -v; } ;;
+  sparkplug)
+    compose=reference/sparkplug/compose.yaml
+    # Edge node 3's pump-1 stops reaching Kafka at the host, and edge node 2's
+    # pump-3 starts sending a metric of the wrong type, 120 s in.
+    docker compose -f "$compose" up -d --build
+    HOPWAKE_RULES=../reference/sparkplug/rules.yaml HOPWAKE_FLEET=../reference/sparkplug/fleet.txt \
+    HOPWAKE_NETWORK=hopwake-sparkplug_default docker compose -f deploy/compose.yaml up -d --build
+    device=plant/edge-1/pump-1 stopped=plant/edge-3/pump-1
+    wait_for "Hopwake" curl -sf -o /dev/null -H "Authorization: Bearer $token" "$api/api/fleet"
+    curl -s -o /dev/null -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+      -d '{"minutes":120,"note":"guide capture"}' "$api/api/devices/plant%2Fedge-1%2Fpump-2/watch"
+    wait_for "the planted faults" sh -c "[ \"\$(\"$0\" --state plant/edge-3/pump-1)\" = stopped ]"
+    sleep 30
+    note="the Sparkplug B scenario on one machine"
+    alerts="" also=plant/edge-2/pump-3
     stop() { docker compose -f deploy/compose.yaml down -v; docker compose -f "$compose" down -v; } ;;
   --state) fleet_state "$2"; exit 0 ;;
   *) echo "no capture recipe for $scenario yet" >&2; exit 2 ;;
 esac
 
-go run ./cmd/guidedoc capture -scenario "$scenario" -device "$device" -alerts /tmp/guide-alerts.json -note "$note"
+go run ./cmd/guidedoc capture -scenario "$scenario" -device "$device" ${alerts:+-alerts "$alerts"} ${also:+-also "$also"} -note "$note"
 uv run --quiet scripts/guide-screens.py "$scenario" device="$device" stopped="$stopped"
 go run ./cmd/guidedoc render -scenario "$scenario"
 [ -n "${KEEP:-}" ] || stop
 echo "done: review git diff docs/guides"
+exit
+}

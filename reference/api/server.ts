@@ -45,7 +45,8 @@ const routes: Array<[RegExp, Handler]> = [
              round((temperature_k - 273.15)::numeric, 2)::float AS temperature_c,
              pressure_pa, vibration_mm_s
       FROM readings WHERE device = $1 ORDER BY observed_at DESC LIMIT $2`, [p.device, limit(q, 50, 1000)])).rows;
-    for (const r of rows) served?.mark('serve', p.device, r.seq);
+    // The row as served; the hook builds it only for a watched device.
+    for (const r of rows) served?.mark('serve', p.device, r.seq, () => JSON.stringify(r));
     return rows;
   }],
 ];

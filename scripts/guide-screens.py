@@ -12,6 +12,7 @@ Playwright's own is not installed (playwright install chromium).
 """
 import os
 import sys
+from urllib.parse import quote
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -25,7 +26,7 @@ out.mkdir(parents=True, exist_ok=True)
 
 pages = [("fleet", "#/")]
 for name, device in named.items():
-    pages.append((name, f"#/device/{device}"))
+    pages.append((name, f"#/device/{quote(device, safe='')}"))
 pages.append(("mappings", "#/mappings"))
 
 
@@ -44,7 +45,12 @@ def sign_in(page):
 
 
 with sync_playwright() as p:
-    browser = p.chromium.launch(executable_path=os.environ.get("CHROME") or None)
+    chrome = os.environ.get("CHROME")
+    if not chrome:  # a Chromium Playwright downloaded earlier, if the current one is not installed
+        found = sorted(Path.home().glob("Library/Caches/ms-playwright/chromium-*/chrome-mac*/*.app/Contents/MacOS/*")) + \
+            sorted(Path.home().glob(".cache/ms-playwright/chromium-*/chrome-linux*/chrome"))
+        chrome = str(found[-1]) if found else None
+    browser = p.chromium.launch(executable_path=chrome)
     for scheme in ("light", "dark"):
         ctx = browser.new_context(viewport={"width": 1440, "height": 900}, color_scheme=scheme, device_scale_factor=1)
         page = ctx.new_page()

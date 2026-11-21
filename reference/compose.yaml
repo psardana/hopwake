@@ -154,6 +154,7 @@ services:
       RECORDER_DB: postgres://hopwake:hopwake@postgres:5432/reference
       HOPWAKE_OTLP_ENDPOINT: ${HOPWAKE_OTLP_ENDPOINT:-}
       HOPWAKE_TOKEN: ${HOPWAKE_HOOK_TOKEN:-hopwake-dev-tap}
+      HOPWAKE_API: ${HOPWAKE_API:-}
       OTEL_SERVICE_NAME: recorder
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_ENDPOINT:-}
       OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_HEADERS:-Authorization=Bearer%20hopwake-dev-tap}
@@ -178,6 +179,7 @@ services:
       API_DB: postgres://hopwake:hopwake@postgres:5432/reference
       HOPWAKE_OTLP_ENDPOINT: ${HOPWAKE_OTLP_ENDPOINT:-}
       HOPWAKE_TOKEN: ${HOPWAKE_HOOK_TOKEN:-hopwake-dev-tap}
+      HOPWAKE_API: ${HOPWAKE_API:-}
       OTEL_SERVICE_NAME: api
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_ENDPOINT:-}
       OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_HEADERS:-Authorization=Bearer%20hopwake-dev-tap}
