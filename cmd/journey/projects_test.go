@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/psardana/hopwake/internal/access"
 )
 
@@ -117,5 +119,32 @@ func TestMuxServesEachProject(t *testing.T) {
 		if len(ps) == 2 && rec.Code != 403 {
 			t.Errorf("north's tap at south: %d", rec.Code)
 		}
+	}
+}
+
+// The rules an outside team starts from, in the install bundle and the Helm
+// chart's defaults, load as the journey service loads a project.
+func TestShippedExampleRulesLoadAsAProject(t *testing.T) {
+	if _, err := (projectSpec{Rules: "../../deploy/bundle/config/rules.yaml"}).load(); err != nil {
+		t.Errorf("bundle: %v", err)
+	}
+	b, err := os.ReadFile("../../deploy/helm/hopwake/values.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct {
+		Config struct {
+			Rules string `yaml:"rules"`
+		} `yaml:"config"`
+	}
+	if err := yaml.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	f := filepath.Join(t.TempDir(), "rules.yaml")
+	if err := os.WriteFile(f, []byte(v.Config.Rules), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (projectSpec{Rules: f}).load(); err != nil {
+		t.Errorf("chart defaults: %v", err)
 	}
 }

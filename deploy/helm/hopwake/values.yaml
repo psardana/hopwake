@@ -15,9 +15,20 @@ config:
   rules: |
     tenant: my-fleet
     sources:
-      - {name: devices, kind: mqtt, match: plant/+/+/telemetry, device_from_topic: plant/+/{device}/telemetry, seq_field: seq}
+      - name: devices
+        kind: mqtt
+        match: plant/+/+/telemetry
+        device_from_topic: plant/+/{device}/telemetry
+        seq_field: seq
+      - name: readings the bridge forwards
+        kind: kafka
+        match: telemetry.raw
+        device_field: device_id
+        seq_field: seq
     route:
       - hop: mqtt:plant/+/+/telemetry
+      - hop: kafka:telemetry.raw
+        via: bridge
     redact: []
   access: |
     projects:
