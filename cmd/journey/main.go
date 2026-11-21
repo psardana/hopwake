@@ -661,10 +661,10 @@ func (s *server) device(w http.ResponseWriter, r *http.Request) {
 			if view.Expected && len(sub) == 0 {
 				// Nothing on this channel in the window: silent since its last
 				// reading, or it never sent one.
-				view.Verdict = verdict.Verdict{State: verdict.Silent, Sentence: "No readings on this channel, ever."}
+				view.Verdict = verdict.Verdict{State: verdict.Silent, Sentence: device + ": no readings on this channel, ever."}
 				if !lastEver.IsZero() {
 					view.Verdict.Since = &lastEver
-					view.Verdict.Sentence = "No readings on this channel since its last one."
+					view.Verdict.Sentence = silentSince(device, lastEver, now)
 				}
 			} else if view.Expected && view.Verdict.State == verdict.OK {
 				view.Verdict = quietSince(device, view.Verdict, sub, now, want.Silence(kind.SilentAfter), blind[rt.Hops()[0]], s.grace)
@@ -1340,6 +1340,17 @@ func (s *server) aliasList(ctx context.Context) (any, error) {
 	return out, rows.Err()
 }
 
+// silentSince says when a silent channel's last reading was: the time of day
+// within the last day, the date too before that.
+func silentSince(device string, last, now time.Time) string {
+	last = last.UTC()
+	at := last.Format("15:04:05 MST")
+	if now.Sub(last) >= 24*time.Hour {
+		at = last.Format("2 January 2006, 15:04 MST")
+	}
+	return device + ": no readings on this channel since " + at + "."
+}
+
 // judge works out one route's verdict for a device.
 // quietSince turns a healthy verdict on an expected channel into silence when
 // the channel's newest reading is older than its kind allows: every reading
@@ -1359,7 +1370,7 @@ func quietSince(device string, v verdict.Verdict, js []verdict.Journey, now time
 		return v
 	}
 	q := verdict.Verdict{State: verdict.Silent, Since: &last, LastComplete: v.LastComplete, Median: v.Median,
-		Sentence: device + ": no readings on this channel since " + last.Format("15:04:05 MST") + "."}
+		Sentence: silentSince(device, last, now)}
 	q.Hold(device, b, now, grace)
 	return q
 }
