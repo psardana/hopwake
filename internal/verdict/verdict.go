@@ -135,6 +135,11 @@ func Decide(device string, route []string, journeys []Journey, now time.Time, gr
 	v.Since = &since
 	if stop < 0 {
 		v.Sentence = fmt.Sprintf("%s: readings seen, but at no hop of the route.", device)
+		// Readings that could not be read are not known as any message
+		// type, so they follow no route: say where and why.
+		if hop, why := unreadable(newest); hop != "" {
+			v.Sentence = fmt.Sprintf("%s: readings arrive at %s but cannot be read: %s.", device, hop, why)
+		}
 		return v
 	}
 	v.StoppedAfter = route[stop]
@@ -313,4 +318,15 @@ func roundDur(d time.Duration) time.Duration {
 		return d.Round(time.Millisecond)
 	}
 	return d.Round(100 * time.Millisecond)
+}
+
+// unreadable is the first hop, by name, where a journey's reading broke its
+// declared schema or could not be decoded, and why.
+func unreadable(j Journey) (hop, why string) {
+	for h, w := range j.Invalid {
+		if hop == "" || h < hop {
+			hop, why = h, w
+		}
+	}
+	return hop, why
 }

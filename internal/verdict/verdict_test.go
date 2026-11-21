@@ -197,3 +197,15 @@ func TestUnreadableReadingsExplainTheStop(t *testing.T) {
 		t.Fatalf("sentence %q", v.Sentence)
 	}
 }
+
+func TestUnreadableReadingsSayWhereAndWhy(t *testing.T) {
+	// Records whose schema the registry does not have are not known as any
+	// type, so they reach no hop of the route; the sentence says why.
+	first := now.Add(-20 * time.Second)
+	js := []Journey{{ID: "j", First: first, Hops: []HopTime{{Hop: "kafka:readings.avro", At: first}},
+		Invalid: map[string]string{"kafka:readings.proto": "schema 9999 not found in the registry", "kafka:readings.avro": "schema 9999 not found in the registry"}}}
+	v := Decide("dev-05", []string{"kafka:readings.raw", "kafka:readings.stored"}, js, now, 15*time.Second, nil)
+	if v.State != Stopped || v.Sentence != "dev-05: readings arrive at kafka:readings.avro but cannot be read: schema 9999 not found in the registry." {
+		t.Fatalf("%+v", v)
+	}
+}
