@@ -1,124 +1,110 @@
 # Hopwake
 
-Follow one device's data through every hop of an IoT pipeline.
+**Distributed tracing for every device's data: see where a reading stopped, and why.**
 
-A reading leaves a sensor, crosses an MQTT broker, a bridge, Kafka, a few services that reshape and aggregate it, and finally reaches a dashboard or an API. When it does not arrive, finding where it stopped means reading broker logs, consumer offsets and service logs one by one. Hopwake records a small event each time a component sees a device's data and joins those events into a journey per device, including through transforms and aggregations.
+[![CI](https://github.com/psardana/hopwake/actions/workflows/ci.yml/badge.svg)](https://github.com/psardana/hopwake/actions/workflows/ci.yml)
+[![Go](https://img.shields.io/github/go-mod/go-version/psardana/hopwake)](go.mod)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-The question it answers: **where is device X's data, and what happened to it on the way?**
+[Guides](docs/guides/README.md) · [How it works](docs/architecture.md) · [Rules file](docs/rules.md) · [Hooks](docs/hooks.md) · [Contributing](CONTRIBUTING.md)
 
-## Status
+A reading leaves a device, crosses an MQTT broker, a bridge, Kafka and a few services that reshape, store and serve it, and finally reaches an app or a dashboard. When it does not arrive, finding where it stopped means reading broker logs, consumer offsets and service logs one at a time.
 
-Early work: it runs against its own reference pipeline, not yet against anyone else's.
+Hopwake sits beside that pipeline and follows **each device's readings across every hop**. It tells you, per device, *readings reach every hop, 1.2s from first to last*, or *readings stop at the measurements service: they could not be read, a required field is missing*.
 
-| Phase | Goal | State |
-| --- | --- | --- |
-| 0. Validate | Reference pipeline with a simulated fleet, baseline with plain OpenTelemetry | Done |
-| 1. Core journey | MQTT and Kafka taps, journey IDs, storage, a device journey view | Done |
-| 2. Transforms and aggregates | Why a reading stopped, schemas and mappings, aggregates, readings followed to the portal | Done; the gate needs outside teams |
-| 3. Real fleets, many formats | Protobuf sources named by a message-type header, routes per message type, readings followed across a change of device ID | Done for the first scenario |
-| 4. Hooks in every language, a read-only tap | One hook contract in Go, Java (with a Spring Boot starter), Python, .NET, Rust, Node and C for devices; device marks over MQTT; a tap that needs only read rights | Built locally |
-| 5. Device kinds, aggregates, registries | Device kinds and channels as configuration, devices behind a gateway, aggregated outputs judged against what their devices sent, a Confluent Schema Registry, one command for every check | Built locally |
-| 6. Clouds, Sparkplug B, scale | AWS IoT Core with Kinesis and Azure IoT Hub with Event Hubs, also run once on each real cloud; Sparkplug B; one tap reading 20,000 Protobuf messages a second per side; mutual TLS; one resolver per payload format | Built locally; the real clouds run once |
+- **Beside the pipeline, never in it.** A tap reads MQTT and Kafka with read-only rights. Nothing in the data path changes, and nothing slows down if Hopwake is down.
+- **Every hop, inside services too.** Small hooks in Go, Java (with a Spring Boot starter), Python, .NET, Rust and Node mark the hops no tap can see: a row stored, a response served. Devices can mark their own sends with a C hook.
+- **No IDs to propagate.** MQTT 3.1.1 has no headers, so each hop works out the same journey ID on its own from the device and its sequence number or time, even after the device's name changes on the way.
+- **Where and why.** A verdict per device and channel: where readings stop, how many, and the reason when there is one: a schema break, a rejection, a device that went silent, a tap that was not looking.
+- **Tells your team.** Alerts by webhook, Slack, Teams or e-mail, one message per cause, after a grace period.
+- **Shows how services change the data.** While you watch a device, every hop sends what it holds of a reading, redacted, and Hopwake proposes how each service maps the fields: `battery_charge_wh = battery_charge_kwh * 1000`.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/guides/img/energy-storage-stopped-dark.png">
+  <img alt="A device page in Hopwake: a controller's readings cannot be read at the measurements topic, drawn hop by hop from the controller to the partner portal, with the reason and what changed in the payload" src="docs/guides/img/energy-storage-stopped-light.png" width="900">
+</picture>
 
 ## How it works
 
-- **Beside the pipeline, never in it.** Passive taps read a copy of broker traffic, so nothing in the data path changes and nothing slows down if Hopwake is down.
-- **Journey IDs are derived, not only propagated.** MQTT 3.1.1 has no headers, so a journey ID is computed from the device ID and its sequence number or timestamp. Any hop that still sees those fields computes the same ID on its own. A carried `traceparent` is used instead where a source is told to read one (`traceparent_from`).
-- **The device is the index.** Storage is ordered by device and time, so a single device's history is one lookup.
-- **Aggregates keep their inputs findable.** An aggregated value records its operator, key and window; its contributing devices are resolved when you ask.
+```mermaid
+flowchart LR
+  accTitle: Where Hopwake watches a pipeline
+  accDescr: Devices publish to an MQTT broker; a bridge moves readings to Kafka; services store and serve them. A tap reads the broker and Kafka read-only; hooks in the services and on devices mark the other hops. Hop events go through an OpenTelemetry Collector into ClickHouse, and the journey service judges each device.
+  D[Devices] --> M[(MQTT broker)] --> B[Bridge] --> K[(Kafka)] --> S[Services] --> A[Apps, APIs]
+  T{{Tap, read-only}} -. reads .-> M
+  T -. reads .-> K
+  H{{Hooks}} -. mark .-> S
+  T --> C[OpenTelemetry Collector]
+  H --> C
+  C --> CH[(ClickHouse)] --> J[Journey service and view]
+```
 
-See [docs/architecture.md](docs/architecture.md) and [docs/hop-event.md](docs/hop-event.md).
+Each time a tap or a hook sees a reading, it sends a small **hop event**: a standard OpenTelemetry span whose trace ID is the reading's journey ID. ClickHouse keeps them ordered by device and time, so one device's history is one lookup. The journey service compares what each device's readings reached with the **route** you declared in a [rules file](docs/rules.md), and says what it finds. More in [docs/architecture.md](docs/architecture.md).
 
-## Layout
+## Quickstart
 
-| Path | What |
+You need Docker with Compose and about 6 GB of free memory. From the repository's root, start a fleet of 50 home energy-storage systems and their backend:
+
+```bash
+HOPWAKE_OTLP_ENDPOINT=http://collector:4318 HOPWAKE_API=http://journey:8090 \
+  docker compose -f reference/energy-storage/compose.yaml up -d --build
+```
+
+Start Hopwake beside it:
+
+```bash
+HOPWAKE_RULES=../reference/energy-storage/rules.yaml HOPWAKE_PROTOS=../reference/energy-storage/protos \
+HOPWAKE_PROFILES=../reference/energy-storage/profiles HOPWAKE_FLEET=../reference/energy-storage/fleet.txt \
+HOPWAKE_NETWORK=hopwake-energy-storage_default \
+  docker compose -f deploy/compose.yaml up -d --build
+```
+
+Open <http://localhost:8090> and sign in as `owner@hopwake.test`, password `hopwake-owner` (a test user of the local sign-in provider). Within three minutes the fleet page shows seven controllers that need attention, each with where its readings stop and why.
+
+Or ask the API:
+
+```bash
+curl -s -H 'Authorization: Bearer hopwake-dev-checks' http://localhost:8090/api/devices/EMS0000043 | jq -r .verdict.sentence
+```
+
+<!-- guide:sentence scenario=energy-storage device=EMS0000043 -->
+```
+EMS0000043: readings stop at measurements-service. 84 readings since 05:59:19 UTC reached kafka:device.measurements and never arrived at hook:measurements-service.received. They could not be read at kafka:device.measurements: decode Measurement: required field counters not set.
+```
+<!-- /guide -->
+
+The [energy-storage guide](docs/guides/energy-storage.md) follows one reading through all ten hops from here.
+
+## Guides
+
+Each guide runs a scenario on your machine and follows one real reading through every hop, with the values captured from a real run.
+
+| Guide | The pipeline |
 | --- | --- |
-| `docs/` | Architecture and data model; the rules file (`rules.md`), the tap (`tap.md`), hooks (`hooks.md`), sign-in and access (`access.md`), and AWS IoT Core and Azure IoT Hub end to end (`clouds.md`) |
-| `internal/journey/` | Journey IDs and the per-source rules file: where each source keeps the device and sequence number, and the expected route |
-| `internal/hop/` | Hop events as OTLP spans whose trace ID is the journey ID |
-| `internal/fleet/` | The list of devices that should report, so one that never does is a problem rather than absent |
-| `internal/verdict/` | Decides, from the hops a device's readings reached, whether its data gets through, where it stops and why |
-| `internal/shape/`, `internal/schema/` | Payload shapes and their drift; checks against declared JSON Schemas |
-| `internal/mapping/` | Proposes how a service maps fields, from the same readings seen at two hops, and checks values |
-| `internal/capture/` | Payloads of watched devices, redacted before they leave the tap or the hook |
-| `pkg/hook/` | Hooks for hops a tap cannot see, such as a database write or an API response: Go, `java/` (with a Spring Boot starter), `python/`, `dotnet/`, `rust/`, `node/`, and `c/` for devices that mark their own sends. One contract, [docs/hooks.md](docs/hooks.md), checked by `scripts/check-hooks.sh` |
-| `cmd/hookcheck/` | Stands in for Hopwake to check a hook on the wire |
-| `internal/devmark/` | Reads the marks devices publish about their own sends |
-| `cmd/tap/` | Passive MQTT and Kafka tap: hop events, shapes, schema checks, dead letters, aggregates, counters and its own health |
-| `cmd/journey/` | Journey service and view: verdicts, shapes, watch mode, mappings and aggregates |
-| `cmd/ingest/` | Turns spans from services that already trace into hop events |
-| `cmd/journeyprobe/` | The Phase 0 prototype: compares two hops in memory |
-| `deploy/` | Hopwake's own stack: tap, OpenTelemetry Collector, ClickHouse, journey service |
-| `deploy/azure/` | Hopwake on Azure, always on, with both projects: Bicep, the VM's stacks, and `scripts/azure-live.sh` ([docs/azure-live.md](docs/azure-live.md)) |
-| `reference/` | A self-contained IoT pipeline with a simulated fleet, used to develop and test Hopwake |
-| `reference/qa/` | A broker and cluster locked down like a production one, to check the tap needs only read rights and to measure it (`scripts/qa-tap.sh`, also with Protobuf: `--protobuf reference/qa/protobuf`, and over mutual TLS: `--mtls`) |
-| `reference/azure/` | A pipeline shaped like Azure IoT Hub routing to Event Hubs: devices on IoT Hub's MQTT topics, a route (`reference/hubroute`) onto the Event Hubs emulator with IoT Hub's system properties, and a Function-like consumer (`reference/ehstore`) that marks what it stores. `scripts/cloud-azure.sh` runs it once on real Azure |
-| `reference/aws/` | A pipeline shaped like AWS IoT Core: devices over MQTT, an IoT Core rule (`reference/iotrule`) onto a Kinesis stream (kinesis-mock), and a Lambda-like consumer (`reference/kinstore`) that marks what it stores. `scripts/cloud-aws.sh` runs it once on real AWS |
-| `reference/sparkplug/` | A Sparkplug B pipeline: edge nodes (`reference/sparksim`) with births, aliases and a rebirth, and a host application (`reference/sparkhost`) that writes device data to Kafka |
-| `reference/energy-storage/` | A fleet of home energy-storage systems: Protobuf over MQTT 5, routing by message type, and services in Java, Python, Rust, .NET and Node, each with its own hook; a reading switches from the controller's serial to a system ID on the way, and wallboxes report through their controller |
-| `reference/registry/` | A pipeline whose readings go through a Confluent Schema Registry, in Avro and Protobuf; `scripts/check-scenario.sh` runs the shared checks every scenario must pass |
-| `reference/profiles/` | Device kinds as configuration: channels, cadence, and devices behind a gateway (`docs/rules.md`, "Device kinds") |
+| [Energy storage](docs/guides/energy-storage.md) | Protobuf over MQTT 5, a routing bridge, Kafka, services in Java, Python, Rust, .NET and Node |
+| [Plant telemetry](docs/guides/plant.md) | JSON over MQTT 3.1.1, Kafka, a normaliser, an aggregator, Postgres, an API and a portal |
+| [Schema Registry](docs/guides/registry.md) | Avro and Protobuf with a Confluent Schema Registry |
+| [Sparkplug B](docs/guides/sparkplug.md) | Sparkplug B births and data over MQTT |
+| [AWS IoT Core](docs/guides/aws.md) | IoT Core rules into Kinesis |
+| [Azure IoT Hub](docs/guides/azure.md) | IoT Hub's built-in endpoint and Event Hubs |
 
-## Try it
+## Documentation
 
-The quickest way is the demo, which starts everything, breaks four devices in four different ways and shows how Hopwake explains each:
-
-```bash
-scripts/demo-phase-2.sh
-```
-
-Each phase has its own demo (`scripts/demo-phase-N.sh`); the latest, `scripts/demo-phase-6.sh`, runs the cloud and Sparkplug pipelines and the tap at fleet scale.
-
-Or start the reference pipeline, then Hopwake next to it:
-
-```bash
-DEVICES=50 docker compose -f reference/compose.yaml up -d --build
-docker compose -f deploy/compose.yaml up -d --build
-```
-
-Open the journey view at http://localhost:8090 and sign in with the local test user `owner@hopwake.test`, password `hopwake-owner` (see `docs/access.md`): the fleet, problems first, and for each device a verdict, the route and its recent readings. A project can also tell a team when a device stops, by e-mail, Teams, Slack or any webhook (`docs/alerts.md`).
-
-Break one device at the bridge, then ask where its data stops:
-
-```bash
-DEVICES=50 BRIDGE_FAULT_DEVICES=dev-00042 BRIDGE_FAULT_DROP=1 \
-  docker compose -f reference/compose.yaml up -d --no-deps bridge
-curl -s localhost:8090/api/devices/dev-00042
-```
-
-```
-dev-00042: readings stop at bridge. 17 readings since 10:03:48 UTC reached mqtt:plant/+/+/telemetry and never arrived at kafka:telemetry.raw.
-```
-
-No header was needed and nothing in the pipeline changed: the tap derives each reading's journey ID at every hop from the device and its sequence number.
-
-| Endpoint | Returns |
+| | |
 | --- | --- |
-| `GET :8090/api/fleet?window=15m` | Every device seen, plus every expected device from the fleet list, judged from the last time each hop saw it; problems first |
-| `GET :8090/api/devices/{device}?window=15m` | Verdict, hop counts and the latest journeys of one device |
-| `GET :8090/api/journeys/{journey_id}` | Every hop of one reading, with payloads for watched devices |
-| `POST`, `DELETE :8090/api/devices/{device}/watch` | Start or stop watching a device |
-| `GET :8090/api/capture` | The redact list and the devices watched now, for hooks sending payload samples |
-| `GET :8090/api/mappings` | Proposed and confirmed field mappings per channel and edge |
-| `GET :8090/api/windows?window=15m` | Aggregated outputs, with the devices missing from each |
+| **Learn** | [Guides](docs/guides/README.md): one scenario each, hop by hop |
+| **Do** | [Describe a pipeline](docs/rules.md) · [Run a tap](docs/tap.md) · [Add a hook](docs/hooks.md) · [Set up alerts](docs/alerts.md) · [Sign-in and access](docs/access.md) · [Managed clouds](docs/clouds.md) · [Run it on Azure](docs/azure-live.md) |
+| **Look up** | [Rules file](docs/rules.md) · [Hook contract](docs/hooks.md) · [Hop events](docs/hop-event.md) · [HTTP API](docs/api.md) |
+| **Understand** | [Architecture](docs/architecture.md) · [Compared with plain OpenTelemetry](docs/baseline-opentelemetry.md) · [Roadmap and status](docs/roadmap.md) |
 
-How to describe a pipeline to Hopwake: [docs/rules.md](docs/rules.md).
+## Status
 
-## Checks
+Hopwake runs against its own reference scenarios, every day on Azure, and once on real AWS. It has not yet run against a production fleet: if you try it on yours, we would like to hear how it went. See the [roadmap](docs/roadmap.md).
 
-One command runs every check, locally, before changes land:
+## Contributing
 
-```bash
-scripts/ci.sh            # Go format, modules, vet, tests (also with -race), builds,
-                         # the page's script, shell syntax, Compose files, blocked
-                         # words, and every hook in every language
-scripts/ci.sh --quick    # the same with only the Go hook, about fifteen seconds
-scripts/ci.sh --images   # also builds the Docker images
-scripts/ci.sh --install-hook   # run --quick before every push from this clone
-```
+Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to run every check locally (`scripts/ci.sh`), where things are in the code, and how changes are reviewed. Please report security problems privately, as [SECURITY.md](SECURITY.md) describes.
 
-Each check writes its output to `bin/ci/`; the summary names the failed ones and their logs. Words that must not appear in files or commit messages are read, one per line, from `.git/info/blocked-words` when it exists. The hooks in other languages need their toolchains: Java 17+ with Maven, Python 3, .NET 10, Rust, Node 22+ and a C compiler.
-
-## Licence
+## License
 
 Apache License 2.0. See [LICENSE](LICENSE).

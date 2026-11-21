@@ -1,0 +1,19 @@
+# HTTP API
+
+The journey service's API, served per project at `/p/<project>/api/…` (and at `/api/…` when there is one project). Every call needs a session or a bearer token with a role in the project ([access.md](access.md)).
+
+| Endpoint | Returns |
+| --- | --- |
+| `GET :8090/api/fleet?window=15m` | Every device seen, plus every expected device from the fleet list, judged from the last time each hop saw it; problems first |
+| `GET :8090/api/devices/{device}?window=15m` | Verdict, hop counts and the latest journeys of one device |
+| `GET :8090/api/journeys/{journey_id}` | Every hop of one reading, with payloads for watched devices |
+| `POST`, `DELETE :8090/api/devices/{device}/watch` | Start or stop watching a device |
+| `GET :8090/api/capture` | The redact list and the devices watched now, for hooks sending payload samples |
+| `GET :8090/api/mappings` | Proposed and confirmed field mappings per channel and edge |
+| `GET :8090/api/windows?window=15m` | Aggregated outputs, with the devices missing from each |
+
+| `GET :8090/api/aliases` | The alias pairs learned from teaching marks (taps and hooks read this) |
+| `GET :8090/api/watches` | The devices watched now (taps read this) |
+| `GET :8090/api/projects` | The projects the caller may see |
+
+The lists taps and hooks poll (aliases, watches, capture) are answered from a copy at most 2 seconds old.
