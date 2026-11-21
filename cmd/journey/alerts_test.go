@@ -147,3 +147,53 @@ func TestDifferentReasonsAreDifferentMessagesAndSilenceIsOne(t *testing.T) {
 		t.Fatalf("back from silence: %+v", gs)
 	}
 }
+
+func TestOneDeviceStoppingOnTwoChannelsIsOneMessage(t *testing.T) {
+	// EMS0000042 at the bridge on measurements and status (HW-110).
+	t0 := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
+	a := testAlerter(t, t0.Add(-time.Hour))
+	both := fleetDevice{Device: "EMS0000042", State: verdict.Stopped, Channels: []channelState{
+		{Route: "measurements", State: verdict.Stopped, StoppedAfter: "mqtt:fleet/+/telemetry", StoppedAt: "mqtt-kafka-bridge"},
+		{Route: "status", State: verdict.Stopped, StoppedAfter: "mqtt:fleet/+/telemetry", StoppedAt: "mqtt-kafka-bridge"},
+	}}
+	a.round([]fleetDevice{both}, t0)
+	ts := a.round([]fleetDevice{both}, t0.Add(6*time.Minute))
+	if len(ts) != 1 || ts[0].Channel != "measurements, status" || len(ts[0].Devices) != 1 || len(ts[0].stops) != 2 {
+		t.Fatalf("want one message for both channels: %+v", ts)
+	}
+	if got := ts[0].Title(); got != "energy-storage: EMS0000042 stops at mqtt-kafka-bridge (measurements, status)" {
+		t.Errorf("title %q", got)
+	}
+	// Each channel is kept apart, so one coming back resolves only it.
+	partly := both
+	partly.Channels = []channelState{both.Channels[0], {Route: "status", State: verdict.OK}}
+	ts = a.round([]fleetDevice{partly}, t0.Add(7*time.Minute))
+	if len(ts) != 1 || ts[0].Event != "resolved" || ts[0].Channel != "status" {
+		t.Fatalf("status back: %+v", ts)
+	}
+	if len(a.open) != 1 {
+		t.Fatalf("still open: %v", a.open)
+	}
+}
+
+func TestABlindTapIsToldAndResolved(t *testing.T) {
+	t0 := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
+	a := testAlerter(t, t0.Add(-time.Hour))
+	blind := func(now time.Time) []fleetDevice {
+		return blindAsDevices([]*verdict.Blind{{Hop: "kafka:device.measurements", From: t0, To: now, Away: true}}, now)
+	}
+	a.round(blind(t0), t0)
+	ts := a.round(blind(t0.Add(6*time.Minute)), t0.Add(6*time.Minute))
+	if len(ts) != 1 || ts[0].Title() != "energy-storage: Hopwake is not fully watching kafka:device.measurements" || len(ts[0].Devices) != 0 {
+		t.Fatalf("%+v", ts)
+	}
+	if !strings.Contains(ts[0].Text(), "disconnected or not reporting") {
+		t.Errorf("text %q", ts[0].Text())
+	}
+	// A stretch that ended over a minute ago is not news, and the tap is back.
+	old := blindAsDevices([]*verdict.Blind{{Hop: "kafka:device.measurements", From: t0, To: t0.Add(6 * time.Minute)}}, t0.Add(9*time.Minute))
+	ts = a.round(old, t0.Add(9*time.Minute))
+	if len(ts) != 1 || ts[0].Event != "resolved" || ts[0].Title() != "energy-storage: Hopwake is watching kafka:device.measurements again" {
+		t.Fatalf("%+v", ts)
+	}
+}

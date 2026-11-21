@@ -15,10 +15,18 @@ the page does, and sends on changes.
   sent in the first `quiet_after_start` (default 10 minutes) after the
   journey service starts, so a restart cannot page anyone; stops that last
   past it are sent then.
-- Stops found together are grouped by channel, state and the place readings
-  stop: one message per group, naming up to 20 devices ("and N more"), the
-  service after the last hop reached, the reason when known (a schema break,
-  a rejection), and a link to the device page, or the fleet for several.
+- Stops found together are grouped by state, the place readings stop and
+  the reason: one message per group, naming up to 20 devices ("and N more"),
+  the channels they stopped on, the service after the last hop reached, the
+  reason when known (a schema break, a rejection), and a link to the device
+  page, or the fleet for several. A device that stops at one place on several
+  channels is one message (`"channel": "measurements, status"`); each channel
+  is still resolved on its own when it is back.
+- When the **tap** is not fully watching a hop (disconnected, dropping
+  messages or far behind) for as long as `after`, that is told too, as
+  `"state": "blind"` with the hop in `stops_at` and no devices: until it
+  watches again, stops there are reported as waiting for the tap rather than
+  blamed on the pipeline. A resolve follows when it watches again.
 - When a device is seen healthy on that channel again, a **resolved**
   message follows for its group. A device that is merely gone from the view
   is not taken as back.
@@ -73,7 +81,8 @@ The links in messages start from `HOPWAKE_PUBLIC_URL`.
 }
 ```
 
-`event` is `stopped` or `resolved`; `state` is `stopped` or `silent`;
+`event` is `stopped` or `resolved`; `state` is `stopped`, `silent` or
+`blind` (the tap, not a device);
 `reason` is present when Hopwake knows why (a schema break with its message,
 or a service rejecting the readings).
 

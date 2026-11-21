@@ -45,6 +45,13 @@ const listed = 20
 
 // Title is the group in one line.
 func (g Group) Title() string {
+	if g.State == "blind" {
+		// About Hopwake itself: a hop its tap is not fully watching.
+		if g.Event == "resolved" {
+			return fmt.Sprintf("%s: Hopwake is watching %s again", g.Project, g.StopsAt)
+		}
+		return fmt.Sprintf("%s: Hopwake is not fully watching %s", g.Project, g.StopsAt)
+	}
 	n := len(g.Devices)
 	who := g.Devices[0]
 	if n > 1 {
@@ -82,6 +89,15 @@ func (g Group) Text() string {
 	var b strings.Builder
 	b.WriteString(g.Title())
 	b.WriteString("\n")
+	if g.State == "blind" {
+		if g.Event == "stopped" {
+			b.WriteString("The tap is not fully watching this hop: " + g.Reason + ". Until it is, stops there are reported as waiting for the tap, not blamed on the pipeline. Since " + g.Since.UTC().Format("2006-01-02 15:04 UTC") + ".\n")
+		}
+		if g.URL != "" {
+			b.WriteString(g.URL + "\n")
+		}
+		return b.String()
+	}
 	if g.Event == "stopped" {
 		switch {
 		case g.State == "silent":

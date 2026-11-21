@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -73,9 +75,10 @@ func (a *alerter) run(ctx context.Context) {
 			continue
 		}
 		devices, _ := view["devices"].([]fleetDevice)
-		for _, g := range a.round(devices, time.Now()) {
-			n := alert.Deliver(ctx, a.senders, g)
-			a.record(ctx, g, n > 0)
+		blind, _ := view["tap"].([]*verdict.Blind)
+		for _, t := range a.round(append(devices, blindAsDevices(blind, time.Now())...), time.Now()) {
+			n := alert.Deliver(ctx, a.senders, t.Group)
+			a.record(ctx, t, n > 0)
 		}
 	}
 }
@@ -86,6 +89,10 @@ func (a *alerter) run(ctx context.Context) {
 func stopsOf(fd fleetDevice) []alertStop {
 	if fd.BehindSilent {
 		return nil
+	}
+	if fd.Device == blindTap {
+		g := alert.Group{State: "blind", StopsAt: fd.StoppedAfter, Reason: fd.Route}
+		return []alertStop{{group: groupKey(alert.Group{State: "blind", StopsAt: fd.StoppedAfter}), device: blindTap, g: g}}
 	}
 	// Silent means no readings at any hop: one stop for the device, not one
 	// per channel.
@@ -134,6 +141,33 @@ func stopsOf(fd fleetDevice) []alertStop {
 	return out
 }
 
+// blindTap stands for a hop the tap is not fully watching now (HW-112): told
+// like a stop, about Hopwake rather than a device, and back once the tap
+// watches again.
+const blindTap = "\x00tap"
+
+// blindAsDevices turns the hops the tap is not watching now into stops.
+// A stretch that ended over a minute ago is history, not news.
+func blindAsDevices(bs []*verdict.Blind, now time.Time) []fleetDevice {
+	var out []fleetDevice
+	for _, b := range bs {
+		if b == nil || now.Sub(b.To) > time.Minute {
+			continue
+		}
+		why := "it was not reporting"
+		switch {
+		case b.Away:
+			why = "it was disconnected or not reporting"
+		case b.Missed > 0:
+			why = fmt.Sprintf("it dropped %d messages", b.Missed)
+		case b.Behind > 0:
+			why = fmt.Sprintf("it fell %s behind", b.Behind.Round(time.Second))
+		}
+		out = append(out, fleetDevice{Device: blindTap, State: verdict.State("blind"), StoppedAfter: b.Hop, Route: why})
+	}
+	return out
+}
+
 // groupKey is what makes one cause: the channel, the state, where readings
 // stop and why. Two devices stopping at one place for different reasons are
 // two messages.
@@ -141,10 +175,23 @@ func groupKey(g alert.Group) string {
 	return strings.Join([]string{g.Channel, g.State, g.StopsAt, g.Service, g.Reason}, "|")
 }
 
+// told is one message and the stops it tells, each kept by its own channel.
+type told struct {
+	alert.Group
+	stops []alertStop
+}
+
+// messageKey is what makes one message: the state, where readings stop and
+// why, whatever the channel. A device stopping at one place on several
+// channels is one message naming them all (HW-110).
+func messageKey(g alert.Group) string {
+	return strings.Join([]string{g.State, g.StopsAt, g.Service, g.Reason}, "|")
+}
+
 // round compares this round's stops with what was told and returns the
-// groups to send now: new stops that have lasted long enough, and stops told
-// earlier whose devices are back on that channel.
-func (a *alerter) round(devices []fleetDevice, now time.Time) []alert.Group {
+// messages to send now: new stops that have lasted long enough, and stops
+// told earlier whose devices are back on that channel.
+func (a *alerter) round(devices []fleetDevice, now time.Time) []told {
 	current := map[string]alertStop{}
 	okOn := map[string]bool{} // device|channel → that channel is ok now
 	for _, fd := range devices {
@@ -170,7 +217,7 @@ func (a *alerter) round(devices []fleetDevice, now time.Time) []alert.Group {
 		}
 	}
 	quiet := now.Sub(a.started) < a.cfg.QuietAfterStart
-	stopped := map[string]*alert.Group{}
+	stopped := map[string]*told{}
 	for k, st := range current {
 		if _, ok := a.first[k]; !ok {
 			a.first[k] = now
@@ -178,14 +225,15 @@ func (a *alerter) round(devices []fleetDevice, now time.Time) []alert.Group {
 		if _, told := a.open[k]; told || quiet || now.Sub(a.first[k]) < a.cfg.After {
 			continue
 		}
-		g := stopped[st.group]
+		mk := messageKey(st.g)
+		g := stopped[mk]
 		if g == nil {
 			gg := st.g
 			gg.Event, gg.Since = "stopped", a.first[k]
-			g = &gg
-			stopped[st.group] = g
+			g = &told{Group: gg}
+			stopped[mk] = g
 		}
-		g.Devices = append(g.Devices, st.device)
+		g.add(st)
 		if a.first[k].Before(g.Since) {
 			g.Since = a.first[k]
 		}
@@ -193,23 +241,24 @@ func (a *alerter) round(devices []fleetDevice, now time.Time) []alert.Group {
 	}
 	// Back means seen ok on that channel again, not merely gone from the
 	// window: a device that went quiet beyond the window is still not back.
-	resolved := map[string]*alert.Group{}
+	resolved := map[string]*told{}
 	for k, st := range a.open {
-		if _, still := current[k]; still || !okOn[st.device+"\x00"+st.g.Channel] {
+		if _, still := current[k]; still || (st.device != blindTap && !okOn[st.device+"\x00"+st.g.Channel]) {
 			continue
 		}
-		g := resolved[st.group]
+		mk := messageKey(st.g)
+		g := resolved[mk]
 		if g == nil {
 			gg := st.g
 			gg.Event, gg.Since = "resolved", now
-			g = &gg
-			resolved[st.group] = g
+			g = &told{Group: gg}
+			resolved[mk] = g
 		}
-		g.Devices = append(g.Devices, st.device)
+		g.add(st)
 		delete(a.open, k)
 	}
-	var out []alert.Group
-	for _, m := range []map[string]*alert.Group{stopped, resolved} {
+	var out []told
+	for _, m := range []map[string]*told{stopped, resolved} {
 		for _, g := range m {
 			sort.Strings(g.Devices)
 			g.Project = a.s.rules.Tenant
@@ -226,6 +275,25 @@ func (a *alerter) round(devices []fleetDevice, now time.Time) []alert.Group {
 	return out
 }
 
+// add puts a stop in a message: its device once, its channel once.
+func (t *told) add(st alertStop) {
+	t.stops = append(t.stops, st)
+	if st.device == blindTap {
+		return // about Hopwake, not a device
+	}
+	if !slices.Contains(t.Devices, st.device) {
+		t.Devices = append(t.Devices, st.device)
+	}
+	var chans []string
+	for _, x := range t.stops {
+		if c := x.g.Channel; c != "" && !slices.Contains(chans, c) {
+			chans = append(chans, c)
+		}
+	}
+	sort.Strings(chans)
+	t.Channel = strings.Join(chans, ", ")
+}
+
 // link is the device page for one device, the fleet for several.
 func (a *alerter) link(devices []string) string {
 	if a.base == "" {
@@ -238,8 +306,9 @@ func (a *alerter) link(devices []string) string {
 	return u
 }
 
-// record keeps every device of a told group in the alerts table.
-func (a *alerter) record(ctx context.Context, g alert.Group, sent bool) {
+// record keeps every stop of a told message in the alerts table, each under
+// its own channel's key, so a restart takes each up again.
+func (a *alerter) record(ctx context.Context, t told, sent bool) {
 	if a.s.db == nil {
 		return
 	}
@@ -252,8 +321,8 @@ func (a *alerter) record(ctx context.Context, g alert.Group, sent bool) {
 	if sent {
 		s = 1
 	}
-	for _, d := range g.Devices {
-		if err := b.Append(a.s.rules.Tenant, groupKey(g), d, g.Event, g.Title(), s, time.Now()); err != nil {
+	for _, st := range t.stops {
+		if err := b.Append(a.s.rules.Tenant, st.group, st.device, t.Event, t.Title(), s, time.Now()); err != nil {
 			log.Printf("alerts: recording: %v", err)
 			return
 		}
