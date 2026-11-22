@@ -81,6 +81,18 @@
   .pill { font-size: 11px; padding: 1px 8px; border-radius: 6px; background: var(--line2); color: var(--soft); }
   .err { padding: 12px 14px; border-radius: 10px; background: var(--break-bg); color: var(--break-ink); }
   .empty { padding: 14px 4px; color: var(--quiet); border-top: 1px solid var(--line2); }
+  .steps { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 0; max-width: 820px; }
+  .steps > li { display: grid; grid-template-columns: 28px 1fr; gap: 14px; padding: 18px 0; border-top: 1px solid var(--line2); }
+  .steps .n { width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--hollow); color: var(--quiet); display: grid; place-items: center; font-size: 12px; font-weight: 600; }
+  .steps .done .n { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+  .steps .now .n { border-color: var(--ink); color: var(--ink); }
+  .steps h2 { margin: 2px 0 4px; font-size: 15px; }
+  .steps p { margin: 4px 0; font-size: 13.5px; line-height: 1.55; color: var(--soft); }
+  .steps .src { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; padding: 6px 0; font-size: 13px; }
+  .steps .src .st { margin-left: auto; color: var(--quiet); }
+  .steps .src .st.ok { color: var(--ink); font-weight: 500; }
+  .firstrun { margin: 18px 0 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-size: 13.5px; line-height: 1.55; color: var(--soft); display: flex; gap: 12px; align-items: flex-start; }
+  .firstrun > div { flex: 1; min-width: 0; }
   .rule { border-top: 1px solid var(--line); padding-top: 20px; }
 
   /* State marks: told apart by shape */
@@ -356,7 +368,7 @@ const names = list => list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${l
 const BAD = new Set(['stopped', 'silent']);
 const PALETTE = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)'];
 const openGroups = new Set();
-let selKind = null, fleet = null, windowsNow = null, aliases = [], current = null, selHop = null, timer = null, selJourney = null, selJourneyAt = null, selRoute = null, shownRoute = null, showHealthy = false, hopFilter = null, diffAll = false;
+let startInfo = null, selKind = null, fleet = null, windowsNow = null, aliases = [], current = null, selHop = null, timer = null, selJourney = null, selJourneyAt = null, selRoute = null, shownRoute = null, showHealthy = false, hopFilter = null, diffAll = false;
 const journeyCache = {};
 
 // Theme: follows the system; a manual choice is remembered in this browser.
@@ -409,6 +421,10 @@ const isProblem = d => BAD.has(d.state) || (d.state === 'unknown' && d.expected)
 
 async function loadFleet() {
   fleet = await get(`/api/fleet?window=${win()}`);
+  // The first-run walkthrough: asked while the project has shown nothing in
+  // this window, or while its next-step note has not been put away.
+  const shownAny = fleet.devices.some(d => d.state !== 'unknown' || d.channels);
+  startInfo = !shownAny || !firstRunDismissed() ? await get('/api/start').catch(() => null) : null;
   // Offer no window longer than the store keeps.
   for (const o of $('window').options) o.hidden = parseInt(o.value) > (fleet.retention_hours || 72) && o.value.endsWith('h');
   if ($('tenant') && $('proj').tagName !== 'DETAILS') $('tenant').textContent = fleet.tenant;
@@ -471,8 +487,54 @@ function causeOf(d, c, routeName) {
 }
 
 // The fleet: the pipeline first, then one row per cause, then what changed.
+// First run. A project that has never seen a reading gets three steps
+// instead of an empty fleet; once readings arrive, a note says what to do
+// next until someone watches a device or puts the note away.
+const DOCS = 'https://github.com/psardana/hopwake/blob/main/';
+const TAP_KINDS = new Set(['mqtt', 'kafka', 'kinesis', 'eventhub']);
+const firstRunKey = () => `hopwake-firstrun-${fleet ? fleet.tenant : ''}`;
+function firstRunDismissed() { try { return localStorage.getItem(firstRunKey()) === 'done'; } catch { return false; } }
+function dismissFirstRun() { try { localStorage.setItem(firstRunKey(), 'done'); } catch {} }
+function firstRunPage(si) {
+  const taps = si.hops.filter(h => TAP_KINDS.has(h.kind)), inside = si.hops.filter(h => !TAP_KINDS.has(h.kind));
+  const tapOn = taps.some(h => h.tap_beat && h.connected);
+  const hopRow = (h, st, ok) => `<div class="src"><span>${esc(h.source || labelOf(h.hop))}</span><span class="mono quiet">${esc(h.hop)}</span><span class="st${ok ? ' ok' : ''}">${esc(st)}</span></div>`;
+  const tapState = h => h.tap_beat ? (h.connected ? `tap connected, ${ago(h.tap_beat)}` : 'tap reporting, not connected') : 'no tap yet';
+  const first = taps[0] || si.hops[0];
+  return `
+    <header>
+      <p class="eyebrow">New project · ${esc(si.tenant)}</p>
+      <h1>No readings yet</h1>
+      <p class="lede">Three steps take this project from its rules file to its first followed reading. This page follows along as each one happens.</p>
+    </header>
+    <ol class="steps" aria-label="First steps">
+      <li class="${tapOn ? 'done' : 'now'}"><span class="n" aria-hidden="true">${tapOn ? '&#10003;' : '1'}</span><div>
+        <h2>Connect a tap</h2>
+        <p>The tap reads the brokers and streams this project's rules name, with read-only rights and this project's machine token. It changes nothing in your pipeline.</p>
+        ${taps.map(h => hopRow(h, tapState(h), h.tap_beat && h.connected)).join('') || '<p>The rules name no broker or stream for a tap. Add a source to the rules file.</p>'}
+        <p><a href="${DOCS}deploy/bundle/README.md" target="_blank" rel="noopener">Install the tap</a> · <a href="${DOCS}docs/tap.md" target="_blank" rel="noopener">What it needs</a> · <a href="${DOCS}docs/rules.md" target="_blank" rel="noopener">The rules file</a></p>
+      </div></li>
+      <li class="${tapOn ? 'now' : ''}"><span class="n" aria-hidden="true">2</span><div>
+        <h2>See the first reading arrive</h2>
+        <p>${tapOn ? `Waiting for a reading at ${esc(first ? labelOf(first.hop) : 'the first hop')}. If nothing comes, check that devices are sending and that the topics in the rules file match theirs.` : 'Once a tap is connected, the first reading shows here, and the fleet page takes over.'}</p>
+        ${si.expected ? `<p>The fleet list expects ${plural(si.expected, 'device', 'devices')}.</p>` : ''}
+      </div></li>
+      <li><span class="n" aria-hidden="true">3</span><div>
+        <h2>Watch a device</h2>
+        <p>Open a device and choose <b>Watch for 1 hour</b>. Every hop then sends what it holds of each of its readings, redacted, and the mappings page proposes how each service changes the fields.</p>
+        ${inside.length ? `<p>Hops inside services need a few lines of hook code, since no tap can see them:</p>${inside.map(h => hopRow(h, h.last_seen ? 'marked' : (h.optional ? 'on demand' : 'needs a hook'), !!h.last_seen)).join('')}<p><a href="${DOCS}docs/hooks.md" target="_blank" rel="noopener">Add a hook</a></p>` : ''}
+      </div></li>
+    </ol>`;
+}
+function firstRunNote(si) {
+  const d = si.newest && si.newest.device;
+  const inside = si.hops.filter(h => !TAP_KINDS.has(h.kind) && !h.last_seen && !h.optional);
+  return `<div class="firstrun" role="note"><div><b>First readings are here.</b> Next: open ${d ? `<a class="mono" href="#/device/${encodeURIComponent(d)}">${esc(d)}</a>` : 'a device'} and choose <b>Watch for 1 hour</b>. Every hop then sends what it holds of each reading, and the mappings page proposes how each service changes the fields.${inside.length ? ` ${inside.length === 1 ? 'One hop' : `${inside.length} hops`} inside services still need a hook: ${inside.map(h => `<span class="mono">${esc(labelOf(h.hop))}</span>`).join(', ')} (<a href="${DOCS}docs/hooks.md" target="_blank" rel="noopener">how</a>).` : ''}</div><button type="button" class="linkbtn" id="firstRunOk">Got it</button></div>`;
+}
+
 function renderFleet() {
   setNav(true);
+  if (startInfo && startInfo.devices_seen === 0) { $('view').innerHTML = firstRunPage(startInfo); return; }
   const kinds = (fleet.kinds || []).filter(k => k.name === 'base' ? fleet.devices.some(d => !d.kind) : fleet.devices.some(d => d.kind === k.name));
   if (selKind && !kinds.some(k => k.name === selKind)) selKind = null;
   const devs = fleet.devices.filter(d => !selKind || (d.kind || 'base') === selKind);
@@ -579,6 +641,7 @@ function renderFleet() {
         ${kinds.length > 1 ? `<label><span class="sr">Kind of device</span><select class="btn" id="kindSel" style="height:32px"><option value="">Every kind</option>${kinds.map(k => `<option value="${esc(k.name)}"${selKind === k.name ? ' selected' : ''}>${esc(kindName(k.name))}</option>`).join('')}</select></label>` : ''}</div>
       <h1 style="margin-top:8px">${esc(head)}</h1>
       <p class="lede">${esc(sub)}</p>
+      ${startInfo && startInfo.devices_seen > 0 && !startInfo.watching && !firstRunDismissed() ? firstRunNote(startInfo) : ''}
     </header>
     <section aria-label="The pipeline">
       ${pipeline || '<div class="empty">No route in the rules file.</div>'}
@@ -597,6 +660,7 @@ function renderFleet() {
       ${showHealthy && healthy.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Device</th>${multi ? '<th>Channels</th>' : ''}<th>Last seen</th></tr></thead><tbody>
         ${healthy.map(d => `<tr data-d="${esc(d.device)}"><td class="mono">${esc(d.device)}</td>${multi ? `<td>${chOf(d).map(c => `<span class="tag" style="margin-right:12px"><span class="sw" style="background:${colorOf(c.route)}"></span>${esc(chName(c.route))}</span>`).join('')}</td>` : ''}<td class="quiet">${(() => { const t = chOf(d).map(c => c.last).filter(Boolean).sort().pop(); return t ? ago(t) : '—'; })()}</td></tr>`).join('')}
       </tbody></table></div>` : ''}</section>` : `<div class="empty">No hop events in this window yet. Is the tap running?</div>`}`;
+  if ($('firstRunOk')) $('firstRunOk').onclick = () => { dismissFirstRun(); startInfo = null; renderFleet(); };
   if ($('kindSel')) $('kindSel').onchange = () => { selKind = $('kindSel').value || null; renderFleet(); };
   if ($('clearF')) $('clearF').onclick = () => { pickChannel(null); hopFilter = null; renderFleet(); };
   for (const b of document.querySelectorAll('.prob[data-g]')) b.onclick = () => { const k = b.dataset.g; openGroups.has(k) ? openGroups.delete(k) : openGroups.add(k); renderFleet(); };

@@ -1,6 +1,13 @@
 # build output
 /bin/
 /dist/
+# go build ./cmd/... at the root
+/journey
+/tap
+/ingest
+/guidedoc
+/hookcheck
+/journeyprobe
 *.test
 *.out
 

@@ -581,3 +581,52 @@ func TestDBATapThatStopsWatchingIsBlindNotALoss(t *testing.T) {
 		t.Fatalf("blind hops: %+v", blind)
 	}
 }
+
+func TestDBStartShowsWhatHasArrived(t *testing.T) {
+	db := testStore(t)
+	s := twoHops(db, "north")
+	s.rules.Sources = []journey.Source{{Name: "the broker", Kind: "kafka", Match: "in"}}
+	type startBody struct {
+		Hops        []startHop `json:"hops"`
+		DevicesSeen uint64     `json:"devices_seen"`
+		Newest      *struct {
+			Device string `json:"device"`
+		} `json:"newest"`
+	}
+	get := func() startBody {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		s.start(rec, httptest.NewRequest("GET", "/api/start", nil))
+		if rec.Code != 200 {
+			t.Fatalf("%d %s", rec.Code, rec.Body)
+		}
+		var b startBody
+		if err := json.Unmarshal(rec.Body.Bytes(), &b); err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	b := get()
+	if b.DevicesSeen != 0 || b.Newest != nil || len(b.Hops) != 2 || b.Hops[0].Source != "the broker" || b.Hops[0].LastSeen != nil || b.Hops[0].TapBeat != nil {
+		t.Fatalf("an empty project: %+v", b)
+	}
+	// A tap starts reporting, then the first reading reaches the first hop.
+	now := time.Now()
+	batch, err := db.PrepareBatch(context.Background(), "INSERT INTO otel_traces (Timestamp, TraceId, SpanId, SpanName, SpanKind, ServiceName, SpanAttributes)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	attrs := map[string]string{"hopwake.schema": "tap/v1", "hopwake.tenant": "north", "hopwake.hop": "kafka:in", "hopwake.tap.id": "tap-1", "hopwake.tap.connected": "true", "hopwake.tap.every_ms": "5000"}
+	if err := batch.Append(now, "00000000000000000000000000000000", "0000000000000001", "tap health", "Internal", "tap", attrs); err != nil {
+		t.Fatal(err)
+	}
+	if err := batch.Send(); err != nil {
+		t.Fatal(err)
+	}
+	write(t, db, hopSpan{tenant: "north", device: "first-1", hop: "kafka:in", op: "receive", at: now, seq: 1})
+	b = get()
+	in := b.Hops[0]
+	if b.DevicesSeen != 1 || b.Newest == nil || b.Newest.Device != "first-1" || in.LastSeen == nil || in.TapBeat == nil || !in.Connected || b.Hops[1].LastSeen != nil {
+		t.Fatalf("after the first reading: %+v, hops %+v", b, b.Hops)
+	}
+}

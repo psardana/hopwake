@@ -1894,6 +1894,7 @@ func projectMux(s *server, g *guard, static http.Handler) *http.ServeMux {
 	mux.HandleFunc("GET /api/windows", g.need(s.windows, access.Viewer))
 	mux.HandleFunc("GET /api/windows/{key}/{start}", g.need(s.windowDetail, access.Viewer))
 	mux.HandleFunc("GET /api/silences", g.need(s.silences, access.Viewer))
+	mux.HandleFunc("GET /api/start", g.need(s.start, access.Viewer))
 	mux.HandleFunc("POST /api/silences", g.need(s.silence, access.Watcher))
 	mux.HandleFunc("DELETE /api/silences/{id}", g.need(s.unsilence, access.Watcher))
 	mux.HandleFunc("POST /api/devices/{device}/watch", g.need(s.watch, access.Watcher))

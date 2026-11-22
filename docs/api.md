@@ -11,7 +11,7 @@ The journey service's API, served per project at `/p/<project>/api/…` (and at 
 | `GET :8090/api/capture` | The redact list and the devices watched now, for hooks sending payload samples |
 | `GET :8090/api/mappings` | Proposed and confirmed field mappings per channel and edge |
 | `GET :8090/api/windows?window=15m` | Aggregated outputs, with the devices missing from each |
-
+| `GET :8090/api/start` | A project's first run: each hop of its routes with the source that reads it, the newest reading seen there and whether a tap reports from it; the devices seen and watched so far |
 | `GET :8090/api/aliases` | The alias pairs learned from teaching marks (taps and hooks read this) |
 | `GET :8090/api/watches` | The devices watched now (taps read this) |
 | `GET :8090/api/projects` | The projects the caller may see |
