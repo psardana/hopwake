@@ -8,16 +8,27 @@
 
 [Walkthrough](docs/walkthrough.md) · [Guides](docs/guides/README.md) · [How it works](docs/architecture.md) · [Rules file](docs/rules.md) · [Hooks](docs/hooks.md) · [Contributing](CONTRIBUTING.md)
 
-A reading leaves a device, crosses an MQTT broker, a bridge, Kafka and a few services that reshape, store and serve it, and finally reaches an app or a dashboard. When it does not arrive, finding where it stopped means reading broker logs, consumer offsets and service logs one at a time.
+A reading leaves a device, crosses a broker or a cloud's IoT ingest, a stream such as Kafka, Kinesis or Event Hubs, and a few services that reshape, store and serve it, and finally reaches an app or a dashboard. When it does not arrive, finding where it stopped means reading broker logs, consumer offsets and service logs one at a time.
 
 Hopwake sits beside that pipeline and follows **each device's readings across every hop**. It tells you, per device, *readings reach every hop, 1.2s from first to last*, or *readings stop at the measurements service: they could not be read, a required field is missing*.
 
-- **Beside the pipeline, never in it.** A tap reads MQTT and Kafka with read-only rights. Nothing in the data path changes, and nothing slows down if Hopwake is down.
+- **Beside the pipeline, never in it.** A tap reads brokers and streams (MQTT, Kafka, Kinesis, Event Hubs) with read-only rights. Nothing in the data path changes, and nothing slows down if Hopwake is down.
 - **Every hop, inside services too.** Small hooks in Go, Java (with a Spring Boot starter), Python, .NET, Rust and Node mark the hops no tap can see: a row stored, a response served. Devices can mark their own sends with a C hook.
 - **No IDs to propagate.** MQTT 3.1.1 has no headers, so each hop works out the same journey ID on its own from the device and its sequence number or time, even after the device's name changes on the way.
 - **Where and why.** A verdict per device and channel: where readings stop, how many, and the reason when there is one: a schema break, a rejection, a device that went silent, a tap that was not looking.
 - **Tells your team.** Alerts by webhook, Slack, Teams or e-mail, one message per cause, after a grace period.
 - **Shows how services change the data.** While you watch a device, every hop sends what it holds of a reading, redacted, and Hopwake proposes how each service maps the fields: `battery_charge_wh = battery_charge_kwh * 1000`.
+
+## Works with
+
+| | Today | Next ([roadmap](docs/roadmap.md)) |
+| --- | --- | --- |
+| **Devices** | MQTT 3.1.1 and 5, Sparkplug B edge nodes, devices behind a gateway, devices that mark their own sends (C hook) | LoRaWAN through a network server; edge gateways that store and forward |
+| **Brokers and ingest** | Any MQTT broker, AWS IoT Core, Azure IoT Hub | |
+| **Streams** | Kafka, with or without a Confluent Schema Registry; Amazon Kinesis; Azure Event Hubs | Later: RabbitMQ, NATS, Google Cloud Pub/Sub |
+| **Payloads** | JSON, Protobuf, Avro, Sparkplug B | |
+| **Services** | Hooks in Go, Java (with a Spring Boot starter), Python, .NET, Rust and Node; services' own OpenTelemetry spans | Readings written by Kafka Connect and Flink sinks |
+| **Runs on** | Docker Compose, Kubernetes (Helm), Azure; tried on real AWS and Azure pipelines | |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/guides/img/mqtt-kafka-stopped-dark.png">
@@ -28,7 +39,7 @@ Hopwake sits beside that pipeline and follows **each device's readings across ev
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/how-it-works-dark.svg">
-  <img alt="Hopwake sits beside a pipeline of devices, an MQTT broker, a bridge, Kafka, services and apps, and changes none of it. A read-only tap reads the broker and Kafka; hooks mark hops inside services and on devices. Both send hop events through an OpenTelemetry Collector into ClickHouse, and the journey service says per device where readings stop and why, on its page, through its API and as alerts." src="docs/img/how-it-works-light.svg" width="900">
+  <img alt="Hopwake sits beside a pipeline of devices, a broker or IoT ingest, a bridge or rule, a stream, services and apps, and changes none of it. A read-only tap reads the broker and the stream; hooks mark hops inside services and on devices. Both send hop events through an OpenTelemetry Collector into ClickHouse, and the journey service says per device where readings stop and why, on its page, through its API and as alerts." src="docs/img/how-it-works-light.svg" width="900">
 </picture>
 
 Each time a tap or a hook sees a reading, it sends a small **hop event**: a standard OpenTelemetry span whose trace ID is the reading's journey ID. ClickHouse keeps them ordered by device and time, so one device's history is one lookup. The journey service compares what each device's readings reached with the **route** you declared in a [rules file](docs/rules.md), and says what it finds. More in [docs/architecture.md](docs/architecture.md).
@@ -65,20 +76,22 @@ SN00000043: readings stop at measurements-service. 46 readings since 04:16:18 UT
 ```
 <!-- /guide -->
 
-The [MQTT and Kafka guide](docs/guides/mqtt-kafka.md) follows one reading through all ten hops from here.
+This runs the MQTT and Kafka scenario, the one with the most hops; the [MQTT and Kafka guide](docs/guides/mqtt-kafka.md) follows one reading through all ten from here. The other scenarios each have a guide of their own, below.
 
 ## Guides
 
-Each guide runs a scenario on your machine and follows one real reading through every hop, with the values captured from a real run.
+Pick the guide closest to your pipeline. Each runs a scenario on your machine, or on a real cloud, and follows one real reading through every hop, with the values captured from a real run.
 
-| Guide | The pipeline |
-| --- | --- |
-| [MQTT and Kafka](docs/guides/mqtt-kafka.md) | Protobuf over MQTT 5, a routing bridge, Kafka, services in Java, Python, Rust, .NET and Node |
-| [Plant telemetry](docs/guides/plant.md) | JSON over MQTT 3.1.1, Kafka, a normaliser, an aggregator, Postgres, an API and a portal |
-| [Schema Registry](docs/guides/registry.md) | Avro and Protobuf with a Confluent Schema Registry |
-| [Sparkplug B](docs/guides/sparkplug.md) | Sparkplug B births and data over MQTT |
-| [AWS IoT Core](docs/guides/aws.md) | IoT Core rules into Kinesis |
-| [Azure IoT Hub](docs/guides/azure.md) | IoT Hub's built-in endpoint and Event Hubs |
+| Guide | The pipeline | Runs on |
+| --- | --- | --- |
+| [MQTT and Kafka](docs/guides/mqtt-kafka.md) | Protobuf over MQTT 5, a routing bridge, Kafka, services in Java, Python, Rust, .NET and Node | your machine |
+| [Plant telemetry](docs/guides/plant.md) | JSON over MQTT 3.1.1, Kafka, a normaliser, an aggregator, Postgres, an API and a portal | your machine |
+| [Schema Registry](docs/guides/registry.md) | Avro and Protobuf with a Confluent Schema Registry, a store, a readings API and a dashboard | your machine |
+| [Sparkplug B](docs/guides/sparkplug.md) | Sparkplug B births and data over MQTT, a host writing Kafka, a store, a readings API and a dashboard | your machine |
+| [AWS IoT Core](docs/guides/aws.md) | IoT Core, a rule into Kinesis, a function, a readings API and a dashboard | real AWS, a few cents |
+| [Azure IoT Hub](docs/guides/azure.md) | IoT Hub's built-in endpoint, a route into Event Hubs, a function, a readings API and a dashboard | real Azure, about a dollar |
+
+Coming next ([roadmap](docs/roadmap.md)): LoRaWAN through a network server, edge gateways that store and forward, and readings written by Kafka Connect and Flink sinks, each with a guide of its own.
 
 ## Documentation
 

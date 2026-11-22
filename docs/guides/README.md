@@ -13,6 +13,8 @@ The values, verdicts, alerts and screenshots in each guide come from a real run 
 | [AWS IoT Core](aws.md) | IoT Core rules into Kinesis, a function, a readings API and a dashboard, run on real AWS | A tap with a read-only certificate and role, a rule whose SQL drops a device, a function that drops another | 30 min, a few cents |
 | [Azure IoT Hub](azure.md) | IoT Hub's built-in endpoint and a route into Event Hubs, a function, a readings API and a dashboard, run on real Azure | A tap reading the built-in endpoint with a read-only policy, devices told apart by the hub's own identity, a route that drops a device, a function that drops another | 30 min, about a dollar |
 
+Coming next ([roadmap](../roadmap.md)): LoRaWAN through a network server, edge gateways that store and forward, and readings written by Kafka Connect and Flink sinks, each with a guide of its own.
+
 New to Hopwake? The [walkthrough](../walkthrough.md) takes you from a first look to your own pipeline. Of the guides, start with **MQTT and Kafka**: it covers the most.
 
 ## What every guide has
