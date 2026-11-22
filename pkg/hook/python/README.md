@@ -10,13 +10,13 @@ library only.
 ```python
 from hopwake_hook import Hook, STORE, SERVE
 
-hook = Hook(tenant="fleet", hop="hook:lvc.stored")
+hook = Hook(tenant="fleet", hop="hook:latest.stored")
 
 hook.mark(STORE, device, seq)                       # readings with a sequence number
 hook.mark_boot(STORE, device, boot, seq)            # sources with a boot counter
 hook.mark_time(STORE, device, message_type, at)     # readings known by type and time
-hook.mark_time_teach(STORE, device, "systemId", "100042", message_type, at)
-if not hook.mark_time_alias(SERVE, "systemId", "100042", message_type, at):
+hook.mark_time_teach(STORE, device, "assetId", "100042", message_type, at)
+if not hook.mark_time_alias(SERVE, "assetId", "100042", message_type, at):
     pass  # the alias is not known yet; nothing was sent
 
 hook.close()
@@ -74,8 +74,8 @@ is watched. A payload function that raises is ignored like a missing payload.
 A job that builds totals marks each output with what went in (see "Aggregated outputs" in `docs/hooks.md`):
 
 ```python
-hook.mark_window("delta", "100046", day_start, day_end, input_hop="hook:tsdb.stored",
-                 inputs=276, devices=["systemId:100046"], output='{"total_kwh": 4.2}')
+hook.mark_window("delta", "100046", day_start, day_end, input_hop="hook:series.stored",
+                 inputs=276, devices=["assetId:100046"], output='{"total_kwh": 4.2}')
 ```
 
 ### Kafka headers

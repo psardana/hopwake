@@ -1,0 +1,73 @@
+# Devices: proto2 over MQTT 5 on fleet/{serial}/telemetry,
+# with the message type and the serial as user properties.
+broker: tcp://mosquitto:1883
+topic: fleet/{device}/telemetry
+qos: 1
+properties:
+  type: MessageType
+  device: DeviceSerial
+devices:
+  count: 30
+  first: 20
+  format: SN0%07d
+messages:
+  - type: telemetry.measurements.Measurement
+    every: 5s
+    template: |
+      {"measured_at": "{{now}}", "mode": 2,
+       "counters": {"house_wh": {{counter "house" 0.5 2.5}}, "pv_wh": {{counter "pv" 1 4}},
+                    "grid_import_wh": {{counter "import" 0 1}}, "grid_export_wh": {{counter "export" 0 2}},
+                    "battery_charge_wh": {{counter "charge" 0 2}}, "battery_discharge_wh": {{counter "discharge" 0 1.5}}},
+       "power": {"pv_w": {{rand 0 6000}}, "battery_w": {{rand -3000 3000}}, "grid_w": {{rand -4000 4000}}, "house_w": {{rand 200 3500}}},
+       "battery": {"soc_percent": {{rand 20 95}}, "current_a": {{rand -8 8}}, "voltage_v": {{rand 47 53}}, "temp_c": {{rand 18 32}}, "case_temp_c": {{rand 20 35}}}}
+  - type: telemetry.status.StatusChange
+    every: 30s
+    template: |
+      {"state": "SELF_CONSUMPTION", "timestamp": "{{now}}"}
+  # 18 of the 30 assets have a meter, reported by the device.
+  - type: telemetry.meter.MeterReading
+    every: 10s
+    numbers: [20, 37]
+    template: |
+      {"timestamp": "{{now}}",
+       "identity": {"serial": "WB{{device}}", "model": "wb-11", "state": 0},
+       "power_w": {{rand 0 11000}}, "energy_wh": {{counter "wb" 0 30}},
+       "current_a": {{rand 0 16}}, "temp_c": {{rand 18 40}}}
+# Devices 20 to 41 run firmware with the C hook and mark their measurements.
+marks:
+  topic: fleet/{device}/marks
+  hop: device.sent
+  numbers: [20, 41]
+  types: [telemetry.measurements.Measurement]
+  every: 2s
+  queue: 64
+faults:
+  # SN00000036 loses its connection: nothing it publishes arrives, not its
+  # readings, not its meter's values, not its own marks.
+  - {name: offline, devices: [SN00000036], after: 150s, offline: true}
+  # The meter behind SN00000037 goes offline: the device stops reporting it.
+  - name: meter-offline
+    devices: [SN00000037]
+    after: 150s
+    message: telemetry.meter.MeterReading
+    drop: true
+  # The device sends, but its readings never reach the broker (a flaky radio
+  # or mobile link that acknowledges locally). Only device marks show it.
+  - name: lost-on-device-link
+    devices: [SN00000041]
+    after: 150s
+    message: telemetry.measurements.Measurement
+    lose: true
+  # New firmware leaves out a required field: the message no longer decodes.
+  - name: missing-required-field
+    devices: [SN00000043]
+    after: 150s
+    message: telemetry.measurements.Measurement
+    template: |
+      {"measured_at": "{{now}}", "mode": 2, "power": {"house_w": {{rand 200 3500}}}}
+  # New firmware announces a message type the backend's protos do not know.
+  - name: unknown-message-type
+    devices: [SN00000044]
+    after: 150s
+    message: telemetry.measurements.Measurement
+    type: telemetry.measurements.MeasurementV2

@@ -1,6 +1,6 @@
 package dev.hopwake.hook;
 
-/** Other names a device goes by further down a pipeline, such as a system ID. */
+/** Other names a device goes by further down a pipeline, such as an asset ID. */
 public final class Aliases {
     private Aliases() {
     }

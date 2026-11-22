@@ -14,8 +14,8 @@ FROM alpine:3.22
 COPY --from=build /out/journey /usr/local/bin/journey
 COPY deploy/azure/projects/projects.yaml /etc/hopwake/projects/
 COPY reference/azure/cloud-rules.yaml reference/azure/fleet.txt /etc/hopwake/projects/azure/
-COPY reference/energy-storage/rules.yaml reference/energy-storage/fleet.txt /etc/hopwake/projects/energy-storage/
-COPY reference/energy-storage/protos /etc/hopwake/projects/energy-storage/protos
-COPY reference/energy-storage/profiles /etc/hopwake/projects/energy-storage/profiles
+COPY reference/mqtt-kafka/rules.yaml reference/mqtt-kafka/fleet.txt /etc/hopwake/projects/mqtt-kafka/
+COPY reference/mqtt-kafka/protos /etc/hopwake/projects/mqtt-kafka/protos
+COPY reference/mqtt-kafka/profiles /etc/hopwake/projects/mqtt-kafka/profiles
 EXPOSE 8090
 ENTRYPOINT ["/usr/local/bin/journey"]

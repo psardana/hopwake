@@ -1,0 +1,3 @@
+# A meter behind a device: it reports only through its device.
+profile: meter
+role: child

@@ -22,7 +22,7 @@ void setup(void) {
 
 /* where the firmware publishes a reading */
 void on_measurement_published(int64_t measured_ms) {
-    hw_mark_time(&marks, "ems.sent", HW_SEND, "ems.measurements.Measurement", measured_ms, now_ms());
+    hw_mark_time(&marks, "device.sent", HW_SEND, "telemetry.measurements.Measurement", measured_ms, now_ms());
 }
 
 /* whenever the link is up, e.g. once a second */

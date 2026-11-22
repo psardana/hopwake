@@ -13,14 +13,14 @@ public class PayloadTests
 {
     private const string Tenant = "t";
     private const string HopName = "hook:test.check";
-    private const string Type = "ems.Measurement";
+    private const string Type = "telemetry.Measurement";
     private const string Token = "hook-test-token";
     private static readonly DateTimeOffset At = new(2026, 11, 18, 10, 0, 1, 250, TimeSpan.Zero);
 
     private const string Sample =
-        """{"device_id":"EMS0000042","owner":{"email":"ops@example.org","site":"north"},"readings":[{"gps":"52.5,13.4","w":1200},{"gps":"52.6,13.5","w":800}],"power_w":2000}""";
+        """{"device_id":"SN00000042","owner":{"email":"ops@example.org","site":"north"},"readings":[{"gps":"52.5,13.4","w":1200},{"gps":"52.6,13.5","w":800}],"power_w":2000}""";
     private const string SampleRedacted =
-        """{"device_id":"EMS0000042","owner":{"email":"‹redacted›","site":"north"},"readings":[{"gps":"‹redacted›","w":1200},{"gps":"‹redacted›","w":800}],"power_w":2000}""";
+        """{"device_id":"SN00000042","owner":{"email":"‹redacted›","site":"north"},"readings":[{"gps":"‹redacted›","w":1200},{"gps":"‹redacted›","w":800}],"power_w":2000}""";
 
     private static string CaptureList(params (string Device, DateTimeOffset Until)[] watches) =>
         """{"redact":["owner.email","readings.gps"],"watches":[""" +
@@ -54,14 +54,14 @@ public class PayloadTests
     {
         var now = DateTimeOffset.UtcNow;
         using var rx = new Receiver(
-            """[{"kind":"systemId","value":"100042","device":"EMS0000042"}]""",
-            CaptureList(("EMS0000042", now.AddHours(1)), ("EMS0000044", now.AddMinutes(-1))));
+            """[{"kind":"assetId","value":"100042","device":"SN00000042"}]""",
+            CaptureList(("SN00000042", now.AddHours(1)), ("SN00000044", now.AddMinutes(-1))));
         await using var hook = NewHook(rx, rx.Url);
 
-        await Until(() => hook.Watching("EMS0000042"), "the capture list never arrived");
-        await Until(() => hook.MarkTimeAlias(HopOp.Store, "systemId", "100042", Type, At, Sample), "the alias list never arrived");
-        Assert.False(hook.Watching("EMS0000043"));
-        Assert.False(hook.Watching("EMS0000044")); // its watch has ended
+        await Until(() => hook.Watching("SN00000042"), "the capture list never arrived");
+        await Until(() => hook.MarkTimeAlias(HopOp.Store, "assetId", "100042", Type, At, Sample), "the alias list never arrived");
+        Assert.False(hook.Watching("SN00000043"));
+        Assert.False(hook.Watching("SN00000044")); // its watch has ended
 
         int called = 0;
         string Build()
@@ -69,17 +69,17 @@ public class PayloadTests
             called++;
             return Sample;
         }
-        hook.MarkTime(HopOp.Store, "EMS0000042", Type, At.AddSeconds(1), Sample);
-        hook.MarkTime(HopOp.Store, "EMS0000043", Type, At.AddSeconds(2), Build); // not watched: never built
-        hook.MarkTime(HopOp.Store, "EMS0000044", Type, At.AddSeconds(3), Build); // no longer watched
+        hook.MarkTime(HopOp.Store, "SN00000042", Type, At.AddSeconds(1), Sample);
+        hook.MarkTime(HopOp.Store, "SN00000043", Type, At.AddSeconds(2), Build); // not watched: never built
+        hook.MarkTime(HopOp.Store, "SN00000044", Type, At.AddSeconds(3), Build); // no longer watched
         Assert.Equal(0, called);
-        hook.MarkTime(HopOp.Serve, "EMS0000042", Type, At.AddSeconds(4), Build);
-        hook.MarkTime(HopOp.Serve, "EMS0000042", Type, At.AddSeconds(4), Build); // served again: not sent, not built
+        hook.MarkTime(HopOp.Serve, "SN00000042", Type, At.AddSeconds(4), Build);
+        hook.MarkTime(HopOp.Serve, "SN00000042", Type, At.AddSeconds(4), Build); // served again: not sent, not built
         Assert.Equal(1, called);
-        hook.Mark(HopOp.Store, "EMS0000042", 7, "[1,2]");                        // not an object: no payload
-        hook.MarkBoot(HopOp.Store, "EMS0000042", "3", 8, () => throw new InvalidOperationException("broken"));
-        hook.MarkTimeTeach(HopOp.Store, "EMS0000042", "systemId", "100042", Type, At.AddSeconds(5), () => "{\"x\":\"" + new string('x', 20_000) + "\"}");
-        hook.MarkTime(HopOp.Store, "EMS0000042", Type, At.AddSeconds(6), (string?)null);
+        hook.Mark(HopOp.Store, "SN00000042", 7, "[1,2]");                        // not an object: no payload
+        hook.MarkBoot(HopOp.Store, "SN00000042", "3", 8, () => throw new InvalidOperationException("broken"));
+        hook.MarkTimeTeach(HopOp.Store, "SN00000042", "assetId", "100042", Type, At.AddSeconds(5), () => "{\"x\":\"" + new string('x', 20_000) + "\"}");
+        hook.MarkTime(HopOp.Store, "SN00000042", Type, At.AddSeconds(6), (string?)null);
         await hook.FlushAsync();
 
         var spans = rx.Spans;
@@ -89,18 +89,18 @@ public class PayloadTests
         string TimeId(string device, int plus) =>
             JourneyId.Time(Tenant, device, Type, HopTime.Format(At.AddSeconds(plus), TimeSpan.FromSeconds(1)));
 
-        var alias = PayloadOf(s => s.Attrs.ContainsKey("hopwake.device.alias") && s.TraceId == TimeId("EMS0000042", 0));
+        var alias = PayloadOf(s => s.Attrs.ContainsKey("hopwake.device.alias") && s.TraceId == TimeId("SN00000042", 0));
         Assert.True(SameJson(SampleRedacted, alias!), alias);
-        var plain = PayloadOf(s => s.TraceId == TimeId("EMS0000042", 1));
+        var plain = PayloadOf(s => s.TraceId == TimeId("SN00000042", 1));
         Assert.True(SameJson(SampleRedacted, plain!), plain);
-        Assert.Null(PayloadOf(s => s.TraceId == TimeId("EMS0000043", 2)));
-        Assert.Null(PayloadOf(s => s.TraceId == TimeId("EMS0000044", 3)));
-        var served = PayloadOf(s => s.TraceId == TimeId("EMS0000042", 4));
+        Assert.Null(PayloadOf(s => s.TraceId == TimeId("SN00000043", 2)));
+        Assert.Null(PayloadOf(s => s.TraceId == TimeId("SN00000044", 3)));
+        var served = PayloadOf(s => s.TraceId == TimeId("SN00000042", 4));
         Assert.True(SameJson(SampleRedacted, served!), served);
         Assert.Null(PayloadOf(s => s.Attrs["hopwake.seq"] == "int:7"));
         Assert.Null(PayloadOf(s => s.Attrs["hopwake.seq"] == "int:8"));
-        Assert.Null(PayloadOf(s => s.TraceId == TimeId("EMS0000042", 5))); // larger than 16 KB
-        Assert.Null(PayloadOf(s => s.TraceId == TimeId("EMS0000042", 6)));
+        Assert.Null(PayloadOf(s => s.TraceId == TimeId("SN00000042", 5))); // larger than 16 KB
+        Assert.Null(PayloadOf(s => s.TraceId == TimeId("SN00000042", 6)));
 
         // Every request to Hopwake carries the hook's token.
         var asked = rx.Asked;
@@ -113,31 +113,31 @@ public class PayloadTests
     [Fact]
     public async Task ANewListReplacesTheOldAndAFailedFetchKeepsIt()
     {
-        using var rx = new Receiver(capture: CaptureList(("EMS0000042", DateTimeOffset.UtcNow.AddHours(1))));
+        using var rx = new Receiver(capture: CaptureList(("SN00000042", DateTimeOffset.UtcNow.AddHours(1))));
         await using var hook = NewHook(rx, rx.Url);
-        await Until(() => hook.Watching("EMS0000042"), "the capture list never arrived");
+        await Until(() => hook.Watching("SN00000042"), "the capture list never arrived");
 
         rx.Capture = "not json";
         var asked = rx.Asked.Count(a => a.StartsWith("GET /api/capture", StringComparison.Ordinal));
         await Until(() => rx.Asked.Count(a => a.StartsWith("GET /api/capture", StringComparison.Ordinal)) > asked, "the capture list was not fetched again");
-        Assert.True(hook.Watching("EMS0000042"));
+        Assert.True(hook.Watching("SN00000042"));
 
         rx.Capture = """{"redact":[],"watches":[]}""";
-        await Until(() => !hook.Watching("EMS0000042"), "the new capture list never replaced the old");
+        await Until(() => !hook.Watching("SN00000042"), "the new capture list never replaced the old");
     }
 
     [Fact]
     public async Task BeforeTheFirstListNothingIsWatched()
     {
-        using var rx = new Receiver("""[{"kind":"systemId","value":"100042","device":"EMS0000042"}]""", capture: null);
+        using var rx = new Receiver("""[{"kind":"assetId","value":"100042","device":"SN00000042"}]""", capture: null);
         await using var hook = NewHook(rx, rx.Url);
         await Until(() => rx.Asked.Any(a => a.StartsWith("GET /api/capture", StringComparison.Ordinal)), "the capture list was never asked for");
-        await Until(() => hook.MarkTimeAlias(HopOp.Store, "systemId", "100042", Type, At, () => throw new InvalidOperationException("built")),
+        await Until(() => hook.MarkTimeAlias(HopOp.Store, "assetId", "100042", Type, At, () => throw new InvalidOperationException("built")),
             "the alias list never arrived");
-        Assert.False(hook.Watching("EMS0000042"));
+        Assert.False(hook.Watching("SN00000042"));
 
         bool called = false;
-        hook.MarkTime(HopOp.Store, "EMS0000042", Type, At, () =>
+        hook.MarkTime(HopOp.Store, "SN00000042", Type, At, () =>
         {
             called = true;
             return Sample;
@@ -157,9 +157,9 @@ public class PayloadTests
         }
         using var rx = new Receiver();
         await using var hook = NewHook(rx, "");
-        Assert.False(hook.Watching("EMS0000042"));
-        hook.MarkTime(HopOp.Store, "EMS0000042", Type, At, () => throw new InvalidOperationException("built"));
-        hook.Mark(HopOp.Store, "EMS0000042", 1, Sample);
+        Assert.False(hook.Watching("SN00000042"));
+        hook.MarkTime(HopOp.Store, "SN00000042", Type, At, () => throw new InvalidOperationException("built"));
+        hook.Mark(HopOp.Store, "SN00000042", 1, Sample);
         await hook.FlushAsync();
         Assert.Equal(2, rx.Spans.Count);
         Assert.All(rx.Spans, s => Assert.False(s.Attrs.ContainsKey("hopwake.payload")));

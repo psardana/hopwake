@@ -1,0 +1,8 @@
+# A device that reports energy: it speaks for the meters behind it.
+profile: gateway
+role: gateway
+silent_after: 1m
+channels:
+  measurements: {every: 5s}
+  status: {on_change: true, heartbeat: 30s}
+  meter: {every: 10s, optional: true, child: {id_field: identity.serial, profile: meter}}

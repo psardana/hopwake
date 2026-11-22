@@ -69,7 +69,7 @@ Hop events are sent as OpenTelemetry spans, so any OTLP pipeline can carry them.
 | `hopwake.shape.fields` | the shape's fields, on the first event of a new shape only |
 | `hopwake.reason` | why a reading was rejected or failed, on `drop` and `error` events |
 | `hopwake.message.type` | the message's type, for typed sources and hooks |
-| `hopwake.device.alias` | `kind:value`, another ID the device is known by from this hop on, such as `systemId:100046` |
+| `hopwake.device.alias` | `kind:value`, another ID the device is known by from this hop on, such as `assetId:100046` |
 | `hopwake.device.child` | The device behind this gateway the reading is about, when the gateway's profile says the channel carries children (see "Devices behind a gateway" in `rules.md`) |
 | `messaging.system`, `messaging.destination.name` | where the reading was seen, per the OpenTelemetry messaging conventions |
 
@@ -131,7 +131,7 @@ Every few seconds (`-counts-every`, default 5 s) the tap sends, per hop, how man
 
 ## Window record
 
-One aggregated output and how to find its inputs. A job adds it to each output as a Kafka header (`hopwake-window` in the reference aggregator), and the tap reads it from a source with `role: aggregate`; or the job marks it with a hook (`MarkWindow`). Either way it arrives with `hopwake.schema` = `window/v1`. A window marked more than once counts as its newest version; devices listed as aliases (`systemId:100046`) are resolved to the devices Hopwake knows. The journey service finds the inputs on request: hop events at the input hop, inside the window, from the listed devices. A device that fed the key's windows in the last 30 minutes but not this one is reported missing.
+One aggregated output and how to find its inputs. A job adds it to each output as a Kafka header (`hopwake-window` in the reference aggregator), and the tap reads it from a source with `role: aggregate`; or the job marks it with a hook (`MarkWindow`). Either way it arrives with `hopwake.schema` = `window/v1`. A window marked more than once counts as its newest version; devices listed as aliases (`assetId:100046`) are resolved to the devices Hopwake knows. The journey service finds the inputs on request: hop events at the input hop, inside the window, from the listed devices. A device that fed the key's windows in the last 30 minutes but not this one is reported missing.
 
 | Field | Meaning |
 | --- | --- |

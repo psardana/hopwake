@@ -1,0 +1,22 @@
+// One time-series point, as the measurements service writes it for the
+// time-series store: known by the asset ID, not the device's serial, and
+// to the whole second. Counters in kilowatt-hours.
+syntax = "proto2";
+
+package telemetry.series;
+
+message SeriesPoint {
+  required uint32 asset_id = 1;
+  required int64 time = 2;          // seconds since 1970
+  optional uint32 mode = 3;
+  optional float house_kwh = 4;
+  optional float pv_kwh = 5;
+  optional float grid_import_kwh = 6;
+  optional float grid_export_kwh = 7;
+  optional float battery_charge_kwh = 8;
+  optional float battery_discharge_kwh = 9;
+  optional float soc_percent = 10;
+  optional float battery_current_a = 11;
+  optional float battery_voltage_v = 12;
+  optional float case_temp_c = 13;
+}

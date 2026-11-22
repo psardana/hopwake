@@ -60,7 +60,7 @@ type config struct {
 // marks says which devices mark their own sends, and where.
 type marks struct {
 	Topic   string        `yaml:"topic"`   // with {device}
-	Hop     string        `yaml:"hop"`     // the device source's match, e.g. ems.sent
+	Hop     string        `yaml:"hop"`     // the device source's match, e.g. device.sent
 	Numbers [2]int        `yaml:"numbers"` // the devices that mark: device numbers from and to, inclusive
 	Types   []string      `yaml:"types"`   // the message types they mark
 	Every   time.Duration `yaml:"every"`   // how often marks are published

@@ -9,7 +9,7 @@
 # Step 3 runs Microsoft's Event Hubs emulator, which starts only once its
 # licence is accepted: run with ACCEPT_EULA=Y to include it. The real-cloud
 # runs (scripts/cloud-aws.sh, scripts/cloud-azure.sh) cost money and are not
-# part of the demo. Step 1 uses the energy-storage scenario's Protobuf rig
+# part of the demo. Step 1 uses the mqtt-kafka scenario's Protobuf rig
 # (scenarios/ems/qa) when it is on this machine, else reference/qa/protobuf.
 set -uo pipefail
 cd "$(dirname "$0")/.."

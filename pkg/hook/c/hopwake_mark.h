@@ -11,7 +11,7 @@
  *   hw_queue_init(&q, slots, 32);
  *
  *   // where the firmware publishes a reading:
- *   hw_mark_time(&q, "ems.sent", HW_SEND, "ems.measurements.Measurement", measured_ms, now_ms);
+ *   hw_mark_time(&q, "device.sent", HW_SEND, "telemetry.measurements.Measurement", measured_ms, now_ms);
  *
  *   // whenever the link is up:
  *   size_t n;

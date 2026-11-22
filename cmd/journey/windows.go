@@ -72,7 +72,7 @@ func (s *server) windowRecords(ctx context.Context, key string, from time.Time) 
 		return nil, err
 	}
 	// A job that knows devices by another name lists them as aliases
-	// ("systemId:100046"); Hopwake knows the device behind each.
+	// ("assetId:100046"); Hopwake knows the device behind each.
 	pairs, err := s.aliasPairs(ctx)
 	if err != nil {
 		return nil, err

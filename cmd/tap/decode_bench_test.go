@@ -10,7 +10,7 @@ import (
 	"github.com/psardana/hopwake/internal/protodec"
 )
 
-// A nested measurement like an energy controller's: its own time and three
+// A nested measurement like an energy device's: its own time and three
 // groups of readings, each with a time of its own.
 const benchProto = `syntax = "proto2";
 package bench.v1;
@@ -62,7 +62,7 @@ func BenchmarkDecodeThenKey(b *testing.B) {
 		if err != nil {
 			b.Fatal(err)
 		}
-		if _, err := rule.ExtractMeta("fleet/EMS0000042/up", res.JSON, benchMeta); err != nil {
+		if _, err := rule.ExtractMeta("fleet/SN00000042/up", res.JSON, benchMeta); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -77,7 +77,7 @@ func BenchmarkScanKey(b *testing.B) {
 		if err != nil {
 			b.Fatal(err)
 		}
-		if _, err := rule.ExtractFields("fleet/EMS0000042/up", f, benchMeta); err != nil {
+		if _, err := rule.ExtractFields("fleet/SN00000042/up", f, benchMeta); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -92,7 +92,7 @@ func BenchmarkScanKeyAndCheck(b *testing.B) {
 		if err != nil {
 			b.Fatal(err)
 		}
-		if _, err := rule.ExtractFields("fleet/EMS0000042/up", f, benchMeta); err != nil {
+		if _, err := rule.ExtractFields("fleet/SN00000042/up", f, benchMeta); err != nil {
 			b.Fatal(err)
 		}
 		if _, err := d.Check(benchType, payload); err != nil {

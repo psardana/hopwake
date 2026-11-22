@@ -7,7 +7,7 @@
 #   scripts/demo-phase-5.sh --no-pause  run straight through (about 15 minutes)
 #   scripts/demo-phase-5.sh --stop      stop everything
 #
-# Steps 3 and 4 use the energy-storage scenario (scenarios/ems), which is local to
+# Steps 3 and 4 use the mqtt-kafka scenario (scenarios/ems), which is local to
 # one machine and not part of this repository; without it they are skipped.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -56,14 +56,14 @@ scripts/check-scenario.sh reference/registry/checks.env | sed -n '/^| Check/,$p'
 wait_key
 
 if [ -f scenarios/ems/compose.yaml ]; then
-  step "3. Device kinds, channels, and devices behind a gateway (energy-storage scenario)"
-  echo "Energy controllers expect measurements, status and, once they have one, wallbox values; each"
-  echo "wallbox is judged on its own behind its controller. Faults from 150 s: wallbox routing lost,"
-  echo "EMS0000036 offline, EMS0000037's wallbox offline, and the measurement faults of Phase 4."
+  step "3. Device kinds, channels, and devices behind a gateway (mqtt-kafka scenario)"
+  echo "Energy devices expect measurements, status and, once they have one, meter values; each"
+  echo "meter is judged on its own behind its device. Faults from 150 s: meter routing lost,"
+  echo "SN00000036 offline, SN00000037's meter offline, and the measurement faults of Phase 4."
   "${HOP[@]}" down -v --remove-orphans >/dev/null 2>&1
   "${REG[@]}" down -v >/dev/null 2>&1
-  export HOPWAKE_OTLP_ENDPOINT=http://collector:4318 HOPWAKE_API=http://journey:8090 BRIDGE_FAULT_DROP_DEVICES=EMS0000042 \
-    TSDB_FAULT_SKIP_SYSTEMS=100046 ROUTER_FAULT_UNROUTE_TYPES=ems.wallbox FAULT_AFTER=150s
+  export HOPWAKE_OTLP_ENDPOINT=http://collector:4318 HOPWAKE_API=http://journey:8090 BRIDGE_FAULT_DROP_DEVICES=SN00000042 \
+    SERIES_FAULT_SKIP_ASSETS=100046 ROUTER_FAULT_UNROUTE_TYPES=telemetry.meter FAULT_AFTER=150s
   "${SC[@]}" down -v --remove-orphans >/dev/null 2>&1
   # A package download can fail once; try the build again before starting.
   "${SC[@]}" build --quiet >/dev/null 2>&1 || "${SC[@]}" build --quiet 2>&1 | grep -E '^(ERROR|Error)|failed to solve' || true
@@ -72,7 +72,7 @@ if [ -f scenarios/ems/compose.yaml ]; then
     HOPWAKE_FLEET=../scenarios/ems/fleet.txt HOPWAKE_NETWORK=hopwake-ems_default \
     "${HOP[@]}" up -d --build --quiet-pull 2>&1 | grep -E '^(ERROR|Error)|failed to solve' || true
   echo "Waiting for the faults to show…"
-  wait_until 480 /api/fleet 'any(x.get("behind_silent") for x in d["devices"]) and any(x["device"] == "WBEMS0000037" and x["state"] == "silent" for x in d["devices"])'
+  wait_until 480 /api/fleet 'any(x.get("behind_silent") for x in d["devices"]) and any(x["device"] == "MTSN00000037" and x["state"] == "silent" for x in d["devices"])'
   api /api/fleet | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
@@ -83,7 +83,7 @@ for r in d["routes"]:
     bad = [c for c in on if c["state"] in ("stopped", "silent")]
     print("  channel %s: %d devices, %d stopped or silent" % (name, len(on), len(bad)))
 for x in d["devices"]:
-    if x["device"] in ("EMS0000036", "WBEMS0000036", "WBEMS0000037"):
+    if x["device"] in ("SN00000036", "MTSN00000036", "MTSN00000037"):
         line = "  %s: %s" % (x["device"], x["state"])
         if x.get("parent"):
             line += " behind " + x["parent"]
@@ -106,8 +106,8 @@ for w in short[:3]:
 print("  systems that stopped getting slices: " + ", ".join("%s (%s)" % (a["key"], a["device"]) for a in d["absent"]))'
   wait_key
 else
-  step "3 and 4. (The energy-storage scenario is not on this machine; skipped.)"
+  step "3 and 4. (The mqtt-kafka scenario is not on this machine; skipped.)"
 fi
 
-bold "Done. The tap at energy-storage fleet scale: scripts/qa-tap.sh --protobuf scenarios/ems/qa (about 10 minutes)."
+bold "Done. The tap at mqtt-kafka fleet scale: scripts/qa-tap.sh --protobuf scenarios/ems/qa (about 10 minutes)."
 bold "Stop everything with: scripts/demo-phase-5.sh --stop"

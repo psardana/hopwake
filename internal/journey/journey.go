@@ -228,7 +228,7 @@ func (r Rule) extract(k Key, lookup func(string) (any, bool), m Meta) (Key, erro
 	switch {
 	case r.DeviceField != "":
 		// A device ID may be text or a whole number, such as a numeric
-		// system ID in a Protobuf record.
+		// asset ID in a Protobuf record.
 		v, ok := lookup(r.DeviceField)
 		d := ""
 		if n, isNum := v.(json.Number); isNum {

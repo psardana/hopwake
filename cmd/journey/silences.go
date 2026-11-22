@@ -20,7 +20,7 @@ const longestSilence = 30 * 24 * time.Hour
 
 type silence struct {
 	ID      string    `json:"id"`
-	Devices string    `json:"devices"`           // a pattern: EMS0000042, EMS00000*, plant/edge-2/*, or * for all
+	Devices string    `json:"devices"`           // a pattern: SN00000042, SN000000*, plant/edge-2/*, or * for all
 	Channel string    `json:"channel,omitempty"` // empty: every channel
 	From    time.Time `json:"from"`
 	Until   time.Time `json:"until"`
@@ -80,7 +80,7 @@ func (s *server) silences(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, list)
 }
 
-// silence adds one: {"devices": "EMS0000042", "channel": "", "minutes": 60,
+// silence adds one: {"devices": "SN00000042", "channel": "", "minutes": 60,
 // "from": "2026-11-22T02:00:00Z", "note": "firmware rollout"}.
 func (s *server) silence(w http.ResponseWriter, r *http.Request) {
 	var body struct {

@@ -147,12 +147,12 @@ func TestTimeFieldCandidates(t *testing.T) {
 }
 
 func TestNumericDeviceField(t *testing.T) {
-	r := Rule{Tenant: "t", DeviceField: "systemId", TimeField: "time"}
-	k, err := r.ExtractMeta("records", []byte(`{"systemId":100030,"time":"1795000000"}`), Meta{Type: "m.Reading"})
+	r := Rule{Tenant: "t", DeviceField: "assetId", TimeField: "time"}
+	k, err := r.ExtractMeta("records", []byte(`{"assetId":100030,"time":"1795000000"}`), Meta{Type: "m.Reading"})
 	if err != nil || k.Device != "100030" {
 		t.Fatalf("got %+v, %v; want device 100030", k, err)
 	}
-	if _, err := r.ExtractMeta("records", []byte(`{"systemId":1.5,"time":"1795000000"}`), Meta{Type: "m.Reading"}); err == nil {
+	if _, err := r.ExtractMeta("records", []byte(`{"assetId":1.5,"time":"1795000000"}`), Meta{Type: "m.Reading"}); err == nil {
 		t.Fatal("a fractional device ID was accepted")
 	}
 }

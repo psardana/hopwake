@@ -98,11 +98,11 @@ func TestRouteHelpers(t *testing.T) {
 
 func TestSilentSinceNamesTheLastReading(t *testing.T) {
 	now := time.Date(2026, 11, 21, 6, 10, 0, 0, time.UTC)
-	if got := silentSince("EMS0000036", now.Add(-20*time.Minute), now); got != "EMS0000036: no readings on this channel since 05:50:00 UTC." {
+	if got := silentSince("SN00000036", now.Add(-20*time.Minute), now); got != "SN00000036: no readings on this channel since 05:50:00 UTC." {
 		t.Errorf("%q", got)
 	}
 	// Older than a day: the date too, so "since 05:50" is not read as today.
-	if got := silentSince("EMS0000036", now.Add(-50*time.Hour), now); got != "EMS0000036: no readings on this channel since 19 November 2026, 04:10 UTC." {
+	if got := silentSince("SN00000036", now.Add(-50*time.Hour), now); got != "SN00000036: no readings on this channel since 19 November 2026, 04:10 UTC." {
 		t.Errorf("%q", got)
 	}
 }

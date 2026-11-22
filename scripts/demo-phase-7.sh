@@ -5,7 +5,7 @@
 #
 #   scripts/demo-phase-7.sh             walk through it, pausing between steps
 #   scripts/demo-phase-7.sh --no-pause  run straight through (about 8 minutes)
-#   scripts/demo-phase-7.sh --local     also start the energy-storage project
+#   scripts/demo-phase-7.sh --local     also start the mqtt-kafka project
 #                                       locally with the test sign-in (Dex),
 #                                       to browse it as owner@hopwake.test
 #   scripts/demo-phase-7.sh --stop      stop what --local started
@@ -19,7 +19,7 @@ for arg in "$@"; do
     --local) LOCAL=1 ;;
     --stop)
       docker compose -f deploy/compose.yaml down -v --remove-orphans
-      docker compose -f reference/energy-storage/compose.yaml down -v --remove-orphans
+      docker compose -f reference/mqtt-kafka/compose.yaml down -v --remove-orphans
       exit 0 ;;
     *) echo "unknown option: $arg" >&2; exit 2 ;;
   esac
@@ -52,15 +52,15 @@ tap=$(secret tap-token-azure) checks=$(secret checks-token)
 echo "The Azure tap's token reads its own project's aliases, and is refused in the other project."
 echo "The tap's token may not read the fleet (it has no viewer role); the checks token reads both projects."
 printf '  %-58s %s\n' "tap-azure  → /p/azure/api/aliases" "$(code -H "Authorization: Bearer $tap" "$URL/p/azure/api/aliases")"
-printf '  %-58s %s\n' "tap-azure  → /p/energy-storage/api/aliases" "$(code -H "Authorization: Bearer $tap" "$URL/p/energy-storage/api/aliases")"
-printf '  %-58s %s\n' "checks     → /p/energy-storage/api/fleet" "$(code -H "Authorization: Bearer $checks" "$URL/p/energy-storage/api/fleet")"
+printf '  %-58s %s\n' "tap-azure  → /p/mqtt-kafka/api/aliases" "$(code -H "Authorization: Bearer $tap" "$URL/p/mqtt-kafka/api/aliases")"
+printf '  %-58s %s\n' "checks     → /p/mqtt-kafka/api/fleet" "$(code -H "Authorization: Bearer $checks" "$URL/p/mqtt-kafka/api/fleet")"
 printf '  %-58s %s\n' "tap-azure  → /p/azure/api/fleet" "$(code -H "Authorization: Bearer $tap" "$URL/p/azure/api/fleet")"
 printf '  %-58s %s\n' "a made-up token → /p/azure/api/fleet" "$(code -H "Authorization: Bearer not-a-token" "$URL/p/azure/api/fleet")"
 echo "Projects the checks token may see: $(curl -s -H "Authorization: Bearer $checks" "$URL/api/projects")"
 wait_key
 
 step "3. Two projects in one Hopwake, each with its standing faults"
-for p in azure energy-storage; do
+for p in azure mqtt-kafka; do
   curl -s -H "Authorization: Bearer $checks" "$URL/p/$p/api/fleet" | python3 -c "
 import json, sys, collections
 d = json.load(sys.stdin)['devices']
@@ -85,12 +85,12 @@ wait_key
 
 if [ "$LOCAL" = 1 ]; then
   step "6. The same, locally: sign in with the test provider"
-  echo "Starting the energy-storage project and Hopwake with Dex on this machine…"
+  echo "Starting the mqtt-kafka project and Hopwake with Dex on this machine…"
   HOPWAKE_OTLP_ENDPOINT=http://collector:4318 HOPWAKE_API=http://journey:8090 \
-    docker compose -f reference/energy-storage/compose.yaml up -d --build --quiet-pull >/dev/null 2>&1
-  HOPWAKE_RULES=../reference/energy-storage/rules.yaml HOPWAKE_PROTOS=../reference/energy-storage/protos \
-    HOPWAKE_PROFILES=../reference/energy-storage/profiles HOPWAKE_FLEET=../reference/energy-storage/fleet.txt \
-    HOPWAKE_NETWORK=hopwake-energy-storage_default \
+    docker compose -f reference/mqtt-kafka/compose.yaml up -d --build --quiet-pull >/dev/null 2>&1
+  HOPWAKE_RULES=../reference/mqtt-kafka/rules.yaml HOPWAKE_PROTOS=../reference/mqtt-kafka/protos \
+    HOPWAKE_PROFILES=../reference/mqtt-kafka/profiles HOPWAKE_FLEET=../reference/mqtt-kafka/fleet.txt \
+    HOPWAKE_NETWORK=hopwake-mqtt-kafka_default \
     docker compose -f deploy/compose.yaml up -d --build --quiet-pull >/dev/null 2>&1
   echo "Open http://localhost:8090 and sign in as owner@hopwake.test (password hopwake-owner), or as"
   echo "viewer@hopwake.test (hopwake-viewer), who sees the fleet but may not watch a device."

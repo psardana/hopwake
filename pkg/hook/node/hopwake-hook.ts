@@ -3,7 +3,7 @@
 //
 //   const served = new Hook({ tenant: 'reference', hop: 'hook:api.served' });
 //   served.mark('serve', 'dev-00042', 1683);
-//   served.markTime('store', 'EMS0000042', 'ems.measurements.Measurement', at);
+//   served.markTime('store', 'SN00000042', 'telemetry.measurements.Measurement', at);
 //
 // Marks are hop events sent as OTLP/JSON spans to Hopwake's collector, keyed
 // by the same journey ID a tap derives. They are batched, sent at least once
@@ -328,7 +328,7 @@ export class Hook {
 
   /**
    * markTime at a hop that knows both the device and another name it goes by
-   * further down, such as a system ID. Hopwake learns the pair from it.
+   * further down, such as an asset ID. Hopwake learns the pair from it.
    */
   markTimeTeach(op: Op, device: string, aliasKind: string, aliasValue: string, messageType: string, at: Date | bigint, payload?: Payload): void {
     this.timeMark(op, device, formatAlias(aliasKind, aliasValue), messageType, at, payload);

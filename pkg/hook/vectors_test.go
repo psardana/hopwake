@@ -68,7 +68,7 @@ func buildVectors() vectors {
 		{Tenant: "reference", Device: "dev-00042", Boot: "7", Seq: "12"},
 		{Tenant: "reference", Device: "dev-00042", Seq: "0"},
 		{Tenant: "reference", Device: "dev-00042", Seq: "18446744073709551615"},
-		{Tenant: "conformance", Device: "EMS0000042", Seq: "1"},
+		{Tenant: "conformance", Device: "SN00000042", Seq: "1"},
 		{Tenant: "t", Device: "gerät-ü-✓", Boot: "b", Seq: "9007199254740993"},
 		{Tenant: "", Device: "x", Seq: "1"},
 	}
@@ -85,16 +85,16 @@ func buildVectors() vectors {
 		prec     time.Duration
 	}
 	times := []tc{
-		{"EMS0000042", "ems.measurements.Measurement", base, "s", 0},
-		{"EMS0000042", "ems.measurements.Measurement", base.Add(750 * time.Millisecond), "ms", 0},
-		{"EMS0000042", "ems.measurements.Measurement", base.Add(750 * time.Millisecond), "ms", time.Second},
-		{"EMS0000042", "ems.measurements.Measurement", base.Add(500 * time.Millisecond), "ms", 0},
-		{"EMS0000042", "ems.measurements.Measurement", base.Add(120 * time.Millisecond), "ms", 0},
-		{"EMS0000042", "ems.measurements.Measurement", base.Add(123456 * time.Microsecond), "us", 0},
-		{"EMS0000042", "ems.measurements.Measurement", base.Add(123456 * time.Microsecond), "us", time.Millisecond},
-		{"EMS0000042", "ems.measurements.Measurement", base.Add(123456789), "ns", 0},
-		{"EMS0000042", "ems.measurements.Measurement", base.Add(59*time.Second + 999*time.Millisecond), "ms", time.Minute},
-		{"EMS0000042", "ems.status.SystemStatus", base, "s", time.Second},
+		{"SN00000042", "telemetry.measurements.Measurement", base, "s", 0},
+		{"SN00000042", "telemetry.measurements.Measurement", base.Add(750 * time.Millisecond), "ms", 0},
+		{"SN00000042", "telemetry.measurements.Measurement", base.Add(750 * time.Millisecond), "ms", time.Second},
+		{"SN00000042", "telemetry.measurements.Measurement", base.Add(500 * time.Millisecond), "ms", 0},
+		{"SN00000042", "telemetry.measurements.Measurement", base.Add(120 * time.Millisecond), "ms", 0},
+		{"SN00000042", "telemetry.measurements.Measurement", base.Add(123456 * time.Microsecond), "us", 0},
+		{"SN00000042", "telemetry.measurements.Measurement", base.Add(123456 * time.Microsecond), "us", time.Millisecond},
+		{"SN00000042", "telemetry.measurements.Measurement", base.Add(123456789), "ns", 0},
+		{"SN00000042", "telemetry.measurements.Measurement", base.Add(59*time.Second + 999*time.Millisecond), "ms", time.Minute},
+		{"SN00000042", "telemetry.status.DeviceStatus", base, "s", time.Second},
 		{"meter-7", "", base.Add(37 * time.Second), "s", 10 * time.Second},
 		{"meter-7", "reading", time.Date(1999, 12, 31, 23, 59, 59, 0, time.UTC), "s", time.Second},
 	}
@@ -109,7 +109,7 @@ func buildVectors() vectors {
 			ID:          journey.TimeID("conformance", t.dev, t.typ, f),
 		})
 	}
-	for _, a := range [][2]string{{"systemId", "100042"}, {"vin", "WVW:ZZZ"}} {
+	for _, a := range [][2]string{{"assetId", "100042"}, {"vin", "WVW:ZZZ"}} {
 		v.Alias = append(v.Alias, aliasVector{Kind: a[0], Value: a[1], Formatted: alias.Format(a[0], a[1])})
 	}
 	big := `{"note":"` + strings.Repeat("x", capture.MaxBytes) + `"}`
@@ -118,7 +118,7 @@ func buildVectors() vectors {
 		payload string
 		redact  []string
 	}{
-		{`{"device_id":"EMS0000042","owner":{"email":"ops@example.org","site":"north"},"readings":[{"gps":"52.5,13.4","w":1200},{"gps":"52.6,13.5","w":800}],"power_w":2000}`, []string{"owner.email", "readings.gps"}},
+		{`{"device_id":"SN00000042","owner":{"email":"ops@example.org","site":"north"},"readings":[{"gps":"52.5,13.4","w":1200},{"gps":"52.6,13.5","w":800}],"power_w":2000}`, []string{"owner.email", "readings.gps"}},
 		{`{"a":1,"b":{"c":2}}`, []string{"x", "b.x", "a.b"}},
 		{`{"owner":{"email":"ops@example.org","name":"Ops"},"seq":7}`, []string{"owner"}},
 		{`{"tags":["a","b"],"seq":7}`, []string{"tags"}},

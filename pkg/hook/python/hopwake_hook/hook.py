@@ -346,7 +346,7 @@ class Hook:
     ) -> None:
         """Says the job produced one aggregated output (an hourly or daily
         total, a median per site) and what went in. Devices may be named by
-        an alias the job knows them by ("systemId:100046"). Mark a window
+        an alias the job knows them by ("assetId:100046"). Mark a window
         again when late readings change it: the newest mark counts."""
         if self._closed:
             return

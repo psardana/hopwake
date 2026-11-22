@@ -52,7 +52,7 @@ resource dataNsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {
         }
       }
       {
-        // The energy-storage project's stand-in webhook (ADR 0034), where
+        // The mqtt-kafka project's stand-in webhook (ADR 0034), where
         // the journey service's alerts go in this deployment.
         name: 'alerts-from-apps'
         properties: {

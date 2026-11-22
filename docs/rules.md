@@ -24,7 +24,7 @@ Each source is something a tap reads, or a hop a service marks itself. A source'
 | `device_field` | Field holding the device (a dotted path such as `meta.serial` works) |
 | `device_header` | Kafka header or MQTT user property holding the device |
 | `device_from_key` | Kafka and Kinesis: the record key, or the partition key, is the device |
-| `device_alias` | The device found above is an alias of this kind (for example `systemId`), not the device itself; see below |
+| `device_alias` | The device found above is an alias of this kind (for example `assetId`), not the device itself; see below |
 | `seq_field` | Field holding the device's sequence number |
 | `seq_from` | Header or user property holding the sequence number |
 | `boot_field`, `boot_from` | Optional boot counter or boot ID, from a field or a header, so a reboot does not reuse journey IDs |
@@ -48,10 +48,10 @@ A payload that breaks its declared schema becomes a hop event with `op: error` a
 ## Protobuf sources
 
 ```yaml
-- name: EMS devices
+- name: devices
   kind: mqtt
-  match: fleet/+/from/ems/#
-  device_from_topic: fleet/{device}/from/ems/#
+  match: fleet/+/up/#
+  device_from_topic: fleet/{device}/up/#
   format: protobuf
   proto: {path: protos, type_from: MessageType}
   time_field: measurement_time
@@ -178,11 +178,11 @@ A device that sends the same reading twice with the same time gives two hop even
 
 ## Readings that change identity
 
-Pipelines often swap the device's ID for another key on the way, such as a system or site ID from master data. Hopwake follows the reading across the swap by learning the pair:
+Pipelines often swap the device's ID for another key on the way, such as a system or site ID from the asset registry. Hopwake follows the reading across the swap by learning the pair:
 
-1. The service that does the lookup marks its hop with both IDs (`MarkTimeTeach` in the Go hook). The hop event carries `hopwake.device.alias` = `systemId:100046`.
+1. The service that does the lookup marks its hop with both IDs (`MarkTimeTeach` in the Go hook). The hop event carries `hopwake.device.alias` = `assetId:100046`.
 2. The journey service publishes the pairs it has seen at `GET /api/aliases`.
-3. Later hops name the alias instead of the device: a tap source with `device_alias: systemId`, or a hook calling `MarkTimeAlias`. Both look the alias up and place the reading on the device's journey.
+3. Later hops name the alias instead of the device: a tap source with `device_alias: assetId`, or a hook calling `MarkTimeAlias`. Both look the alias up and place the reading on the device's journey.
 
 A reading whose alias is not known yet is counted as unparsed by the tap and retried by hooks. A hop that strips the message type takes `as_type`.
 
@@ -198,13 +198,13 @@ journey IDs; the tap derives them, exactly as for the reading. The C hook
 sources:
   - name: what the devices say they sent
     kind: device
-    match: ems.sent                      # the hop is device:ems.sent
+    match: device.sent                      # the hop is device:device.sent
     topic: fleet/+/from/hopwake
     device_from_topic: fleet/{device}/from/hopwake
 route:
-  - hop: device:ems.sent
+  - hop: device:device.sent
     optional: true                       # only devices with new firmware mark
-  - hop: mqtt:fleet/+/from/ems/#
+  - hop: mqtt:fleet/+/up/#
     via: device link
   ...
 ```
@@ -216,7 +216,7 @@ One message:
 
 ```json
 {"v":1,"marks":[
-  {"hop":"ems.sent","op":"send","type":"ems.measurements.Measurement","time":1763460000750,"at":1763460000900},
+  {"hop":"device.sent","op":"send","type":"telemetry.measurements.Measurement","time":1763460000750,"at":1763460000900},
   {"hop":"meter.sent","op":"store","seq":1683,"boot":"7"}
 ],"dropped":0}
 ```
@@ -272,13 +272,13 @@ Where services route by message type, a rules file holds several named routes, e
 ```yaml
 routes:
   - name: measurements
-    types: [ems.measurements]
+    types: [telemetry.measurements]
     steps:
-      - hop: mqtt:fleet/+/from/ems/#
-      - hop: kafka:ems.measurements
+      - hop: mqtt:fleet/+/up/#
+      - hop: kafka:telemetry.measurements
         via: bridge
   - name: status
-    types: [ems.status]
+    types: [telemetry.status]
     steps: [...]
 ```
 
@@ -297,20 +297,20 @@ A typed route may set `color: "#2f6fdb"`, the channel's color in the journey vie
 Devices differ in what they send and how often. A **profile** says how a kind of device behaves; the rules file assigns profiles to devices by ID pattern. Kinds are data, never code: every field is a parameter of one mechanism Hopwake has for all kinds.
 
 ```yaml
-profiles: [profiles/controller.yaml]   # relative to the rules file
+profiles: [profiles/gateway.yaml]   # relative to the rules file
 devices:
-  - {match: "EMS*", profile: controller} # path.Match patterns; the first match wins
+  - {match: "SN*", profile: gateway} # path.Match patterns; the first match wins
 ```
 
 ```yaml
-# profiles/controller.yaml
-profile: controller
+# profiles/gateway.yaml
+profile: gateway
 role: gateway             # device (default), gateway or child
 silent_after: 1m          # the least a channel may stay quiet
 channels:                 # named after routes; their message types are the routes'
   measurements: {every: 5s}
   status: {on_change: true, heartbeat: 30s}
-  wallbox: {every: 10s, optional: true}
+  meter: {every: 10s, optional: true}
 ```
 
 - **Channels a kind expects.** Every channel listed is judged for every device of that kind. A channel with nothing at all in the window is reported as *silent on that channel*, since its last reading in the store. An `optional` channel is expected only from devices that have sent on it before.
@@ -320,14 +320,14 @@ channels:                 # named after routes; their message types are the rout
 
 ### Devices behind a gateway
 
-Some devices report only through another one: a wallbox or battery behind an energy controller, sensors behind a Sparkplug edge node, lamps behind a smart-home hub. Whether a device is behind a gateway depends on the fleet, not on the kind of device: the same wallbox can be a child here and talk to its backend directly elsewhere. So the gateway's profile says it, per channel:
+Some devices report only through another one: a meter or battery behind an energy device, sensors behind a Sparkplug edge node, lamps behind a smart-home hub. Whether a device is behind a gateway depends on the fleet, not on the kind of device: the same meter can be a child here and talk to its backend directly elsewhere. So the gateway's profile says it, per channel:
 
 ```yaml
-# profiles/controller.yaml
-profile: controller
+# profiles/gateway.yaml
+profile: gateway
 role: gateway
 channels:
-  wallbox: {every: 10s, optional: true, child: {id_field: status.serial, profile: subdevice}}
+  meter: {every: 10s, optional: true, child: {id_field: status.serial, profile: subdevice}}
 ```
 
 ```yaml

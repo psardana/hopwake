@@ -363,5 +363,5 @@ docker compose -f reference/compose.yaml down -v
 
 ## Next steps
 
-- [Energy storage](energy-storage.md): Protobuf, hooks in five languages, and a device that changes its name halfway.
+- [MQTT and Kafka](mqtt-kafka.md): Protobuf, hooks in five languages, and a device that changes its name halfway.
 - [The rules file](../rules.md): sources, routes, mappings and spans.

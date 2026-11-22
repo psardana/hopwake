@@ -4,7 +4,7 @@
 // journey ID worked out from those values, the verdicts, alerts and mapping
 // proposals. guidedoc fills those blocks.
 //
-//	guidedoc capture -scenario energy-storage -device EMS0000032 [-alerts file]
+//	guidedoc capture -scenario mqtt-kafka -device SN00000032 [-alerts file]
 //	    watch the device on a running scenario, wait for one reading that
 //	    reached every hop with its payload, and save it with the fleet's
 //	    verdicts, the mapping proposals and the alerts to
@@ -14,7 +14,7 @@
 //
 // A block is written as
 //
-//	<!-- guide:payload hop=hook:lvc.stored -->
+//	<!-- guide:payload hop=hook:latest.stored -->
 //	(filled by guidedoc)
 //	<!-- /guide -->
 //
@@ -561,7 +561,7 @@ func renderAll(args []string, check bool) error {
 }
 
 // renderReadme fills the README's blocks; each names its scenario
-// (scenario=energy-storage), whose capture it reads.
+// (scenario=mqtt-kafka), whose capture it reads.
 func renderReadme(path, dir string, check bool, stale *[]string) error {
 	src, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {

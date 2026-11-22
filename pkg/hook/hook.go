@@ -50,7 +50,7 @@ type Config struct {
 	// made by time agree with the taps' journey IDs.
 	TimePrecision time.Duration
 	// Aliases is the journey service's base URL, for marks made under an
-	// alias such as a system ID (see MarkTimeAlias); default $HOPWAKE_API.
+	// alias such as an asset ID (see MarkTimeAlias); default $HOPWAKE_API.
 	Aliases string
 }
 
@@ -204,7 +204,7 @@ func (h *Hook) MarkTime(ctx context.Context, op hop.Op, device, messageType stri
 }
 
 // MarkTimeTeach is MarkTime at a hop that knows both the device and another
-// name it goes by further down, such as the system ID a store keys it by.
+// name it goes by further down, such as the asset ID a store keys it by.
 // Hopwake learns the pair, so later hops can mark readings under the alias.
 func (h *Hook) MarkTimeTeach(ctx context.Context, op hop.Op, device, aliasKind, aliasValue, messageType string, at time.Time, opts ...Option) error {
 	return h.markTime(ctx, op, device, alias.Format(aliasKind, aliasValue), messageType, at, opts)
@@ -214,7 +214,7 @@ func (h *Hook) MarkTimeTeach(ctx context.Context, op hop.Op, device, aliasKind, 
 var ErrUnknownAlias = errors.New("hook: unknown alias")
 
 // MarkTimeAlias is MarkTime for a hop that knows the device only by an alias,
-// such as a system ID. The hook resolves it to the device through the pairs
+// such as an asset ID. The hook resolves it to the device through the pairs
 // Hopwake learned upstream.
 func (h *Hook) MarkTimeAlias(ctx context.Context, op hop.Op, aliasKind, aliasValue, messageType string, at time.Time, opts ...Option) error {
 	if h.aliases == nil {
@@ -252,10 +252,10 @@ type Window struct {
 	Op         string    // sum, delta, avg, median, ...
 	Key        string    // what the output is grouped by, e.g. a system and a day
 	Start, End time.Time // the window
-	InputHop   string    // the hop its inputs were read at, e.g. "hook:tsdb.stored"
+	InputHop   string    // the hop its inputs were read at, e.g. "hook:series.stored"
 	Inputs     int       // how many readings went in
 	// Devices are the devices whose readings went in, by ID or as an alias
-	// ("systemId:100046") when the job knows them by another name.
+	// ("assetId:100046") when the job knows them by another name.
 	Devices []string
 	Output  string // the output, short (cut at 2 KB)
 }

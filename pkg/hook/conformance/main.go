@@ -26,17 +26,17 @@ func main() {
 		}
 	}
 	at := time.Date(2026, 11, 18, 10, 0, 0, 750_000_000, time.UTC)
-	const typ = "ems.measurements.Measurement"
+	const typ = "telemetry.measurements.Measurement"
 	must(h.Mark(ctx, hook.Store, "dev-00042", 1683))
 	must(h.MarkBoot(ctx, hook.Store, "dev-00042", "7", 12))
 	must(h.Mark(ctx, hook.Serve, "dev-00042", 1683))
 	must(h.Mark(ctx, hook.Serve, "dev-00042", 1683)) // the same reading served again: not sent
-	must(h.MarkTime(ctx, hook.Store, "EMS0000042", typ, at))
-	must(h.MarkTimeTeach(ctx, hook.Store, "EMS0000042", "systemId", "100042", typ, at))
+	must(h.MarkTime(ctx, hook.Store, "SN00000042", typ, at))
+	must(h.MarkTimeTeach(ctx, hook.Store, "SN00000042", "assetId", "100042", typ, at))
 	// The alias list arrives shortly after the hook starts.
 	deadline := time.Now().Add(15 * time.Second)
 	for {
-		err := h.MarkTimeAlias(ctx, hook.Serve, "systemId", "100042", typ, at)
+		err := h.MarkTimeAlias(ctx, hook.Serve, "assetId", "100042", typ, at)
 		if err == nil {
 			break
 		}
@@ -45,28 +45,28 @@ func main() {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	if err := h.MarkTimeAlias(ctx, hook.Serve, "systemId", "999999", typ, at); !errors.Is(err, hook.ErrUnknownAlias) {
+	if err := h.MarkTimeAlias(ctx, hook.Serve, "assetId", "999999", typ, at); !errors.Is(err, hook.ErrUnknownAlias) {
 		log.Fatalf("an unknown alias gave %v, want ErrUnknownAlias", err)
 	}
-	// Payload samples: EMS0000042 is watched once the capture list arrives.
-	for !h.Watching("EMS0000042") {
+	// Payload samples: SN00000042 is watched once the capture list arrives.
+	for !h.Watching("SN00000042") {
 		if time.Now().After(deadline) {
-			log.Fatal("EMS0000042 never watched")
+			log.Fatal("SN00000042 never watched")
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	if h.Watching("EMS0000043") {
-		log.Fatal("EMS0000043 watched")
+	if h.Watching("SN00000043") {
+		log.Fatal("SN00000043 watched")
 	}
-	sample := []byte(`{"device_id":"EMS0000042","owner":{"email":"ops@example.org","site":"north"},"readings":[{"gps":"52.5,13.4","w":1200},{"gps":"52.6,13.5","w":800}],"power_w":2000}`)
+	sample := []byte(`{"device_id":"SN00000042","owner":{"email":"ops@example.org","site":"north"},"readings":[{"gps":"52.5,13.4","w":1200},{"gps":"52.6,13.5","w":800}],"power_w":2000}`)
 	at2 := at.Add(500 * time.Millisecond)
-	must(h.MarkTime(ctx, hook.Store, "EMS0000042", typ, at2, hook.WithPayload(sample)))
-	must(h.MarkTime(ctx, hook.Store, "EMS0000043", typ, at2, hook.WithPayloadFunc(func() []byte {
+	must(h.MarkTime(ctx, hook.Store, "SN00000042", typ, at2, hook.WithPayload(sample)))
+	must(h.MarkTime(ctx, hook.Store, "SN00000043", typ, at2, hook.WithPayloadFunc(func() []byte {
 		log.Fatal("the payload of a device not watched was built")
 		return nil
 	})))
 	day := time.Date(2026, 11, 18, 0, 0, 0, 0, time.UTC)
 	must(h.MarkWindow(ctx, hook.Window{Op: "delta", Key: "100042", Start: day, End: day.AddDate(0, 0, 1),
-		InputHop: "hook:tsdb.stored", Inputs: 276, Devices: []string{"systemId:100042"}, Output: `{"total_kwh":4.2}`}))
+		InputHop: "hook:series.stored", Inputs: 276, Devices: []string{"assetId:100042"}, Output: `{"total_kwh":4.2}`}))
 	must(h.Close(ctx))
 }

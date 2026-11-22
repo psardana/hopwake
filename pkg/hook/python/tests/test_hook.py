@@ -17,7 +17,7 @@ from hopwake_hook import hook as hookmod  # noqa: E402
 from hopwake_hook.kafka import header  # noqa: E402
 
 AT = dt.datetime(2026, 11, 18, 10, 0, 0, 750000, tzinfo=dt.timezone.utc)
-TYPE = "ems.measurements.Measurement"
+TYPE = "telemetry.measurements.Measurement"
 ENV = ("HOPWAKE_TENANT", "HOPWAKE_OTLP_ENDPOINT", "HOPWAKE_TIME_PRECISION", "HOPWAKE_API", "HOPWAKE_TOKEN")
 REDACTED = "\u2039redacted\u203a"
 
@@ -157,7 +157,7 @@ class HookTest(unittest.TestCase):
         with Hook(tenant="t", hop="hook:x.stored", endpoint=c.url, service="svc", time_precision="1s") as h:
             h.mark(STORE, "dev-1", 7)
             h.mark_boot(STORE, "dev-1", "3", 18446744073709551615)
-            h.mark_time_teach(STORE, "SEN1", "systemId", "100042", TYPE, AT)
+            h.mark_time_teach(STORE, "SEN1", "assetId", "100042", TYPE, AT)
         after = time.time_ns()
         path, ctype, _ = c.requests[0]
         self.assertEqual(path, "/v1/traces")
@@ -191,7 +191,7 @@ class HookTest(unittest.TestCase):
         self.assertEqual(teach["attrs"]["hopwake.seq"], "0")
         self.assertEqual(teach["attrs"]["hopwake.device.id"], "SEN1")
         self.assertEqual(teach["attrs"]["hopwake.message.type"], TYPE)
-        self.assertEqual(teach["attrs"]["hopwake.device.alias"], "systemId:100042")
+        self.assertEqual(teach["attrs"]["hopwake.device.alias"], "assetId:100042")
 
     def test_empty_message_type_is_not_sent(self):
         c = self.collector()
@@ -226,24 +226,24 @@ class HookTest(unittest.TestCase):
     def test_unknown_alias_sends_nothing(self):
         h = Hook(tenant="t", hop="h", endpoint=unused_port_url())
         self.addCleanup(h.close)
-        self.assertFalse(h.mark_time_alias(SERVE, "systemId", "100042", TYPE, AT))
+        self.assertFalse(h.mark_time_alias(SERVE, "assetId", "100042", TYPE, AT))
         self.assertEqual(h.accepted, 0)
         self.assertEqual(h.queued, 0)
 
     def test_alias_from_the_list(self):
-        c = self.collector([{"kind": "systemId", "value": "100042", "device": "EMS0000042"}])
+        c = self.collector([{"kind": "assetId", "value": "100042", "device": "SN00000042"}])
         with Hook(tenant="t", hop="h", endpoint=c.url, aliases=c.url + "/", time_precision="1s") as h:
             deadline = time.monotonic() + 5
-            while not h.mark_time_alias(SERVE, "systemId", "100042", TYPE, AT):
+            while not h.mark_time_alias(SERVE, "assetId", "100042", TYPE, AT):
                 self.assertLess(time.monotonic(), deadline, "the alias list never arrived")
                 time.sleep(0.02)
-            self.assertFalse(h.mark_time_alias(SERVE, "systemId", "999999", TYPE, AT))
+            self.assertFalse(h.mark_time_alias(SERVE, "assetId", "999999", TYPE, AT))
             self.assertEqual(h.accepted, 1)
         (s,) = c.spans()
-        self.assertEqual(s["attrs"]["hopwake.device.id"], "EMS0000042")
-        self.assertEqual(s["attrs"]["hopwake.device.alias"], "systemId:100042")
+        self.assertEqual(s["attrs"]["hopwake.device.id"], "SN00000042")
+        self.assertEqual(s["attrs"]["hopwake.device.alias"], "assetId:100042")
         self.assertEqual(s["attrs"]["hopwake.op"], "serve")
-        self.assertEqual(s["traceId"], time_journey_id("t", "EMS0000042", TYPE, "2026-11-18T10:00:00Z"))
+        self.assertEqual(s["traceId"], time_journey_id("t", "SN00000042", TYPE, "2026-11-18T10:00:00Z"))
 
     def test_failed_alias_fetch_keeps_the_copy(self):
         c = self.collector([{"kind": "k", "value": "v", "device": "d"}])
@@ -310,12 +310,12 @@ class HookTest(unittest.TestCase):
     def watched_collector(self):
         soon, gone = time.time() + 3600, time.time() - 1
         return self.collector(
-            [{"kind": "systemId", "value": "100042", "device": "EMS0000042"}],
+            [{"kind": "assetId", "value": "100042", "device": "SN00000042"}],
             {
                 "redact": ["owner.email", "readings.gps"],
                 "watches": [
-                    {"device": "EMS0000042", "until": _rfc3339(soon)},
-                    {"device": "EMS0000044", "until": _rfc3339(gone)},
+                    {"device": "SN00000042", "until": _rfc3339(soon)},
+                    {"device": "SN00000044", "until": _rfc3339(gone)},
                 ],
             },
         )
@@ -329,7 +329,7 @@ class HookTest(unittest.TestCase):
     def test_payload_of_a_watched_device(self):
         os.environ["HOPWAKE_TOKEN"] = "hw_test_token"
         c = self.watched_collector()
-        payload = '{"device_id":"EMS0000042","owner":{"email":"ops@example.org","site":"north"},' \
+        payload = '{"device_id":"SN00000042","owner":{"email":"ops@example.org","site":"north"},' \
                   '"readings":[{"gps":"52.5,13.4","w":1200},{"gps":"52.6,13.5","w":800}],"power_w":2000}'
         calls = []
 
@@ -338,14 +338,14 @@ class HookTest(unittest.TestCase):
             return payload.encode()
 
         with Hook(tenant="t", hop="h", endpoint=c.url, aliases=c.url, time_precision="1s") as h:
-            self.wait_watching(h, "EMS0000042")
-            self.assertFalse(h.watching("EMS0000043"))  # not on the list
-            self.assertFalse(h.watching("EMS0000044"))  # its watch is over
-            h.mark_time(STORE, "EMS0000042", TYPE, AT, payload=payload)
-            h.mark(STORE, "EMS0000042", 1, payload=build)
-            h.mark_time(STORE, "EMS0000043", TYPE, AT, payload=build)  # not watched: never built
-            h.mark_time_teach(STORE, "EMS0000042", "systemId", "100042", TYPE, AT, payload=bytearray(b"[1,2]"))
-            h.mark_boot(STORE, "EMS0000042", "3", 1, payload="{\"a\":")
+            self.wait_watching(h, "SN00000042")
+            self.assertFalse(h.watching("SN00000043"))  # not on the list
+            self.assertFalse(h.watching("SN00000044"))  # its watch is over
+            h.mark_time(STORE, "SN00000042", TYPE, AT, payload=payload)
+            h.mark(STORE, "SN00000042", 1, payload=build)
+            h.mark_time(STORE, "SN00000043", TYPE, AT, payload=build)  # not watched: never built
+            h.mark_time_teach(STORE, "SN00000042", "assetId", "100042", TYPE, AT, payload=bytearray(b"[1,2]"))
+            h.mark_boot(STORE, "SN00000042", "3", 1, payload="{\"a\":")
             self.assertEqual(len(calls), 1)
         spans = c.spans()
         self.assertEqual(len(spans), 5)
@@ -365,13 +365,13 @@ class HookTest(unittest.TestCase):
     def test_payload_of_an_alias_mark_goes_with_the_device(self):
         c = self.watched_collector()
         with Hook(tenant="t", hop="h", endpoint=c.url, aliases=c.url) as h:
-            self.wait_watching(h, "EMS0000042")
+            self.wait_watching(h, "SN00000042")
             deadline = time.monotonic() + 5
-            while not h.mark_time_alias(SERVE, "systemId", "100042", TYPE, AT, payload=lambda: '{"owner":{"email":"x"}}'):
+            while not h.mark_time_alias(SERVE, "assetId", "100042", TYPE, AT, payload=lambda: '{"owner":{"email":"x"}}'):
                 self.assertLess(time.monotonic(), deadline, "the alias list never arrived")
                 time.sleep(0.02)
         (s,) = c.spans()
-        self.assertEqual(s["attrs"]["hopwake.device.id"], "EMS0000042")
+        self.assertEqual(s["attrs"]["hopwake.device.id"], "SN00000042")
         self.assertEqual(json.loads(s["attrs"]["hopwake.payload"]), {"owner": {"email": REDACTED}})
 
     def test_payload_function_that_raises(self):
@@ -381,10 +381,10 @@ class HookTest(unittest.TestCase):
             raise RuntimeError("no row")
 
         with Hook(tenant="t", hop="h", endpoint=c.url, aliases=c.url) as h:
-            self.wait_watching(h, "EMS0000042")
+            self.wait_watching(h, "SN00000042")
             with self.assertLogs("hopwake_hook", "WARNING"):
-                h.mark(STORE, "EMS0000042", 1, payload=broken)
-            h.mark(STORE, "EMS0000042", 2, payload=lambda: None)
+                h.mark(STORE, "SN00000042", 1, payload=broken)
+            h.mark(STORE, "SN00000042", 2, payload=lambda: None)
             self.assertEqual(h.accepted, 2)
         for s in c.spans():
             self.assertNotIn("hopwake.payload", s["attrs"])
@@ -395,8 +395,8 @@ class HookTest(unittest.TestCase):
         for aliases in (None, c.url):
             with self.subTest(aliases=aliases):
                 h = Hook(tenant="t", hop="h", endpoint=c.url, aliases=aliases)
-                self.assertFalse(h.watching("EMS0000042"))
-                h.mark(STORE, "EMS0000042", 1, payload=lambda: calls.append(1) or "{}")
+                self.assertFalse(h.watching("SN00000042"))
+                h.mark(STORE, "SN00000042", 1, payload=lambda: calls.append(1) or "{}")
                 self.assertTrue(h.close())
         self.assertEqual(calls, [])
         for s in c.spans():
@@ -407,19 +407,19 @@ class HookTest(unittest.TestCase):
         h = Hook(tenant="t", hop="h", endpoint=c.url, aliases=c.url)
         self.addCleanup(h.close)
         self.assertTrue(h._capture.fetch())
-        self.assertTrue(h.watching("EMS0000042"))
+        self.assertTrue(h.watching("SN00000042"))
         c.capture = {"redact": [], "watches": []}
         self.assertTrue(h._capture.fetch())
-        self.assertFalse(h.watching("EMS0000042"))
-        c.capture = {"redact": ["a"], "watches": [{"device": "EMS0000042", "until": "2999-01-01T00:00:00Z"}]}
+        self.assertFalse(h.watching("SN00000042"))
+        c.capture = {"redact": ["a"], "watches": [{"device": "SN00000042", "until": "2999-01-01T00:00:00Z"}]}
         self.assertTrue(h._capture.fetch())
-        self.assertTrue(h.watching("EMS0000042"))
+        self.assertTrue(h.watching("SN00000042"))
         for broken in ({"watches": []}, {"redact": ["a"], "watches": [{"device": "d", "until": "soon"}]}, [1]):
             c.capture = broken
             self.assertFalse(h._capture.fetch())
         c.close()
         self.assertFalse(h._capture.fetch())
-        self.assertTrue(h.watching("EMS0000042"))
+        self.assertTrue(h.watching("SN00000042"))
         self.assertEqual(h._capture.redact, ["a"])
 
     def test_watch_ends_at_until(self):

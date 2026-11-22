@@ -14,60 +14,60 @@ try
         Service = "conformance-dotnet",
     });
     var at = new DateTimeOffset(2026, 11, 18, 10, 0, 0, 750, TimeSpan.Zero);
-    const string type = "ems.measurements.Measurement";
+    const string type = "telemetry.measurements.Measurement";
 
     hook.Mark(HopOp.Store, "dev-00042", 1683);
     hook.MarkBoot(HopOp.Store, "dev-00042", "7", 12);
     hook.Mark(HopOp.Serve, "dev-00042", 1683);
     hook.Mark(HopOp.Serve, "dev-00042", 1683); // the same reading served again: not sent
-    hook.MarkTime(HopOp.Store, "EMS0000042", type, at);
-    hook.MarkTimeTeach(HopOp.Store, "EMS0000042", "systemId", "100042", type, at);
+    hook.MarkTime(HopOp.Store, "SN00000042", type, at);
+    hook.MarkTimeTeach(HopOp.Store, "SN00000042", "assetId", "100042", type, at);
 
     // The alias list arrives shortly after the hook starts.
     var deadline = DateTime.UtcNow.AddSeconds(15);
-    while (!hook.MarkTimeAlias(HopOp.Serve, "systemId", "100042", type, at))
+    while (!hook.MarkTimeAlias(HopOp.Serve, "assetId", "100042", type, at))
     {
         if (DateTime.UtcNow > deadline)
         {
-            Console.Error.WriteLine("conformance: the alias systemId:100042 never became known");
+            Console.Error.WriteLine("conformance: the alias assetId:100042 never became known");
             return 1;
         }
         await Task.Delay(100);
     }
-    if (hook.MarkTimeAlias(HopOp.Serve, "systemId", "999999", type, at))
+    if (hook.MarkTimeAlias(HopOp.Serve, "assetId", "999999", type, at))
     {
-        Console.Error.WriteLine("conformance: the unknown alias systemId:999999 was marked, want unknown");
+        Console.Error.WriteLine("conformance: the unknown alias assetId:999999 was marked, want unknown");
         return 1;
     }
 
     // Payload samples: the capture list arrives shortly after the hook starts.
     deadline = DateTime.UtcNow.AddSeconds(15);
-    while (!hook.Watching("EMS0000042"))
+    while (!hook.Watching("SN00000042"))
     {
         if (DateTime.UtcNow > deadline)
         {
-            Console.Error.WriteLine("conformance: EMS0000042 never became watched");
+            Console.Error.WriteLine("conformance: SN00000042 never became watched");
             return 1;
         }
         await Task.Delay(100);
     }
-    if (hook.Watching("EMS0000043"))
+    if (hook.Watching("SN00000043"))
     {
-        Console.Error.WriteLine("conformance: EMS0000043 is watched, want not");
+        Console.Error.WriteLine("conformance: SN00000043 is watched, want not");
         return 1;
     }
     var sampleAt = new DateTimeOffset(2026, 11, 18, 10, 0, 1, 250, TimeSpan.Zero);
-    const string payload = """{"device_id":"EMS0000042","owner":{"email":"ops@example.org","site":"north"},"readings":[{"gps":"52.5,13.4","w":1200},{"gps":"52.6,13.5","w":800}],"power_w":2000}""";
-    hook.MarkTime(HopOp.Store, "EMS0000042", type, sampleAt, payload);
+    const string payload = """{"device_id":"SN00000042","owner":{"email":"ops@example.org","site":"north"},"readings":[{"gps":"52.5,13.4","w":1200},{"gps":"52.6,13.5","w":800}],"power_w":2000}""";
+    hook.MarkTime(HopOp.Store, "SN00000042", type, sampleAt, payload);
     bool built = false;
-    hook.MarkTime(HopOp.Store, "EMS0000043", type, sampleAt, () =>
+    hook.MarkTime(HopOp.Store, "SN00000043", type, sampleAt, () =>
     {
         built = true;
         return payload;
     });
     if (built)
     {
-        Console.Error.WriteLine("conformance: the payload of EMS0000043, not watched, was built");
+        Console.Error.WriteLine("conformance: the payload of SN00000043, not watched, was built");
         return 1;
     }
 }

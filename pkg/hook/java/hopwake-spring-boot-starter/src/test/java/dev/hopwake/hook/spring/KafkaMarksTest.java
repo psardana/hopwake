@@ -32,7 +32,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 /**
- * A Spring Boot service with a batch @KafkaListener and a KafkaTemplate, as an energy-storage platform's measurement
+ * A Spring Boot service with a batch @KafkaListener and a KafkaTemplate, as an mqtt-kafka platform's measurement
  * service has: the starter marks what the listener handled and what the template sent, and keeps
  * the interceptor the application set itself.
  */
@@ -77,9 +77,9 @@ class KafkaMarksTest {
             ex.sendResponseHeaders(200, -1);
             ex.close();
         });
-        // Hopwake's capture list: someone watches EMS0000042, and owner.email is never sent.
+        // Hopwake's capture list: someone watches SN00000042, and owner.email is never sent.
         collector.createContext("/api/capture", ex -> {
-            byte[] b = "{\"redact\":[\"owner.email\"],\"watches\":[{\"device\":\"EMS0000042\",\"until\":\"2099-01-01T00:00:00Z\"}]}"
+            byte[] b = "{\"redact\":[\"owner.email\"],\"watches\":[{\"device\":\"SN00000042\",\"until\":\"2099-01-01T00:00:00Z\"}]}"
                     .getBytes(StandardCharsets.UTF_8);
             ex.sendResponseHeaders(200, b.length);
             ex.getResponseBody().write(b);
@@ -147,23 +147,23 @@ class KafkaMarksTest {
     @Test
     void marksWhatTheServiceHandledAndSent() throws Exception {
         Instant at = Instant.parse("2026-11-18T10:00:00.750Z");
-        for (String serial : List.of("EMS0000001", "EMS0000002")) {
+        for (String serial : List.of("SN00000001", "SN00000002")) {
             ProducerRecord<String, String> r = new ProducerRecord<>("in", serial, "payload");
             r.headers().add("MeasurementTime", at.toString().getBytes(StandardCharsets.UTF_8));
-            r.headers().add("MessageType", "ems.measurements.Measurement".getBytes(StandardCharsets.UTF_8));
+            r.headers().add("MessageType", "telemetry.measurements.Measurement".getBytes(StandardCharsets.UTF_8));
             template.send(r).get(10, TimeUnit.SECONDS);
         }
         assertThat(handled.await(30, TimeUnit.SECONDS)).isTrue();
         assertThat(ownInterceptor.await(5, TimeUnit.SECONDS)).as("the application's own batch interceptor still runs").isTrue();
 
-        ProducerRecord<String, String> out = new ProducerRecord<>("out", "EMS0000001", "x");
+        ProducerRecord<String, String> out = new ProducerRecord<>("out", "SN00000001", "x");
         out.headers().add("MeasurementTime", at.toString().getBytes(StandardCharsets.UTF_8));
-        out.headers().add("MessageType", "ems.measurements.Measurement".getBytes(StandardCharsets.UTF_8));
+        out.headers().add("MessageType", "telemetry.measurements.Measurement".getBytes(StandardCharsets.UTF_8));
         template.send(out).get(10, TimeUnit.SECONDS);
 
         // Sends to "in" are not marked (only "out" is a send mark); consumes of "in" are.
-        String id1 = JourneyIds.time("t", "EMS0000001", "ems.measurements.Measurement", "2026-11-18T10:00:00Z");
-        String id2 = JourneyIds.time("t", "EMS0000002", "ems.measurements.Measurement", "2026-11-18T10:00:00Z");
+        String id1 = JourneyIds.time("t", "SN00000001", "telemetry.measurements.Measurement", "2026-11-18T10:00:00Z");
+        String id2 = JourneyIds.time("t", "SN00000002", "telemetry.measurements.Measurement", "2026-11-18T10:00:00Z");
         long deadline = System.currentTimeMillis() + 10_000;
         while (System.currentTimeMillis() < deadline && count("\"name\":\"hop hook:svc.sent\"") < 1) {
             Thread.sleep(100);
@@ -180,18 +180,18 @@ class KafkaMarksTest {
     @Test
     void receiveAndRouteMarksCarryThePayloadOfAWatchedDevice() throws Exception {
         long deadline = System.currentTimeMillis() + 15_000;
-        while (!(hooks.hook("hook:svc.sampled").watching("EMS0000042") && hooks.hook("hook:svc.forwarded").watching("EMS0000042"))) {
+        while (!(hooks.hook("hook:svc.sampled").watching("SN00000042") && hooks.hook("hook:svc.forwarded").watching("SN00000042"))) {
             assertThat(System.currentTimeMillis()).as("the capture list arrived").isLessThan(deadline);
             Thread.sleep(50);
         }
-        assertThat(hooks.hook("hook:svc.sampled").watching("EMS0000043")).isFalse();
+        assertThat(hooks.hook("hook:svc.sampled").watching("SN00000043")).isFalse();
 
         Instant at = Instant.parse("2026-11-18T10:00:02Z");
-        for (String serial : List.of("EMS0000042", "EMS0000043")) {
+        for (String serial : List.of("SN00000042", "SN00000043")) {
             ProducerRecord<String, String> r = new ProducerRecord<>("samples", serial,
                     "{\"device_id\":\"" + serial + "\",\"owner\":{\"email\":\"ops@example.org\"},\"power_w\":2000}");
             r.headers().add("MeasurementTime", at.toString().getBytes(StandardCharsets.UTF_8));
-            r.headers().add("MessageType", "ems.measurements.Measurement".getBytes(StandardCharsets.UTF_8));
+            r.headers().add("MessageType", "telemetry.measurements.Measurement".getBytes(StandardCharsets.UTF_8));
             template.send(r).get(10, TimeUnit.SECONDS);
         }
         assertThat(sampled.await(30, TimeUnit.SECONDS)).isTrue();
@@ -203,21 +203,21 @@ class KafkaMarksTest {
         assertThat(count("\"name\":\"hop hook:svc.sampled\"")).isEqualTo(2);
         assertThat(count("\"name\":\"hop hook:svc.forwarded\"")).isEqualTo(2);
 
-        // The receive and the route mark of EMS0000042 carry it, redacted; EMS0000043's never built it.
+        // The receive and the route mark of SN00000042 carry it, redacted; SN00000043's never built it.
         String sample = "{\"key\":\"hopwake.payload\",\"value\":{\"stringValue\":"
-                + "\"{\\\"device_id\\\":\\\"EMS0000042\\\",\\\"owner\\\":{\\\"email\\\":\\\"\u2039redacted\u203a\\\"},\\\"power_w\\\":2000}\"}}";
+                + "\"{\\\"device_id\\\":\\\"SN00000042\\\",\\\"owner\\\":{\\\"email\\\":\\\"\u2039redacted\u203a\\\"},\\\"power_w\\\":2000}\"}}";
         assertThat(count(sample)).isEqualTo(2);
         assertThat(count("\"hopwake.payload\"")).isEqualTo(2);
-        assertThat(built).containsOnly("EMS0000042").hasSize(2);
+        assertThat(built).containsOnly("SN00000042").hasSize(2);
     }
 
     @Test
     void servicesMarkStoresAndServesThemselves() throws Exception {
-        assertThat(hooks.mark("hook:lvc.stored", Op.STORE, Reading.time("EMS0000003", "m", Instant.now()).teach("systemId", "100003"))).isTrue();
-        assertThat(hooks.mark("hook:api.served", Op.SERVE, Reading.byAlias("systemId", "100003", "m", Instant.now())))
+        assertThat(hooks.mark("hook:latest.stored", Op.STORE, Reading.time("SN00000003", "m", Instant.now()).teach("assetId", "100003"))).isTrue();
+        assertThat(hooks.mark("hook:api.served", Op.SERVE, Reading.byAlias("assetId", "100003", "m", Instant.now())))
                 .as("an alias Hopwake has not learned: unknown").isFalse();
-        hooks.hook("hook:lvc.stored").flush();
-        assertThat(String.join("\n", bodies)).contains("systemId:100003");
+        hooks.hook("hook:latest.stored").flush();
+        assertThat(String.join("\n", bodies)).contains("assetId:100003");
     }
 
     private static int count(String needle) {

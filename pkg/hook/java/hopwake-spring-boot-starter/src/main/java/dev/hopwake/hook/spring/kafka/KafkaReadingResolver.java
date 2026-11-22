@@ -11,7 +11,7 @@ import org.apache.kafka.common.header.Headers;
  * &#64;Bean
  * KafkaReadingResolver readings() {
  *     return (topic, key, value, headers) -&gt; value instanceof Ems.Measurement m
- *         ? Reading.time((String) key, "ems.measurements.Measurement", toInstant(m.getMeasurementTime()))
+ *         ? Reading.time((String) key, "telemetry.measurements.Measurement", toInstant(m.getMeasurementTime()))
  *         : null;
  * }
  * </pre>

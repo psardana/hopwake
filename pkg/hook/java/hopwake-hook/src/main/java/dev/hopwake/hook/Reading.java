@@ -55,7 +55,7 @@ public final class Reading {
         return new Reading(Kind.TIME, Objects.requireNonNull(device), "", 0, messageType, Objects.requireNonNull(at), null, null);
     }
 
-    /** A reading known only by another name of its device, such as a system ID. */
+    /** A reading known only by another name of its device, such as an asset ID. */
     public static Reading byAlias(String aliasKind, String aliasValue, String messageType, Instant at) {
         return new Reading(Kind.ALIAS, null, "", 0, messageType, Objects.requireNonNull(at), Objects.requireNonNull(aliasKind), Objects.requireNonNull(aliasValue));
     }

@@ -25,36 +25,36 @@ def main() -> None:
     except ValueError as e:
         fail(str(e))
     at = dt.datetime(2026, 11, 18, 10, 0, 0, 750000, tzinfo=dt.timezone.utc)
-    typ = "ems.measurements.Measurement"
+    typ = "telemetry.measurements.Measurement"
     h.mark(STORE, "dev-00042", 1683)
     h.mark_boot(STORE, "dev-00042", "7", 12)
     h.mark(SERVE, "dev-00042", 1683)
     h.mark(SERVE, "dev-00042", 1683)  # the same reading served again: not sent
-    h.mark_time(STORE, "EMS0000042", typ, at)
-    h.mark_time_teach(STORE, "EMS0000042", "systemId", "100042", typ, at)
+    h.mark_time(STORE, "SN00000042", typ, at)
+    h.mark_time_teach(STORE, "SN00000042", "assetId", "100042", typ, at)
     if h.accepted != 5:
         fail("%d marks queued after step 6, want 5" % h.accepted)
     # The alias list arrives shortly after the hook starts.
     deadline = time.monotonic() + 15
-    while not h.mark_time_alias(SERVE, "systemId", "100042", typ, at):
+    while not h.mark_time_alias(SERVE, "assetId", "100042", typ, at):
         if time.monotonic() > deadline:
-            fail("the alias systemId:100042 was never known")
+            fail("the alias assetId:100042 was never known")
         time.sleep(0.1)
     before = h.accepted
-    if h.mark_time_alias(SERVE, "systemId", "999999", typ, at):
-        fail("the unknown alias systemId:999999 was resolved")
+    if h.mark_time_alias(SERVE, "assetId", "999999", typ, at):
+        fail("the unknown alias assetId:999999 was resolved")
     if h.accepted != before:
-        fail("the unknown alias systemId:999999 queued a mark")
-    # Payload samples: the capture list watches EMS0000042 only.
+        fail("the unknown alias assetId:999999 queued a mark")
+    # Payload samples: the capture list watches SN00000042 only.
     deadline = time.monotonic() + 15
-    while not h.watching("EMS0000042"):
+    while not h.watching("SN00000042"):
         if time.monotonic() > deadline:
-            fail("EMS0000042 was never watched")
+            fail("SN00000042 was never watched")
         time.sleep(0.1)
-    if h.watching("EMS0000043"):
-        fail("EMS0000043 is watched")
+    if h.watching("SN00000043"):
+        fail("SN00000043 is watched")
     sample_at = dt.datetime(2026, 11, 18, 10, 0, 1, 250000, tzinfo=dt.timezone.utc)
-    payload = ('{"device_id":"EMS0000042","owner":{"email":"ops@example.org","site":"north"},'
+    payload = ('{"device_id":"SN00000042","owner":{"email":"ops@example.org","site":"north"},'
                '"readings":[{"gps":"52.5,13.4","w":1200},{"gps":"52.6,13.5","w":800}],"power_w":2000}')
     built = []
 
@@ -62,13 +62,13 @@ def main() -> None:
         built.append(1)
         return payload
 
-    h.mark_time(STORE, "EMS0000042", typ, sample_at, payload=payload)
-    h.mark_time(STORE, "EMS0000043", typ, sample_at, payload=build)
+    h.mark_time(STORE, "SN00000042", typ, sample_at, payload=payload)
+    h.mark_time(STORE, "SN00000043", typ, sample_at, payload=build)
     if built:
-        fail("the payload of EMS0000043, not watched, was built")
+        fail("the payload of SN00000043, not watched, was built")
     day =dt.datetime(2026, 11, 18, tzinfo=dt.timezone.utc)
-    h.mark_window("delta", "100042", day, day + dt.timedelta(days=1), input_hop="hook:tsdb.stored",
-                  inputs=276, devices=["systemId:100042"], output='{"total_kwh":4.2}')
+    h.mark_window("delta", "100042", day, day + dt.timedelta(days=1), input_hop="hook:series.stored",
+                  inputs=276, devices=["assetId:100042"], output='{"total_kwh":4.2}')
     if not h.close():
         fail("close did not send everything in time")
     if h.dropped:

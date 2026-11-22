@@ -7,23 +7,23 @@
 extensions:
   bearertokenauth/azure-iothub:
     tokens: ["${env:HOPWAKE_TOKEN_AZURE_TAP}", "${env:HOPWAKE_TOKEN_AZURE_HOOKS}"]
-  bearertokenauth/energy-storage:
-    tokens: ["${env:HOPWAKE_TOKEN_EMS_TAP}", "${env:HOPWAKE_TOKEN_EMS_HOOKS}", "${env:HOPWAKE_TOKEN_EMS_INGEST}"]
+  bearertokenauth/mqtt-kafka:
+    tokens: ["${env:HOPWAKE_TOKEN_FLEET_TAP}", "${env:HOPWAKE_TOKEN_FLEET_HOOKS}", "${env:HOPWAKE_TOKEN_FLEET_INGEST}"]
 
 receivers:
   otlp/azure-iothub:
     protocols:
       http: {endpoint: 0.0.0.0:4318, auth: {authenticator: bearertokenauth/azure-iothub}}
-  otlp/energy-storage:
+  otlp/mqtt-kafka:
     protocols:
-      http: {endpoint: 0.0.0.0:4328, auth: {authenticator: bearertokenauth/energy-storage}}
+      http: {endpoint: 0.0.0.0:4328, auth: {authenticator: bearertokenauth/mqtt-kafka}}
 
 processors:
   batch: {timeout: 2s, send_batch_size: 5000}
   attributes/azure-iothub:
     actions: [{key: hopwake.tenant, value: azure-iothub, action: upsert}]
-  attributes/energy-storage:
-    actions: [{key: hopwake.tenant, value: energy-storage, action: upsert}]
+  attributes/mqtt-kafka:
+    actions: [{key: hopwake.tenant, value: mqtt-kafka, action: upsert}]
 
 exporters:
   clickhouse:
@@ -38,13 +38,13 @@ exporters:
     retry_on_failure: {enabled: true, initial_interval: 2s, max_interval: 30s}
 
 service:
-  extensions: [bearertokenauth/azure-iothub, bearertokenauth/energy-storage]
+  extensions: [bearertokenauth/azure-iothub, bearertokenauth/mqtt-kafka]
   pipelines:
     traces/azure-iothub:
       receivers: [otlp/azure-iothub]
       processors: [attributes/azure-iothub, batch]
       exporters: [clickhouse]
-    traces/energy-storage:
-      receivers: [otlp/energy-storage]
-      processors: [attributes/energy-storage, batch]
+    traces/mqtt-kafka:
+      receivers: [otlp/mqtt-kafka]
+      processors: [attributes/mqtt-kafka, batch]
       exporters: [clickhouse]

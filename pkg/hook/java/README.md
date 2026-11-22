@@ -11,17 +11,17 @@ The contract all hooks follow, in every language, is in [docs/hooks.md](../../..
 ## Plain Java
 
 ```java
-Hook stored = Hook.create(HookConfig.forHop("hook:lvc.stored").tenant("fleet"));
+Hook stored = Hook.create(HookConfig.forHop("hook:latest.stored").tenant("fleet"));
 
 // a reading with a sequence number
 stored.mark(Op.STORE, "dev-00042", 1683);
 
 // a reading known by its message type and the time the device gave it,
 // teaching Hopwake that this device is system 100042 further down
-stored.markTimeTeach(Op.STORE, serial, "systemId", "100042", "ems.measurements.Measurement", measuredAt);
+stored.markTimeTeach(Op.STORE, serial, "assetId", "100042", "telemetry.measurements.Measurement", measuredAt);
 
-// a later hop that only knows the system ID; false while Hopwake has not learned it
-served.markTimeAlias(Op.SERVE, "systemId", "100042", "ems.measurements.Measurement", measuredAt);
+// a later hop that only knows the asset ID; false while Hopwake has not learned it
+served.markTimeAlias(Op.SERVE, "assetId", "100042", "telemetry.measurements.Measurement", measuredAt);
 ```
 
 Marks are queued and sent once a second from a daemon thread. A mark never blocks or throws;
@@ -51,7 +51,7 @@ A job that builds totals marks each output with what went in (see "Aggregated ou
 ```java
 Hook slices = Hook.create(HookConfig.forHop("hook:slices.made").tenant("fleet"));
 slices.markWindow(Window.of("delta", "100046", dayStart, dayEnd)
-        .inputHop("hook:tsdb.stored").inputs(276).devices(List.of("systemId:100046"))
+        .inputHop("hook:series.stored").inputs(276).devices(List.of("assetId:100046"))
         .output("{\"total_kwh\":4.2}"));
 ```
 
@@ -70,15 +70,15 @@ Then take hooks from the `Hooks` bean:
 
 ```java
 @Service
-class LastValues {
+class LatestReadings {
     private final Hooks hooks;
-    LastValues(Hooks hooks) { this.hooks = hooks; }
+    LatestReadings(Hooks hooks) { this.hooks = hooks; }
 
-    void store(String serial, long systemId, Measurement m) {
+    void store(String serial, long assetId, Measurement m) {
         cache.put(serial, m);
-        hooks.mark("hook:lvc.stored", Op.STORE,
-                Reading.time(serial, "ems.measurements.Measurement", toInstant(m.getMeasurementTime()))
-                       .teach("systemId", Long.toString(systemId)));
+        hooks.mark("hook:latest.stored", Op.STORE,
+                Reading.time(serial, "telemetry.measurements.Measurement", toInstant(m.getMeasurementTime()))
+                       .teach("assetId", Long.toString(assetId)));
     }
 }
 ```
@@ -97,9 +97,9 @@ application set.
 hopwake:
   kafka:
     marks:
-      - topic: ems.measurements.raw
+      - topic: telemetry.measurements.raw
         hop: hook:measurement-service.received
-      - topic: tsdb.ingress.raw
+      - topic: series.ingress.raw
         hop: hook:measurement-service.sent
         on: send
 ```
@@ -113,7 +113,7 @@ define a `KafkaReadingResolver` bean:
 @Bean
 KafkaReadingResolver readings() {
     return (topic, key, value, headers) -> value instanceof Ems.Measurement m
-            ? Reading.time((String) key, "ems.measurements.Measurement", toInstant(m.getMeasurementTime()))
+            ? Reading.time((String) key, "telemetry.measurements.Measurement", toInstant(m.getMeasurementTime()))
             : null;
 }
 ```

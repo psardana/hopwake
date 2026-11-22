@@ -7,7 +7,7 @@ The values, verdicts, alerts and screenshots in each guide come from a real run 
 | Guide | The pipeline | What it shows best | Time |
 | --- | --- | --- | --- |
 | [Plant telemetry](plant.md) | JSON over MQTT 3.1.1, a bridge, Kafka, a normaliser, an aggregator, Postgres, an API and a portal | Journey IDs from sequence numbers, a service's own spans as a hop, one aggregate standing for many readings, a wrong conversion caught by a confirmed mapping | 20 min |
-| [Energy storage](energy-storage.md) | Protobuf over MQTT 5, a routing bridge, Kafka, services in Java, Python, Rust, .NET and Node | Hooks in five languages, a device that changes its name halfway, alerts, mappings across services | 30 min |
+| [MQTT and Kafka](mqtt-kafka.md) | Protobuf over MQTT 5, a routing bridge, Kafka, services in Java, Python, Rust, .NET and Node | Hooks in five languages, a device that changes its name halfway, alerts, mappings across services | 30 min |
 | [Schema Registry](registry.md) | Avro and Protobuf with a Confluent Schema Registry | Decoding by registry ID, a refusal with its reason, a record the registry cannot name, a shape change tied to its schema version | 15 min |
 | [Sparkplug B](sparkplug.md) | Sparkplug B births and data over MQTT | Metrics named from births, a host that drops one device, data no birth can name after a rebirth | 15 min |
 | [AWS IoT Core](aws.md) | IoT Core rules into Kinesis, run on real AWS | A tap with a read-only certificate and role, a rule whose SQL drops a device, a function that drops another | 30 min, a few cents |
@@ -27,7 +27,7 @@ New to Hopwake? Start with **Energy storage**: it covers the most.
 ## Keeping a guide true
 
 ```bash
-scripts/guide-capture.sh energy-storage    # run it, capture, screenshot, render (about 12 minutes)
+scripts/guide-capture.sh mqtt-kafka    # run it, capture, screenshot, render (about 12 minutes)
 go run ./cmd/guidedoc check                # what CI runs: does every guide match its captured values?
 ```
 

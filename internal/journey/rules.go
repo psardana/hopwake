@@ -95,8 +95,8 @@ func (c *Config) SpanRule(service, span string) (SpanRule, bool) {
 }
 
 // TypedRoute is a route for messages whose type starts with one of Types,
-// compared by dotted components ("ems.measurements" matches
-// "ems.measurements.BasicMeasurement" but not "ems.measurementsX").
+// compared by dotted components ("telemetry.measurements" matches
+// "telemetry.measurements.BasicMeasurement" but not "telemetry.measurementsX").
 type TypedRoute struct {
 	Name  string   `yaml:"name"`
 	Types []string `yaml:"types"` // empty: every type (the untyped route)
@@ -390,7 +390,7 @@ type Source struct {
 	// device, the message type and that time.
 	TimeField string `yaml:"time_field"`
 	// DeviceAlias says the device found above is an alias of this kind, for
-	// example "systemId": Hopwake resolves it to the device from the pairs it
+	// example "assetId": Hopwake resolves it to the device from the pairs it
 	// learned upstream.
 	DeviceAlias string `yaml:"device_alias"`
 	// AsType is the message type to count readings as, where the source

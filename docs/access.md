@@ -43,7 +43,7 @@ its rules file's tenant:
 ```yaml
 projects:
   - {name: azure-iothub, rules: azure/rules.yaml, fleet: azure/fleet.txt}
-  - {name: energy-storage, rules: ems/rules.yaml, fleet: ems/fleet.txt}
+  - {name: mqtt-kafka, rules: mqtt-kafka/rules.yaml, fleet: mqtt-kafka/fleet.txt}
 ```
 
 Start the journey service with `JOURNEY_PROJECTS=<the file>` (`-projects`).
@@ -122,7 +122,7 @@ no groups: `user:` entries still work.
 
 ```yaml
 projects:
-  energy-storage:
+  mqtt-kafka:
     viewers:  [group:6f1c4e2a-0b7d-4c55-9a51-3e2f8d1c7b90]   # Entra: the operations group
     watchers: [group:ops@example.org, user:owner@example.org] # Google Workspace group
 ```

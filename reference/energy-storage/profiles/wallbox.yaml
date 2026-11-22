@@ -1,3 +1,0 @@
-# A wallbox behind a controller: it reports only through its controller.
-profile: wallbox
-role: child

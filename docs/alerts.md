@@ -41,8 +41,8 @@ the page does, and sends on changes.
 
 ## Silences and maintenance windows
 
-A silence keeps alerts quiet for devices matching a pattern (`EMS0000042`,
-`EMS00000*`, `plant/edge-2/*`, or `*` for all, including the tap), on every
+A silence keeps alerts quiet for devices matching a pattern (`SN00000042`,
+`SN000000*`, `plant/edge-2/*`, or `*` for all, including the tap), on every
 channel or one, from now or from a later time (a maintenance window), for up
 to 30 days. A stop a silence holds back is told when the silence ends, if it
 still lasts; resolves are always told.
@@ -52,10 +52,10 @@ shows a silence that covers it. With the API (the `watcher` role):
 
 ```bash
 curl -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"devices":"EMS00000*","channel":"measurements","from":"2026-11-22T02:00:00Z","minutes":120,"note":"firmware rollout"}' \
-  https://hopwake.example.org/p/energy-storage/api/silences
-curl -H "Authorization: Bearer $TOKEN" https://hopwake.example.org/p/energy-storage/api/silences
-curl -X DELETE -H "Authorization: Bearer $TOKEN" https://hopwake.example.org/p/energy-storage/api/silences/<id>
+  -d '{"devices":"SN000000*","channel":"measurements","from":"2026-11-22T02:00:00Z","minutes":120,"note":"firmware rollout"}' \
+  https://hopwake.example.org/p/mqtt-kafka/api/silences
+curl -H "Authorization: Bearer $TOKEN" https://hopwake.example.org/p/mqtt-kafka/api/silences
+curl -X DELETE -H "Authorization: Bearer $TOKEN" https://hopwake.example.org/p/mqtt-kafka/api/silences/<id>
 ```
 
 ## Setting it up
@@ -95,14 +95,14 @@ The links in messages start from `HOPWAKE_PUBLIC_URL`.
 ```json
 {
   "event": "stopped",
-  "project": "energy-storage",
+  "project": "mqtt-kafka",
   "channel": "measurements",
   "state": "stopped",
   "stops_at": "mqtt:fleet/+/telemetry",
   "service": "mqtt-kafka-bridge",
-  "devices": ["EMS0000042"],
+  "devices": ["SN00000042"],
   "since": "2026-11-20T12:41:00Z",
-  "url": "https://hopwake.example.org/p/energy-storage/#/device/EMS0000042"
+  "url": "https://hopwake.example.org/p/mqtt-kafka/#/device/SN00000042"
 }
 ```
 
@@ -114,9 +114,9 @@ or a service rejecting the readings).
 
 ## Trying it
 
-The energy-storage scenario sends its alerts to a stand-in endpoint,
+The mqtt-kafka scenario sends its alerts to a stand-in endpoint,
 `webhook-sink`, with short times (`after: 2m`, `quiet_after_start: 3m`).
-Start it as `reference/energy-storage/README.md` says; about six minutes
+Start it as `reference/mqtt-kafka/README.md` says; about six minutes
 later, `GET http://webhook-sink:8099/received` (inside the scenario's
 network) lists the groups that arrived. On Azure, the same stand-in runs on
 the data VM.

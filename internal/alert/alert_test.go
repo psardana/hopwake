@@ -17,11 +17,11 @@ import (
 )
 
 func sample(n int) Group {
-	g := Group{Event: "stopped", Project: "energy-storage", Channel: "measurements", State: "stopped",
-		StopsAt: "hook:lvc.stored", Service: "measurements-service", Since: time.Date(2026, 11, 20, 12, 41, 0, 0, time.UTC),
-		URL: "https://hopwake.example.org/p/energy-storage/"}
+	g := Group{Event: "stopped", Project: "mqtt-kafka", Channel: "measurements", State: "stopped",
+		StopsAt: "hook:latest.stored", Service: "measurements-service", Since: time.Date(2026, 11, 20, 12, 41, 0, 0, time.UTC),
+		URL: "https://hopwake.example.org/p/mqtt-kafka/"}
 	for i := 0; i < n; i++ {
-		g.Devices = append(g.Devices, "EMS00000"+string(rune('a'+i%26))+string(rune('0'+i/26)))
+		g.Devices = append(g.Devices, "SN000000"+string(rune('a'+i%26))+string(rune('0'+i/26)))
 	}
 	return g
 }
@@ -51,15 +51,15 @@ func receiver(t *testing.T, fail int) (*httptest.Server, func() [][]byte) {
 
 func TestTitles(t *testing.T) {
 	g := sample(1)
-	if got := g.Title(); got != "energy-storage: EMS00000a0 stops at measurements-service (measurements)" {
+	if got := g.Title(); got != "mqtt-kafka: SN000000a0 stops at measurements-service (measurements)" {
 		t.Errorf("one: %q", got)
 	}
 	g = sample(3)
-	if got := g.Title(); got != "energy-storage: 3 devices stop at measurements-service (measurements)" {
+	if got := g.Title(); got != "mqtt-kafka: 3 devices stop at measurements-service (measurements)" {
 		t.Errorf("three: %q", got)
 	}
 	g.Event = "resolved"
-	if got := g.Title(); got != "energy-storage: 3 devices are back (measurements)" {
+	if got := g.Title(); got != "mqtt-kafka: 3 devices are back (measurements)" {
 		t.Errorf("back: %q", got)
 	}
 	g = Group{Event: "stopped", Project: "azure", Channel: "all", State: "silent", Devices: []string{"dev-00007"}}
@@ -67,7 +67,7 @@ func TestTitles(t *testing.T) {
 		t.Errorf("silent: %q", got)
 	}
 	long := sample(25).Text()
-	if !strings.Contains(long, "and 5 more") || strings.Count(long, "EMS") != 20 {
+	if !strings.Contains(long, "and 5 more") || strings.Count(long, "SN0") != 20 {
 		t.Errorf("long list: %s", long)
 	}
 }
@@ -85,7 +85,7 @@ func TestWebhookSendsTheGroupAsJSON(t *testing.T) {
 	if err := json.Unmarshal(got()[0], &g); err != nil {
 		t.Fatal(err)
 	}
-	if g.Event != "stopped" || g.Project != "energy-storage" || len(g.Devices) != 2 || g.Service != "measurements-service" {
+	if g.Event != "stopped" || g.Project != "mqtt-kafka" || len(g.Devices) != 2 || g.Service != "measurements-service" {
 		t.Errorf("body: %+v", g)
 	}
 }
@@ -98,7 +98,7 @@ func TestSlackAndTeamsFormats(t *testing.T) {
 	}
 	Deliver(context.Background(), ss, sample(1))
 	var slack struct{ Text string }
-	if err := json.Unmarshal(got()[0], &slack); err != nil || !strings.HasPrefix(slack.Text, "*energy-storage: EMS00000a0 stops") ||
+	if err := json.Unmarshal(got()[0], &slack); err != nil || !strings.HasPrefix(slack.Text, "*mqtt-kafka: SN000000a0 stops") ||
 		!strings.Contains(slack.Text, "|Open in Hopwake>") {
 		t.Errorf("slack: %s", got()[0])
 	}
@@ -115,7 +115,7 @@ func TestSlackAndTeamsFormats(t *testing.T) {
 	}
 	if err := json.Unmarshal(got()[1], &teams); err != nil || teams.Type != "message" || len(teams.Attachments) != 1 ||
 		teams.Attachments[0].ContentType != "application/vnd.microsoft.card.adaptive" || teams.Attachments[0].Content.Type != "AdaptiveCard" ||
-		!strings.HasPrefix(teams.Attachments[0].Content.Body[0].Text, "energy-storage: EMS00000a0") ||
+		!strings.HasPrefix(teams.Attachments[0].Content.Body[0].Text, "mqtt-kafka: SN000000a0") ||
 		teams.Attachments[0].Content.Actions[0].URL == "" {
 		t.Errorf("teams: %s", got()[1])
 	}
@@ -218,7 +218,7 @@ func TestEmailToAStandInServer(t *testing.T) {
 	}
 	time.Sleep(50 * time.Millisecond)
 	m := mail()
-	for _, want := range []string{"Subject: Hopwake: energy-storage: 2 devices stop at measurements-service", "To: ops@example.org", "Devices: "} {
+	for _, want := range []string{"Subject: Hopwake: mqtt-kafka: 2 devices stop at measurements-service", "To: ops@example.org", "Devices: "} {
 		if !strings.Contains(m, want) {
 			t.Errorf("mail lacks %q:\n%s", want, m)
 		}

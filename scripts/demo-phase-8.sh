@@ -27,10 +27,10 @@ URL=$(out publicUrl) VAULT=$(out vault)
 secret() { az keyvault secret show --vault-name "$VAULT" -n "$1" --query value -o tsv; }
 vm() { az vm run-command invoke -g "$GROUP" -n hopwake-data --command-id RunShellScript --scripts "$1" --query 'value[0].message' -o tsv | sed -n '/\[stdout\]/,/\[stderr\]/p' | sed '1d;$d'; }
 CHECKS=$(secret checks-token)
-API=$URL/p/energy-storage
+API=$URL/p/mqtt-kafka
 
 step "1. Alerts: Hopwake tells a team when a device stops"
-echo "The energy-storage project sends its alerts to a webhook (a stand-in receiver on the data VM,"
+echo "The mqtt-kafka project sends its alerts to a webhook (a stand-in receiver on the data VM,"
 echo "reachable only from the Container Apps subnet). One message per channel, place and reason,"
 echo "once a stop has lasted 2 minutes, never in the first 3 after the journey service starts."
 echo
@@ -41,13 +41,13 @@ for x in json.load(sys.stdin):
     print(\"  %-8s %-7s %-28s %-26s %s\" % (x[\"event\"], x[\"state\"], \",\".join(x[\"devices\"]), x.get(\"stops_at\", \"\"), x.get(\"reason\", \"\")[:50]))"'
 echo
 echo "What the journey service told, newest first (kept 30 days, so a restart neither repeats nor forgets):"
-vm 'docker exec hopwake-clickhouse-1 clickhouse-client -q "SELECT event, title, toTimeZone(at, '"'"'UTC'"'"') FROM hopwake.alerts WHERE tenant = '"'"'energy-storage'"'"' ORDER BY at DESC LIMIT 1 BY title, event LIMIT 12 FORMAT TSV" | sed "s/^/  /"'
+vm 'docker exec hopwake-clickhouse-1 clickhouse-client -q "SELECT event, title, toTimeZone(at, '"'"'UTC'"'"') FROM hopwake.alerts WHERE tenant = '"'"'mqtt-kafka'"'"' ORDER BY at DESC LIMIT 1 BY title, event LIMIT 12 FORMAT TSV" | sed "s/^/  /"'
 wait_key
 
 step "2. Payload samples: the services' own hops can now be mapped"
 echo "Hooks follow the capture list (the redact list and the watched devices) and send what the service"
 echo "stored or served, redacted, for watched devices only. Watching six devices for two hours:"
-for d in EMS0000020 EMS0000021 EMS0000030 EMS0000031 EMS0000032 EMS0000046; do
+for d in SN00000020 SN00000021 SN00000030 SN00000031 SN00000032 SN00000046; do
   curl -s -o /dev/null -X POST -H "Authorization: Bearer $CHECKS" -H 'Content-Type: application/json' \
     -d '{"minutes":120,"note":"Phase 8 demo"}' "$API/api/devices/$d/watch"
 done
@@ -78,5 +78,5 @@ wait_key
 
 step "4. Both projects still pass their shared checks in the cloud"
 HOPWAKE_CHECKS_TOKEN=$CHECKS API=$URL/p/azure scripts/check-scenario.sh reference/azure/cloud-checks.env 2>&1 | grep -E '^\| [0-9]' | sed 's/^/  /'
-HOPWAKE_CHECKS_TOKEN=$CHECKS API=$URL/p/energy-storage scripts/check-scenario.sh reference/energy-storage/checks.env 2>&1 | grep -E '^\| [0-9]' | sed 's/^/  /'
+HOPWAKE_CHECKS_TOKEN=$CHECKS API=$URL/p/mqtt-kafka scripts/check-scenario.sh reference/mqtt-kafka/checks.env 2>&1 | grep -E '^\| [0-9]' | sed 's/^/  /'
 bold "Done."

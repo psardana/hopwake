@@ -223,4 +223,4 @@ docker compose -f reference/sparkplug/compose.yaml down -v
 ## Next steps
 
 - [AWS IoT Core](aws.md) and [Azure IoT Hub](azure.md): following a managed cloud from what it delivers.
-- [Energy storage](energy-storage.md): Protobuf over MQTT 5 and hooks in five languages.
+- [MQTT and Kafka](mqtt-kafka.md): Protobuf over MQTT 5 and hooks in five languages.

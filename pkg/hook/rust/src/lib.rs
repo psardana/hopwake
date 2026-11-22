@@ -5,7 +5,7 @@
 //! ```no_run
 //! use hopwake_hook::{Config, Hook, Op};
 //!
-//! let hook = Hook::new(Config::from_env("hook:lvc.stored")).expect("HOPWAKE_TENANT is set");
+//! let hook = Hook::new(Config::from_env("hook:latest.stored")).expect("HOPWAKE_TENANT is set");
 //! hook.mark(Op::Store, "dev-00042", 1683);
 //! ```
 //!
@@ -15,11 +15,11 @@
 //!
 //! ```no_run
 //! # use hopwake_hook::{Config, Hook, Op, Payload};
-//! # let hook = Hook::new(Config::from_env("hook:lvc.stored")).unwrap();
+//! # let hook = Hook::new(Config::from_env("hook:latest.stored")).unwrap();
 //! # let at = std::time::SystemTime::now();
-//! hook.mark_time_with_payload(Op::Store, "EMS0000042", "ems.measurements.Measurement", at,
-//!     r#"{"device_id":"EMS0000042","power_w":2000}"#);
-//! hook.mark_time_with_payload(Op::Store, "EMS0000042", "ems.measurements.Measurement", at,
+//! hook.mark_time_with_payload(Op::Store, "SN00000042", "telemetry.measurements.Measurement", at,
+//!     r#"{"device_id":"SN00000042","power_w":2000}"#);
+//! hook.mark_time_with_payload(Op::Store, "SN00000042", "telemetry.measurements.Measurement", at,
 //!     Payload::lazy(|| r#"{"power_w":2000}"#.to_string()));
 //! ```
 //!
@@ -332,7 +332,7 @@ impl Hook {
     }
 
     /// [`mark_time`](Hook::mark_time) at a hop that knows both the device
-    /// and another name it goes by further down, such as the system ID a
+    /// and another name it goes by further down, such as the asset ID a
     /// store keys it by. Hopwake learns the pair from this mark.
     pub fn mark_time_teach(
         &self,

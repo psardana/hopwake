@@ -3,7 +3,7 @@
 # ///
 """Screenshots for a scenario guide, in light and dark (docs/guides/img).
 
-    uv run scripts/guide-screens.py energy-storage device=EMS0000030 stopped=EMS0000043
+    uv run scripts/guide-screens.py mqtt-kafka device=SN00000030 stopped=SN00000043
 
 Signs in to the local Hopwake (http://localhost:8090) as the test user of the
 local sign-in provider (deploy/compose.yaml), then shoots the fleet, the

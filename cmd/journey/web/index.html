@@ -284,7 +284,7 @@
       <label class="search">
         <svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-search"/></svg>
         <span class="sr">Find a device</span>
-        <input id="q" placeholder="Find a device, serial or system ID" autocomplete="off" list="deviceList">
+        <input id="q" placeholder="Find a device, serial or asset ID" autocomplete="off" list="deviceList">
         <kbd>⌘K</kbd>
       </label>
       <datalist id="deviceList"></datalist>
@@ -337,7 +337,7 @@ const ms = ns => ns >= 1e9 ? `${(ns / 1e9).toFixed(1)} s` : `${Math.round(ns / 1
 const hopKind = h => h.split(':')[0];
 const hopWhere = h => h.slice(h.indexOf(':') + 1);
 // A hop's short name: MQTT, or the part of a topic that tells it apart
-// ("telemetry.raw" → raw, "ems.measurements.raw" → measurements).
+// ("telemetry.raw" → raw, "telemetry.measurements.raw" → measurements).
 const hopShort = h => {
   if (hopKind(h) === 'mqtt') return 'MQTT';
   if (hopKind(h) === 'device') return 'device';
@@ -347,9 +347,9 @@ const hopShort = h => {
 };
 const typeShort = t => (t || '').split('.').pop();
 const title = s => s ? s[0].toUpperCase() + s.slice(1) : s;
-// A profile name as words: ems-controller → EMS controller.
+// A profile name as words: edge-gateway → edge gateway.
 const kindName = k => k === 'base' ? 'Other devices' : k.split('-').map((w, i) => w.length <= 3 ? w.toUpperCase() : i ? w : title(w)).join(' ');
-// An alias kind as words: systemId → system ID.
+// An alias kind as words: assetId → asset ID.
 const aliasKind = k => k.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/\bid\b/, 'ID');
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const names = list => list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0] || '';
@@ -1052,7 +1052,7 @@ async function route() {
   timer = setTimeout(route, 5000);
 }
 
-// Find a device by its ID or by another name it goes by, such as a system ID.
+// Find a device by its ID or by another name it goes by, such as an asset ID.
 $('q').addEventListener('keydown', e => {
   const q = $('q').value.trim();
   if (e.key !== 'Enter' || !q) return;

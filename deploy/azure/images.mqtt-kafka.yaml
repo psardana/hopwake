@@ -1,0 +1,21 @@
+# Image names for the mqtt-kafka project's own programs
+# (reference/mqtt-kafka/compose.yaml) in the deployment's registry: built
+# for linux/arm64 on the owner's machine, pulled on the VM (ADR 0033).
+x-img: &restart {restart: unless-stopped}
+services:
+  devices: {<<: *restart, image: "${REGISTRY:?}/mk-devices:${TAG:?}"}
+  mqtt-kafka-bridge: {<<: *restart, image: "${REGISTRY:?}/mk-mqtt-kafka-bridge:${TAG:?}"}
+  type-router: {<<: *restart, image: "${REGISTRY:?}/mk-type-router:${TAG:?}"}
+  measurements-service: {<<: *restart, image: "${REGISTRY:?}/mk-measurements-service:${TAG:?}"}
+  series-ingest: {<<: *restart, image: "${REGISTRY:?}/mk-series-ingest:${TAG:?}"}
+  daily-slices: {<<: *restart, image: "${REGISTRY:?}/mk-daily-slices:${TAG:?}"}
+  dashboard-and-report-clients: {<<: *restart, image: "${REGISTRY:?}/mk-dashboard-and-report-clients:${TAG:?}"}
+  # The VM publishes nothing: the security group lets nothing in anyway.
+  measurements-api: {<<: *restart, image: "${REGISTRY:?}/mk-measurements-api:${TAG:?}", ports: !reset []}
+  dashboard-api: {<<: *restart, image: "${REGISTRY:?}/mk-dashboard-api:${TAG:?}", ports: !reset []}
+  reports-api: {<<: *restart, image: "${REGISTRY:?}/mk-reports-api:${TAG:?}", ports: !reset []}
+  webhook-sink: {<<: *restart, image: "${REGISTRY:?}/mk-webhook-sink:${TAG:?}", ports: ["${DATA_IP:?}:8099:8099"]}
+  # The pipeline's infrastructure comes back after the VM restarts too.
+  mosquitto: *restart
+  kafka: *restart
+  stores: *restart

@@ -18,13 +18,13 @@ import (
 // readings travel. Device kinds are data, never code: every field is a
 // parameter of a mechanism Hopwake has once, for every kind.
 //
-//	profile: ems-controller
+//	profile: gateway
 //	extends: base
 //	role: gateway
 //	channels:
 //	  measurements: {every: 5s}
 //	  status:       {on_change: true, heartbeat: 30s}
-//	  wallbox:      {every: 10s, optional: true}
+//	  meter:      {every: 10s, optional: true}
 //
 // A channel is named after a route: its message types are the route's.
 type Profile struct {
@@ -45,7 +45,7 @@ type Channel struct {
 	Heartbeat   time.Duration `yaml:"heartbeat"`    // ...and at least this often
 	SilentAfter time.Duration `yaml:"silent_after"` // overrides what Every or Heartbeat imply
 	// Optional channels are expected only from devices that have sent on
-	// them before: not every energy controller has a wallbox.
+	// them before: not every energy device has a meter.
 	Optional bool `yaml:"optional"`
 	// Child, on a gateway's channel, says the readings are about devices
 	// behind the gateway, each named in the payload. Each child is then

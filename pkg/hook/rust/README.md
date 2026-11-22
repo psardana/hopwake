@@ -22,15 +22,15 @@ use hopwake_hook::{Config, Hook, Op};
 
 let hook = Hook::new(Config {
     tenant: Some("fleet".into()),
-    hop: "hook:lvc.stored".into(),
+    hop: "hook:latest.stored".into(),
     ..Config::default()
 })?;
 
 hook.mark(Op::Store, "dev-00042", 1683);                 // readings with a sequence number
 hook.mark_boot(Op::Store, "dev-00042", "7", 12);         // ... and a boot counter
-hook.mark_time(Op::Store, "EMS0000042", "ems.measurements.Measurement", at);
-hook.mark_time_teach(Op::Store, "EMS0000042", "systemId", "100042", "ems.measurements.Measurement", at);
-if hook.mark_time_alias(Op::Serve, "systemId", "100042", "ems.measurements.Measurement", at).is_err() {
+hook.mark_time(Op::Store, "SN00000042", "telemetry.measurements.Measurement", at);
+hook.mark_time_teach(Op::Store, "SN00000042", "assetId", "100042", "telemetry.measurements.Measurement", at);
+if hook.mark_time_alias(Op::Serve, "assetId", "100042", "telemetry.measurements.Measurement", at).is_err() {
     // Hopwake has not learned this alias yet; nothing was sent.
 }
 hook.flush(); // dropping the hook flushes too
@@ -49,12 +49,12 @@ the payload as JSON text (`&str`, `String`, `&[u8]`, `Vec<u8>`) or as
 ```rust
 use hopwake_hook::Payload;
 
-hook.mark_time_with_payload(Op::Store, "EMS0000042", "ems.measurements.Measurement", at, row_json.as_str());
-hook.mark_time_with_payload(Op::Store, "EMS0000042", "ems.measurements.Measurement", at,
+hook.mark_time_with_payload(Op::Store, "SN00000042", "telemetry.measurements.Measurement", at, row_json.as_str());
+hook.mark_time_with_payload(Op::Store, "SN00000042", "telemetry.measurements.Measurement", at,
     Payload::lazy(|| serde_json::to_string(&row).unwrap_or_default()));
-let _ = hook.mark_time_alias_with_payload(Op::Serve, "systemId", "100042", "ems.measurements.Measurement", at,
+let _ = hook.mark_time_alias_with_payload(Op::Serve, "assetId", "100042", "telemetry.measurements.Measurement", at,
     Payload::lazy(|| render(&item)));
-if hook.watching("EMS0000042") { /* a mark would carry its payload now */ }
+if hook.watching("SN00000042") { /* a mark would carry its payload now */ }
 ```
 
 The hook follows Hopwake's capture list (`HOPWAKE_API` + `/api/capture`,

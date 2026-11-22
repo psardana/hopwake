@@ -63,7 +63,7 @@ func resolve(md protoreflect.MessageDescriptor, path string) ([]protoreflect.Fie
 }
 
 // scanPath finds the last occurrence of the path's first field in b (the
-// last value wins in Protobuf) and reads the rest of the path inside it.
+// latest reading wins in Protobuf) and reads the rest of the path inside it.
 func scanPath(b []byte, fds []protoreflect.FieldDescriptor) (any, bool) {
 	fd := fds[0]
 	var hit []byte

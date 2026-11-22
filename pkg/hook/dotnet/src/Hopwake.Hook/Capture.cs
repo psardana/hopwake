@@ -30,7 +30,7 @@ internal sealed class CaptureList
         _until.TryGetValue(device, out var until) && now < until;
 
     /// <summary>
-    /// Reads <c>{"redact": ["owner.email"], "watches": [{"device": "EMS0000042", "until": "2026-11-20T15:00:00Z"}]}</c>.
+    /// Reads <c>{"redact": ["owner.email"], "watches": [{"device": "SN00000042", "until": "2026-11-20T15:00:00Z"}]}</c>.
     /// Throws when it is not such a list, so that the copy the hook has is kept.
     /// </summary>
     public static CaptureList Parse(byte[] json)

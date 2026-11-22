@@ -6,7 +6,7 @@
 #   scripts/demo-phase-4.sh --no-pause  run straight through
 #   scripts/demo-phase-4.sh --stop      stop everything
 #
-# The energy-storage scenario (scenarios/ems) is local to one machine and not part of
+# The mqtt-kafka scenario (scenarios/ems) is local to one machine and not part of
 # this repository. When it is there, step 4 runs it: the same path with a
 # service in each language and devices that mark through the C hook.
 set -uo pipefail
@@ -34,9 +34,9 @@ wait_key
 step "2. A device marks its own sends, in C"
 echo "The C hook writes a mark message; the tap's reader turns it into the reading's journey ID."
 make -s -C pkg/hook/c build/emit >/dev/null && pkg/hook/c/build/emit 2 \
-  time ems.sent send ems.measurements.Measurement 1763460000750 1763460000900 \
-  time ems.sent store ems.measurements.Measurement 1763460005750 0 \
-  time ems.sent send ems.measurements.Measurement 1763460010750 0 | sed 's/^/  /'
+  time device.sent send telemetry.measurements.Measurement 1763460000750 1763460000900 \
+  time device.sent store telemetry.measurements.Measurement 1763460005750 0 \
+  time device.sent send telemetry.measurements.Measurement 1763460010750 0 | sed 's/^/  /'
 echo "A queue of two kept the newest two marks and reports the one it dropped."
 wait_key
 
@@ -45,10 +45,10 @@ STEP_SECONDS=${STEP_SECONDS:-30} scripts/qa-tap.sh --rights
 wait_key
 
 if [ -x scenarios/ems/demo.sh ]; then
-  step "4. The energy-storage measurement path, with a service in each language"
+  step "4. The mqtt-kafka measurement path, with a service in each language"
   if [ "$PAUSE" = 1 ]; then scenarios/ems/demo.sh; else scenarios/ems/demo.sh --no-pause; fi
 else
-  step "4. (The energy-storage scenario is not on this machine; skipped.)"
+  step "4. (The mqtt-kafka scenario is not on this machine; skipped.)"
 fi
 
 bold "Done. Load numbers: scripts/qa-tap.sh (about 12 minutes). Stop everything with: scripts/demo-phase-4.sh --stop"

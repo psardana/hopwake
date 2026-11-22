@@ -58,7 +58,7 @@ secrets() {
   for _ in $(seq 30); do az keyvault secret list --vault-name "$VAULT" -o none 2>/dev/null && break; sleep 10; done
   local k
   for k in clickhouse-admin-password clickhouse-collector-password clickhouse-journey-password \
-           tap-token-azure hook-token-azure tap-token-energy-storage hook-token-energy-storage checks-token \
+           tap-token-azure hook-token-azure tap-token-mqtt-kafka hook-token-mqtt-kafka checks-token \
            session-key iothub-group-key; do
     has "$k" || openssl rand -base64 32 | tr -d '\n' | put "$k"
   done
@@ -86,13 +86,13 @@ secrets() {
 # scripts/azure-live.sh; lives only in the Key Vault.
 projects:
   azure: {viewers: ["user:$owner"], watchers: ["user:$owner"]}
-  energy-storage: {viewers: ["user:$owner"], watchers: ["user:$owner"]}
+  mqtt-kafka: {viewers: ["user:$owner"], watchers: ["user:$owner"]}
 tokens:
   - {name: tap-azure, projects: [azure], roles: [writer, tap], sha256: "$(sum "$(get tap-token-azure)")"}
   - {name: hooks-azure, projects: [azure], roles: [writer, tap], sha256: "$(sum "$(get hook-token-azure)")"}
-  - {name: tap-energy-storage, projects: [energy-storage], roles: [writer, tap], sha256: "$(sum "$(get tap-token-energy-storage)")"}
-  - {name: hooks-energy-storage, projects: [energy-storage], roles: [writer, tap], sha256: "$(sum "$(get hook-token-energy-storage)")"}
-  - {name: checks, projects: [azure, energy-storage], roles: [viewer, watcher], sha256: "$(sum "$(get checks-token)")"}
+  - {name: tap-mqtt-kafka, projects: [mqtt-kafka], roles: [writer, tap], sha256: "$(sum "$(get tap-token-mqtt-kafka)")"}
+  - {name: hooks-mqtt-kafka, projects: [mqtt-kafka], roles: [writer, tap], sha256: "$(sum "$(get hook-token-mqtt-kafka)")"}
+  - {name: checks, projects: [azure, mqtt-kafka], roles: [viewer, watcher], sha256: "$(sum "$(get checks-token)")"}
 EOF
   echo "secrets in $VAULT"
 }
@@ -120,8 +120,8 @@ images() { # images <tag>: build and push everything; the VM is Arm, Container A
     docker compose -f reference/azure/cloud.compose.yaml -f deploy/azure/images.azure.yaml build -q
   IOTHUB_HOST=x IOTHUB_GROUP_KEY=x EVENTHUBS_KAFKA=x EVENTHUBS_CONNECTION_STRING=x \
     docker compose -f reference/azure/cloud.compose.yaml -f deploy/azure/images.azure.yaml push -q
-  DATA_IP=127.0.0.1 docker compose -f reference/energy-storage/compose.yaml -f deploy/azure/images.energy-storage.yaml build -q
-  DATA_IP=127.0.0.1 docker compose -f reference/energy-storage/compose.yaml -f deploy/azure/images.energy-storage.yaml push -q --ignore-push-failures
+  DATA_IP=127.0.0.1 docker compose -f reference/mqtt-kafka/compose.yaml -f deploy/azure/images.mqtt-kafka.yaml build -q
+  DATA_IP=127.0.0.1 docker compose -f reference/mqtt-kafka/compose.yaml -f deploy/azure/images.mqtt-kafka.yaml push -q --ignore-push-failures
   unset DOCKER_DEFAULT_PLATFORM
 }
 
@@ -221,7 +221,7 @@ checks() {
   VAULT=$(out vault)
   local token url; token=$(get checks-token) url=$(out publicUrl)
   HOPWAKE_CHECKS_TOKEN=$token API=$url/p/azure scripts/check-scenario.sh reference/azure/cloud-checks.env
-  HOPWAKE_CHECKS_TOKEN=$token API=$url/p/energy-storage scripts/check-scenario.sh reference/energy-storage/checks.env
+  HOPWAKE_CHECKS_TOKEN=$token API=$url/p/mqtt-kafka scripts/check-scenario.sh reference/mqtt-kafka/checks.env
 }
 
 cost() {

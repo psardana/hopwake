@@ -166,7 +166,7 @@ public sealed class Hook : IDisposable, IAsyncDisposable
 
     /// <summary>
     /// <see cref="MarkTime"/> at a hop that knows both the device and another
-    /// name it goes by further down, such as a system ID. Hopwake learns the pair.
+    /// name it goes by further down, such as an asset ID. Hopwake learns the pair.
     /// </summary>
     public void MarkTimeTeach(HopOp op, string device, string aliasKind, string aliasValue, string messageType, DateTimeOffset at) =>
         MarkTimeTeach(op, device, aliasKind, aliasValue, messageType, at, (Func<string?>?)null);
@@ -444,7 +444,7 @@ public sealed class Hook : IDisposable, IAsyncDisposable
         }
     }
 
-    /// <summary>Reads the alias list: <c>[{"kind": "systemId", "value": "100042", "device": "EMS0000042"}]</c>.</summary>
+    /// <summary>Reads the alias list: <c>[{"kind": "assetId", "value": "100042", "device": "SN00000042"}]</c>.</summary>
     internal static Dictionary<string, string> ParseAliases(byte[] json)
     {
         using var doc = JsonDocument.Parse(json);

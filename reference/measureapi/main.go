@@ -1,12 +1,12 @@
 // Command measureapi serves measurements to portals and apps, the way a
-// measurement API behind an EMS fleet does:
+// measurement API behind a fleet of devices does:
 //
-//	GET /v1/systems/{systemId}/measurements/raw?minutes=15   time series, by system ID
-//	GET /v1/controllers/{serial}/statistics/latest           last values, by serial
+//	GET /v1/assets/{assetId}/measurements/raw?minutes=15   time series, by asset ID
+//	GET /v1/devices/{serial}/readings/latest           latest readings, by serial
 //
 // It marks each reading served, the first time a response contains it,
 // through a Hopwake hook when HOPWAKE_OTLP_ENDPOINT is set: by serial for
-// last values, by system ID alias for the time series.
+// latest readings, by asset ID alias for the time series.
 package main
 
 import (
@@ -32,7 +32,7 @@ var idRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
 func main() {
 	listen := flag.String("listen", env("API_LISTEN", ":8081"), "HTTP address")
-	dsn := flag.String("db", env("API_DB", "postgres://localhost:5432/tsdb"), "Postgres with the series and last_values tables")
+	dsn := flag.String("db", env("API_DB", "postgres://localhost:5432/series"), "Postgres with the series and latest_readings tables")
 	seriesType := flag.String("series-type", env("API_SERIES_TYPE", ""), "message type the time series readings started as")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -46,10 +46,10 @@ func main() {
 	defer marks.Close()
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /v1/systems/{systemId}/measurements/raw", func(w http.ResponseWriter, r *http.Request) {
-		system := r.PathValue("systemId")
-		if !idRe.MatchString(system) {
-			http.Error(w, "bad system id", http.StatusBadRequest)
+	mux.HandleFunc("GET /v1/assets/{assetId}/measurements/raw", func(w http.ResponseWriter, r *http.Request) {
+		asset := r.PathValue("assetId")
+		if !idRe.MatchString(asset) {
+			http.Error(w, "bad asset id", http.StatusBadRequest)
 			return
 		}
 		minutes, err := strconv.Atoi(r.URL.Query().Get("minutes"))
@@ -57,16 +57,16 @@ func main() {
 			minutes = 15
 		}
 		rows, err := pool.Query(r.Context(), `SELECT time, data::text FROM series
-			WHERE key = $1 AND time >= now() - make_interval(mins => $2) ORDER BY time DESC LIMIT 2000`, system, minutes)
+			WHERE key = $1 AND time >= now() - make_interval(mins => $2) ORDER BY time DESC LIMIT 2000`, asset, minutes)
 		if err != nil {
 			http.Error(w, "store unavailable", http.StatusServiceUnavailable)
 			return
 		}
 		defer rows.Close()
 		type point struct {
-			SystemID string          `json:"systemId"`
-			Time     time.Time       `json:"time"`
-			Data     json.RawMessage `json:"data"`
+			AssetID string          `json:"assetId"`
+			Time    time.Time       `json:"time"`
+			Data    json.RawMessage `json:"data"`
 		}
 		out := []point{}
 		for rows.Next() {
@@ -76,19 +76,19 @@ func main() {
 				http.Error(w, "store error", http.StatusInternalServerError)
 				return
 			}
-			p.SystemID, p.Data = system, json.RawMessage(data)
+			p.AssetID, p.Data = asset, json.RawMessage(data)
 			out = append(out, p)
-			marks.MarkAlias(r.Context(), hook.Serve, "systemId", system, *seriesType, p.Time)
+			marks.MarkAlias(r.Context(), hook.Serve, "assetId", asset, *seriesType, p.Time)
 		}
 		writeJSON(w, out)
 	})
-	mux.HandleFunc("GET /v1/controllers/{serial}/statistics/latest", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /v1/devices/{serial}/readings/latest", func(w http.ResponseWriter, r *http.Request) {
 		serial := r.PathValue("serial")
 		if !idRe.MatchString(serial) {
 			http.Error(w, "bad serial", http.StatusBadRequest)
 			return
 		}
-		rows, err := pool.Query(r.Context(), `SELECT message_type, measurement_time, server_time, data::text FROM last_values WHERE serial = $1`, serial)
+		rows, err := pool.Query(r.Context(), `SELECT message_type, measurement_time, server_time, data::text FROM latest_readings WHERE serial = $1`, serial)
 		if err != nil {
 			http.Error(w, "store unavailable", http.StatusServiceUnavailable)
 			return

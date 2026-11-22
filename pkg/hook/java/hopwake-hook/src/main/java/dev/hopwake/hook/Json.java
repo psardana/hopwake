@@ -44,7 +44,7 @@ final class Json {
 
     /**
      * Parses one JSON document strictly (RFC 8259): objects become ordered maps (a repeated key
-     * keeps its last value), arrays lists, numbers {@link Num}, null null.
+     * keeps its latest reading), arrays lists, numbers {@link Num}, null null.
      *
      * @throws IllegalArgumentException when the text is not JSON
      */

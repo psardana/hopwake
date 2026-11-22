@@ -1,5 +1,5 @@
 // Command slicer stands in for a scheduled job that aggregates stored
-// readings per key and window, such as daily energy totals per system. It
+// readings per key and window, such as daily energy totals per asset. It
 // reads rows (key, message type, time, data as JSON) from a Postgres table,
 // works out how much each cumulative counter grew per key and window, writes
 // that to another table, and marks each output with Hopwake's hook: which
@@ -31,7 +31,7 @@ import (
 var ident = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
 
 func main() {
-	db := flag.String("db", env("SLICER_DB", "postgres://localhost:5432/tsdb"), "Postgres URL")
+	db := flag.String("db", env("SLICER_DB", "postgres://localhost:5432/series"), "Postgres URL")
 	table := flag.String("table", "series", "table of stored readings: key, message_type, time, data")
 	msgType := flag.String("type", "", "only rows of this message type")
 	counters := flag.String("counters", "", "comma-separated cumulative counters in data, e.g. houseConsumptionKwh")
@@ -42,8 +42,8 @@ func main() {
 	every := flag.Duration("every", 30*time.Second, "how often to look")
 	out := flag.String("out", "daily_slices", "table the outputs go to")
 	hopName := flag.String("hop", "hook:daily.slice", "the hop name outputs are marked with")
-	inputHop := flag.String("input-hop", "hook:tsdb.stored", "the hop the inputs were stored at")
-	aliasKind := flag.String("alias-kind", "", "the key is this kind of alias of a device, e.g. systemId")
+	inputHop := flag.String("input-hop", "hook:series.stored", "the hop the inputs were stored at")
+	aliasKind := flag.String("alias-kind", "", "the key is this kind of alias of a device, e.g. assetId")
 	op := flag.String("op", "delta", "the operator, as marked")
 	flag.Parse()
 

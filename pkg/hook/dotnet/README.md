@@ -14,15 +14,15 @@ Reference `src/Hopwake.Hook/Hopwake.Hook.csproj`, then make one hook per hop:
 ```csharp
 using Hopwake;
 
-await using var stored = new Hook(new HookOptions { Tenant = "fleet", Hop = "hook:lvc.stored" });
+await using var stored = new Hook(new HookOptions { Tenant = "fleet", Hop = "hook:latest.stored" });
 
 stored.Mark(HopOp.Store, device, seq);                  // readings with a sequence number
 stored.MarkBoot(HopOp.Store, device, boot, seq);        // ... and a boot counter
 stored.MarkTime(HopOp.Store, device, messageType, at);  // readings known by type and time
-stored.MarkTimeTeach(HopOp.Store, device, "systemId", "100042", messageType, at);
+stored.MarkTimeTeach(HopOp.Store, device, "assetId", "100042", messageType, at);
 
 // At a hop that knows only the other name:
-if (!served.MarkTimeAlias(HopOp.Serve, "systemId", "100042", messageType, at))
+if (!served.MarkTimeAlias(HopOp.Serve, "assetId", "100042", messageType, at))
 {
     // Hopwake has not learned this alias yet; nothing was sent.
 }

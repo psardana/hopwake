@@ -31,7 +31,7 @@ public class HookTests
         await using (var hook = NewHook(rx.Url))
         {
             hook.Mark(HopOp.Store, "dev-00042", 1683);
-            hook.MarkTime(HopOp.Store, "EMS0000042", "ems.Measurement", At);
+            hook.MarkTime(HopOp.Store, "SN00000042", "telemetry.Measurement", At);
         }
         var spans = rx.Spans;
         Assert.Equal(2, spans.Count);
@@ -58,8 +58,8 @@ public class HookTests
         Assert.False(s.Attrs.ContainsKey("hopwake.device.alias"));
 
         var t = spans.Single(x => x.Attrs["hopwake.seq"] == "int:0");
-        Assert.Equal(JourneyId.Time(Tenant, "EMS0000042", "ems.Measurement", "2026-11-18T10:00:00Z"), t.TraceId);
-        Assert.Equal("ems.Measurement", t.Attrs["hopwake.message.type"]);
+        Assert.Equal(JourneyId.Time(Tenant, "SN00000042", "telemetry.Measurement", "2026-11-18T10:00:00Z"), t.TraceId);
+        Assert.Equal("telemetry.Measurement", t.Attrs["hopwake.message.type"]);
     }
 
     [Fact]
@@ -69,8 +69,8 @@ public class HookTests
         await using var hook = NewHook(rx.Url);
         hook.Mark(HopOp.Serve, "dev-00042", 1683);
         hook.Mark(HopOp.Serve, "dev-00042", 1683);
-        hook.MarkTime(HopOp.Serve, "EMS0000042", "ems.Measurement", At);
-        hook.MarkTime(HopOp.Serve, "EMS0000042", "ems.Measurement", At.AddMilliseconds(100)); // same second: same reading
+        hook.MarkTime(HopOp.Serve, "SN00000042", "telemetry.Measurement", At);
+        hook.MarkTime(HopOp.Serve, "SN00000042", "telemetry.Measurement", At.AddMilliseconds(100)); // same second: same reading
         hook.Mark(HopOp.Store, "dev-00042", 1683);
         hook.Mark(HopOp.Store, "dev-00042", 1683);
         await hook.FlushAsync();
@@ -95,23 +95,23 @@ public class HookTests
     [Fact]
     public async Task UnknownAliasReturnsFalseAndSendsNothing()
     {
-        using var rx = new Receiver("""[{"kind":"systemId","value":"100042","device":"EMS0000042"}]""");
+        using var rx = new Receiver("""[{"kind":"assetId","value":"100042","device":"SN00000042"}]""");
         await using var hook = NewHook(rx.Url, aliases: rx.Url);
 
         var deadline = DateTime.UtcNow.AddSeconds(15);
-        while (!hook.MarkTimeAlias(HopOp.Serve, "systemId", "100042", "ems.Measurement", At))
+        while (!hook.MarkTimeAlias(HopOp.Serve, "assetId", "100042", "telemetry.Measurement", At))
         {
             Assert.True(DateTime.UtcNow < deadline, "the alias list never arrived");
             await Task.Delay(50);
         }
-        Assert.False(hook.MarkTimeAlias(HopOp.Serve, "systemId", "999999", "ems.Measurement", At));
-        Assert.False(hook.MarkTimeAlias(HopOp.Store, "vin", "100042", "ems.Measurement", At));
+        Assert.False(hook.MarkTimeAlias(HopOp.Serve, "assetId", "999999", "telemetry.Measurement", At));
+        Assert.False(hook.MarkTimeAlias(HopOp.Store, "vin", "100042", "telemetry.Measurement", At));
         await hook.FlushAsync();
 
         var s = Assert.Single(rx.Spans);
-        Assert.Equal("EMS0000042", s.Attrs["hopwake.device.id"]);
-        Assert.Equal("systemId:100042", s.Attrs["hopwake.device.alias"]);
-        Assert.Equal(JourneyId.Time(Tenant, "EMS0000042", "ems.Measurement", "2026-11-18T10:00:00Z"), s.TraceId);
+        Assert.Equal("SN00000042", s.Attrs["hopwake.device.id"]);
+        Assert.Equal("assetId:100042", s.Attrs["hopwake.device.alias"]);
+        Assert.Equal(JourneyId.Time(Tenant, "SN00000042", "telemetry.Measurement", "2026-11-18T10:00:00Z"), s.TraceId);
     }
 
     [Fact]
@@ -123,7 +123,7 @@ public class HookTests
         {
             return; // the environment gives this hook a list
         }
-        Assert.False(hook.MarkTimeAlias(HopOp.Serve, "systemId", "100042", "ems.Measurement", At));
+        Assert.False(hook.MarkTimeAlias(HopOp.Serve, "assetId", "100042", "telemetry.Measurement", At));
         Assert.Equal(0, hook.Pending);
         await hook.FlushAsync();
         Assert.Empty(rx.Spans);
@@ -132,10 +132,10 @@ public class HookTests
     [Fact]
     public void AliasListIsReadAsTheJourneyServiceWritesIt()
     {
-        var pairs = Hook.ParseAliases("""[{"kind":"systemId","value":"100042","device":"EMS0000042"},{"kind":"vin","value":"WVW:ZZZ","device":"car-1"}]"""u8.ToArray());
-        Assert.Equal("EMS0000042", pairs["systemId:100042"]);
+        var pairs = Hook.ParseAliases("""[{"kind":"assetId","value":"100042","device":"SN00000042"},{"kind":"vin","value":"WVW:ZZZ","device":"car-1"}]"""u8.ToArray());
+        Assert.Equal("SN00000042", pairs["assetId:100042"]);
         Assert.Equal("car-1", pairs["vin:WVW:ZZZ"]);
-        Assert.ThrowsAny<Exception>(() => Hook.ParseAliases("""{"kind":"systemId"}"""u8.ToArray()));
+        Assert.ThrowsAny<Exception>(() => Hook.ParseAliases("""{"kind":"assetId"}"""u8.ToArray()));
     }
 
     [Fact]
@@ -183,7 +183,7 @@ public class HookTests
         for (ulong i = 0; i < 1_000; i++)
         {
             hook.Mark(HopOp.Store, "dev-00042", i);
-            hook.MarkTime(HopOp.Serve, "EMS0000042", "ems.Measurement", At.AddSeconds(i));
+            hook.MarkTime(HopOp.Serve, "SN00000042", "telemetry.Measurement", At.AddSeconds(i));
         }
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5), $"marking took {sw.Elapsed}");
 
@@ -208,7 +208,7 @@ public class HookTests
         using var hook = new Hook(new HookOptions { Tenant = Tenant, Hop = HopName, Endpoint = "not a url", Aliases = "::" });
         hook.Mark(HopOp.Store, "dev-00042", 1);
         hook.Mark(HopOp.Store, "", 1);
-        Assert.False(hook.MarkTimeAlias(HopOp.Serve, "systemId", "100042", "t", At));
+        Assert.False(hook.MarkTimeAlias(HopOp.Serve, "assetId", "100042", "t", At));
     }
 
     [Fact]

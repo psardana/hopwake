@@ -29,8 +29,8 @@ class HookTest {
         final List<String> captureAuth = new CopyOnWriteArrayList<>();
         /** The capture list served; with captureStatus other than 200 it is not. */
         volatile String capture = "{\"redact\":[\"owner.email\",\"readings.gps\"],\"watches\":["
-                + "{\"device\":\"EMS0000042\",\"until\":\"2099-01-01T00:00:00Z\"},"
-                + "{\"device\":\"EMS0000044\",\"until\":\"2020-01-01T00:00:00Z\"}]}";
+                + "{\"device\":\"SN00000042\",\"until\":\"2099-01-01T00:00:00Z\"},"
+                + "{\"device\":\"SN00000044\",\"until\":\"2020-01-01T00:00:00Z\"}]}";
         volatile int captureStatus = 200;
 
         Collector() throws IOException {
@@ -54,7 +54,7 @@ class HookTest {
                 ex.close();
             });
             server.createContext("/api/aliases", ex -> {
-                byte[] b = "[{\"kind\":\"systemId\",\"value\":\"100042\",\"device\":\"EMS0000042\",\"seen\":3}]".getBytes(StandardCharsets.UTF_8);
+                byte[] b = "[{\"kind\":\"assetId\",\"value\":\"100042\",\"device\":\"SN00000042\",\"seen\":3}]".getBytes(StandardCharsets.UTF_8);
                 ex.sendResponseHeaders(200, b.length);
                 ex.getResponseBody().write(b);
                 ex.close();
@@ -114,51 +114,51 @@ class HookTest {
         }
     }
 
-    static final String PAYLOAD = "{\"device_id\":\"EMS0000042\",\"owner\":{\"email\":\"ops@example.org\",\"site\":\"north\"},"
+    static final String PAYLOAD = "{\"device_id\":\"SN00000042\",\"owner\":{\"email\":\"ops@example.org\",\"site\":\"north\"},"
             + "\"readings\":[{\"gps\":\"52.5,13.4\",\"w\":1200},{\"gps\":\"52.6,13.5\",\"w\":800}],\"power_w\":2000}";
 
     @Test
     void payloadsOnlyForWatchedDevices() throws Exception {
         try (Collector c = new Collector();
-             Hook h = Hook.create(HookConfig.forHop("hook:lvc.stored").tenant("t").endpoint(c.url()).aliases(c.url()).token("s3cret"))) {
-            await(() -> h.watching("EMS0000042"), "the capture list");
-            await(() -> h.deviceOf("systemId", "100042") != null, "the alias list");
-            assertFalse(h.watching("EMS0000043"), "not on the list");
-            assertFalse(h.watching("EMS0000044"), "its watch has ended");
+             Hook h = Hook.create(HookConfig.forHop("hook:latest.stored").tenant("t").endpoint(c.url()).aliases(c.url()).token("s3cret"))) {
+            await(() -> h.watching("SN00000042"), "the capture list");
+            await(() -> h.deviceOf("assetId", "100042") != null, "the alias list");
+            assertFalse(h.watching("SN00000043"), "not on the list");
+            assertFalse(h.watching("SN00000044"), "its watch has ended");
             assertTrue(c.captureAuth.contains("Bearer s3cret"), c.captureAuth.toString());
 
             AtomicInteger built = new AtomicInteger();
             Instant at = Instant.parse("2026-11-18T10:00:01.250Z");
-            h.mark(Op.STORE, Reading.time("EMS0000042", "m", at).payload(PAYLOAD));
-            h.markTime(Op.STORE, "EMS0000043", "m", at, () -> {
+            h.mark(Op.STORE, Reading.time("SN00000042", "m", at).payload(PAYLOAD));
+            h.markTime(Op.STORE, "SN00000043", "m", at, () -> {
                 built.incrementAndGet();
                 return PAYLOAD;
             });
-            h.mark(Op.STORE, "EMS0000044", 1, () -> {
+            h.mark(Op.STORE, "SN00000044", 1, () -> {
                 built.incrementAndGet();
                 return PAYLOAD;
             });
-            h.mark(Op.STORE, Reading.seq("EMS0000042", 2).payload(() -> {
+            h.mark(Op.STORE, Reading.seq("SN00000042", 2).payload(() -> {
                 throw new IllegalStateException("the service's own bug");
             }));
-            h.mark(Op.STORE, "EMS0000042", 3, () -> "[1,2]");
-            assertTrue(h.markTimeAlias(Op.SERVE, "systemId", "100042", "m", at, () -> "{\"seq\":4}"));
-            assertTrue(h.mark(Op.STORE, Reading.time("EMS0000042", "m", at).teach("systemId", "100042").payload(() -> "{\"seq\":5}")));
+            h.mark(Op.STORE, "SN00000042", 3, () -> "[1,2]");
+            assertTrue(h.markTimeAlias(Op.SERVE, "assetId", "100042", "m", at, () -> "{\"seq\":4}"));
+            assertTrue(h.mark(Op.STORE, Reading.time("SN00000042", "m", at).teach("assetId", "100042").payload(() -> "{\"seq\":5}")));
             assertEquals(0, built.get(), "a payload was built for a device nobody watches");
             h.flush();
 
             List<Map<String, String>> spans = c.attributes();
             assertEquals(7, spans.size());
-            assertEquals(Map.of("device_id", "EMS0000042",
+            assertEquals(Map.of("device_id", "SN00000042",
                             "owner", Map.of("email", "\u2039redacted\u203a", "site", "north"),
                             "readings", List.of(Map.of("gps", "\u2039redacted\u203a", "w", 1200.0), Map.of("gps", "\u2039redacted\u203a", "w", 800.0)),
                             "power_w", 2000.0),
                     TestJson.parse(spans.get(0).get("hopwake.payload")));
-            assertFalse(spans.get(1).containsKey("hopwake.payload"), "EMS0000043 is not watched");
-            assertFalse(spans.get(2).containsKey("hopwake.payload"), "EMS0000044's watch has ended");
+            assertFalse(spans.get(1).containsKey("hopwake.payload"), "SN00000043 is not watched");
+            assertFalse(spans.get(2).containsKey("hopwake.payload"), "SN00000044's watch has ended");
             assertFalse(spans.get(3).containsKey("hopwake.payload"), "the payload threw");
             assertFalse(spans.get(4).containsKey("hopwake.payload"), "not a JSON object");
-            assertEquals("EMS0000042", spans.get(5).get("hopwake.device.id"));
+            assertEquals("SN00000042", spans.get(5).get("hopwake.device.id"));
             assertEquals("{\"seq\":4}", spans.get(5).get("hopwake.payload"), "an alias mark: the device it resolved to is watched");
             assertEquals("{\"seq\":5}", spans.get(6).get("hopwake.payload"), "teaching keeps the payload");
             assertTrue(c.traceAuth.stream().allMatch("Bearer s3cret"::equals), c.traceAuth.toString());
@@ -170,11 +170,11 @@ class HookTest {
         try (Collector c = new Collector()) {
             c.captureStatus = 503;
             AtomicInteger built = new AtomicInteger();
-            try (Hook h = Hook.create(HookConfig.forHop("hook:lvc.stored").tenant("t").endpoint(c.url()).aliases(c.url()))) {
+            try (Hook h = Hook.create(HookConfig.forHop("hook:latest.stored").tenant("t").endpoint(c.url()).aliases(c.url()))) {
                 await(() -> !c.captureAuth.isEmpty(), "a capture list request");
                 Thread.sleep(100);
-                assertFalse(h.watching("EMS0000042"), "the list never arrived");
-                h.markTime(Op.STORE, "EMS0000042", "m", Instant.now(), () -> {
+                assertFalse(h.watching("SN00000042"), "the list never arrived");
+                h.markTime(Op.STORE, "SN00000042", "m", Instant.now(), () -> {
                     built.incrementAndGet();
                     return PAYLOAD;
                 });
@@ -182,9 +182,9 @@ class HookTest {
                 assertEquals(1, c.spans());
                 assertFalse(c.attributes().get(0).containsKey("hopwake.payload"));
             }
-            try (Hook h = Hook.create(HookConfig.forHop("hook:lvc.stored").tenant("t").endpoint(c.url()))) {
-                assertFalse(h.watching("EMS0000042"), "no HOPWAKE_API");
-                h.markTime(Op.STORE, "EMS0000042", "m", Instant.now(), () -> {
+            try (Hook h = Hook.create(HookConfig.forHop("hook:latest.stored").tenant("t").endpoint(c.url()))) {
+                assertFalse(h.watching("SN00000042"), "no HOPWAKE_API");
+                h.markTime(Op.STORE, "SN00000042", "m", Instant.now(), () -> {
                     built.incrementAndGet();
                     return PAYLOAD;
                 });
@@ -196,8 +196,8 @@ class HookTest {
     @Test
     void aFailedFetchKeepsTheList() throws Exception {
         try (Collector c = new Collector();
-             Hook h = Hook.create(HookConfig.forHop("hook:lvc.stored").tenant("t").endpoint(c.url()).aliases(c.url()))) {
-            await(() -> h.watching("EMS0000042"), "the capture list");
+             Hook h = Hook.create(HookConfig.forHop("hook:latest.stored").tenant("t").endpoint(c.url()).aliases(c.url()))) {
+            await(() -> h.watching("SN00000042"), "the capture list");
             int asked = c.captureAuth.size();
             c.captureStatus = 500;
             long deadline = System.currentTimeMillis() + 8_000;
@@ -206,11 +206,11 @@ class HookTest {
             }
             assertTrue(c.captureAuth.size() > asked, "the list is followed every 5 s");
             Thread.sleep(100);
-            assertTrue(h.watching("EMS0000042"));
+            assertTrue(h.watching("SN00000042"));
 
             c.capture = "{\"redact\":[],\"watches\":[]}";
             c.captureStatus = 200;
-            await(() -> !h.watching("EMS0000042"), "the new list");
+            await(() -> !h.watching("SN00000042"), "the new list");
         }
     }
 
@@ -257,24 +257,24 @@ class HookTest {
         try (Collector c = new Collector();
              Hook h = Hook.create(HookConfig.forHop("hook:api.served").tenant("t").endpoint(c.url()).aliases(c.url()))) {
             long deadline = System.currentTimeMillis() + 5000;
-            while (h.deviceOf("systemId", "100042") == null && System.currentTimeMillis() < deadline) {
+            while (h.deviceOf("assetId", "100042") == null && System.currentTimeMillis() < deadline) {
                 Thread.sleep(20);
             }
-            assertEquals("EMS0000042", h.deviceOf("systemId", "100042"));
-            assertFalse(h.markTimeAlias(Op.SERVE, "systemId", "999", "x", Instant.now()));
+            assertEquals("SN00000042", h.deviceOf("assetId", "100042"));
+            assertFalse(h.markTimeAlias(Op.SERVE, "assetId", "999", "x", Instant.now()));
             h.flush();
             assertEquals(0, c.spans());
-            assertTrue(h.markTimeAlias(Op.SERVE, "systemId", "100042", "x", Instant.now()));
+            assertTrue(h.markTimeAlias(Op.SERVE, "assetId", "100042", "x", Instant.now()));
             h.flush();
             assertEquals(1, c.spans());
-            assertTrue(c.bodies.get(0).contains("systemId:100042"));
+            assertTrue(c.bodies.get(0).contains("assetId:100042"));
         }
     }
 
     @Test
     void noAliasListMeansUnknown() {
         try (Hook h = Hook.create(HookConfig.forHop("hook:x").tenant("t").endpoint("http://127.0.0.1:1"))) {
-            assertFalse(h.markTimeAlias(Op.SERVE, "systemId", "1", "x", Instant.now()));
+            assertFalse(h.markTimeAlias(Op.SERVE, "assetId", "1", "x", Instant.now()));
         }
     }
 

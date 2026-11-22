@@ -1,16 +1,16 @@
 // Command measuresvc consumes Protobuf measurements from Kafka, the way a
-// measurement service behind an EMS fleet does:
+// measurement service behind a fleet of devices does:
 //
-//  1. It keeps each device's last values, keyed by its serial.
-//  2. It looks up the device's system ID in master data and, if found, writes
-//     a time-series record keyed by the system ID, built from a field map.
-//     Without a system ID the record is dropped, with only a counter.
+//  1. It keeps each device's latest readings, keyed by its serial.
+//  2. It looks up the device's asset ID in the asset registry and, if found, writes
+//     a time-series record keyed by the asset ID, built from a field map.
+//     Without an asset ID the record is dropped, with only a counter.
 //
-// It marks last values stored through a Hopwake hook, teaching Hopwake the
-// serial and system ID pair, so hops that only know the system ID can still
+// It marks latest readings stored through a Hopwake hook, teaching Hopwake the
+// serial and asset ID pair, so hops that only know the asset ID can still
 // be placed on the reading's journey.
 //
-// Faults are not simulated here: a missing system ID is already one.
+// Faults are not simulated here: a missing asset ID is already one.
 package main
 
 import (
@@ -33,7 +33,7 @@ import (
 	"github.com/psardana/hopwake/internal/journey"
 	"github.com/psardana/hopwake/internal/protodec"
 	"github.com/psardana/hopwake/pkg/hook"
-	"github.com/psardana/hopwake/reference/masterdata"
+	"github.com/psardana/hopwake/reference/assetreg"
 )
 
 // recordMap builds the time-series record from a decoded measurement.
@@ -41,12 +41,12 @@ type recordMap struct {
 	Type   string `yaml:"type"`  // the record's Protobuf type
 	Topic  string `yaml:"topic"` // where records go
 	Fields map[string]struct {
-		From  string  `yaml:"from"`  // dotted path in the measurement; "$system" or "$seconds" for the system ID and the time
+		From  string  `yaml:"from"`  // dotted path in the measurement; "$asset" or "$seconds" for the asset ID and the time
 		Scale float64 `yaml:"scale"` // multiply numbers by this; 0 keeps them
 	} `yaml:"fields"`
 }
 
-const lvcSchema = `CREATE TABLE IF NOT EXISTS last_values (
+const latestSchema = `CREATE TABLE IF NOT EXISTS latest_readings (
 	serial text NOT NULL,
 	message_type text NOT NULL,
 	measurement_time timestamptz NOT NULL,
@@ -59,11 +59,11 @@ func main() {
 	brokers := flag.String("kafka", env("SVC_KAFKA", "localhost:9092"), "Kafka bootstrap servers")
 	topics := flag.String("topics", env("SVC_TOPICS", "measurements.in"), "comma-separated topics to consume")
 	group := flag.String("group", env("SVC_GROUP", "measuresvc"), "consumer group")
-	dsn := flag.String("db", env("SVC_DB", "postgres://localhost:5432/lvc"), "Postgres for last values")
+	dsn := flag.String("db", env("SVC_DB", "postgres://localhost:5432/latest"), "Postgres for latest readings")
 	protos := flag.String("protos", env("SVC_PROTOS", "protos"), "directory of the device .proto files")
 	recordProtos := flag.String("record-protos", env("SVC_RECORD_PROTOS", "record-protos"), "directory of the time-series record .proto files")
 	recordMapPath := flag.String("record-map", env("SVC_RECORD_MAP", "record-map.yaml"), "how to build a time-series record")
-	masterPath := flag.String("master", env("SVC_MASTER", "master-data.csv"), "serial,systemId pairs")
+	masterPath := flag.String("master", env("SVC_MASTER", "assets.csv"), "serial,assetId pairs")
 	typeHeader := flag.String("type-header", "MessageType", "Kafka header holding the message type")
 	timeFields := flag.String("time-fields", "measurement_time", "fields holding a reading's time, tried in order")
 	flag.Parse()
@@ -84,7 +84,7 @@ func main() {
 	if err := yaml.Unmarshal(raw, &rm); err != nil {
 		log.Fatal(err)
 	}
-	master, err := masterdata.Load(*masterPath)
+	master, err := assetreg.Load(*masterPath)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -95,12 +95,12 @@ func main() {
 		log.Fatal(err)
 	}
 	defer pool.Close()
-	if _, err := pool.Exec(ctx, lvcSchema); err != nil {
+	if _, err := pool.Exec(ctx, latestSchema); err != nil {
 		log.Fatal(err)
 	}
 	var marks *hook.Hook
 	if os.Getenv("HOPWAKE_OTLP_ENDPOINT") != "" {
-		if marks, err = hook.New(ctx, hook.Config{Tenant: env("HOPWAKE_TENANT", "reference"), Hop: env("HOPWAKE_HOP", "hook:lvc.stored"), Service: "measuresvc"}); err != nil {
+		if marks, err = hook.New(ctx, hook.Config{Tenant: env("HOPWAKE_TENANT", "reference"), Hop: env("HOPWAKE_HOP", "hook:latest.stored"), Service: "measuresvc"}); err != nil {
 			log.Fatal(err)
 		}
 		defer marks.Close(context.Background())
@@ -113,7 +113,7 @@ func main() {
 	defer kc.Close()
 	log.Printf("consuming %s; records to %s", *topics, rm.Topic)
 
-	var undecodable, noSystem, recorded, stored int
+	var undecodable, noAsset, recorded, stored int
 	report := time.Now()
 	for ctx.Err() == nil {
 		fetches := kc.PollFetches(ctx)
@@ -145,50 +145,50 @@ func main() {
 				undecodable++
 				return
 			}
-			// 1. Last values, by serial.
-			if _, err := pool.Exec(ctx, `INSERT INTO last_values (serial, message_type, measurement_time, data, server_time)
+			// 1. Latest readings, by serial.
+			if _, err := pool.Exec(ctx, `INSERT INTO latest_readings (serial, message_type, measurement_time, data, server_time)
 				VALUES ($1, $2, $3, $4, now()) ON CONFLICT (serial, message_type) DO UPDATE
 				SET measurement_time = EXCLUDED.measurement_time, data = EXCLUDED.data, server_time = now()`,
 				serial, msgType, at, string(res.JSON)); err != nil {
-				log.Printf("last values: %v", err)
+				log.Printf("latest readings: %v", err)
 				return
 			}
 			stored++
-			system, ok := master.System(serial)
+			asset, ok := master.Asset(serial)
 			if marks != nil {
 				if ok {
-					_ = marks.MarkTimeTeach(ctx, hook.Store, serial, "systemId", system, msgType, at)
+					_ = marks.MarkTimeTeach(ctx, hook.Store, serial, "assetId", asset, msgType, at)
 				} else {
 					_ = marks.MarkTime(ctx, hook.Store, serial, msgType, at)
 				}
 			}
-			// 2. The time-series record, by system ID; none without one.
+			// 2. The time-series record, by asset ID; none without one.
 			if !ok {
-				noSystem++
+				noAsset++
 				return
 			}
-			body, err := buildRecord(rm, recDec, doc, system, at)
+			body, err := buildRecord(rm, recDec, doc, asset, at)
 			if err != nil {
 				log.Printf("%s: record: %v", serial, err)
 				return
 			}
-			kc.Produce(ctx, &kgo.Record{Topic: rm.Topic, Key: []byte(system), Value: body}, nil)
+			kc.Produce(ctx, &kgo.Record{Topic: rm.Topic, Key: []byte(asset), Value: body}, nil)
 			recorded++
 		})
 		if time.Since(report) >= 10*time.Second {
-			log.Printf("%d last values stored, %d records written, %d without a system ID, %d undecodable", stored, recorded, noSystem, undecodable)
+			log.Printf("%d latest readings stored, %d records written, %d without an asset ID, %d undecodable", stored, recorded, noAsset, undecodable)
 			report = time.Now()
 		}
 	}
 }
 
-func buildRecord(rm recordMap, dec *protodec.Decoder, doc any, system string, at time.Time) ([]byte, error) {
+func buildRecord(rm recordMap, dec *protodec.Decoder, doc any, asset string, at time.Time) ([]byte, error) {
 	out := map[string]any{}
 	for name, f := range rm.Fields {
 		var v any
 		switch f.From {
-		case "$system":
-			n, err := strconv.ParseUint(system, 10, 32)
+		case "$asset":
+			n, err := strconv.ParseUint(asset, 10, 32)
 			if err != nil {
 				return nil, err
 			}

@@ -20,8 +20,8 @@ Hopwake sits beside that pipeline and follows **each device's readings across ev
 - **Shows how services change the data.** While you watch a device, every hop sends what it holds of a reading, redacted, and Hopwake proposes how each service maps the fields: `battery_charge_wh = battery_charge_kwh * 1000`.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/guides/img/energy-storage-stopped-dark.png">
-  <img alt="A device page in Hopwake: a controller's readings cannot be read at the measurements topic, drawn hop by hop from the controller to the partner portal, with the reason and what changed in the payload" src="docs/guides/img/energy-storage-stopped-light.png" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/guides/img/mqtt-kafka-stopped-dark.png">
+  <img alt="A device page in Hopwake: a device's readings cannot be read at the measurements topic, drawn hop by hop from the device to the reports API, with the reason and what changed in the payload" src="docs/guides/img/mqtt-kafka-stopped-light.png" width="900">
 </picture>
 
 ## How it works
@@ -43,37 +43,37 @@ Each time a tap or a hook sees a reading, it sends a small **hop event**: a stan
 
 ## Quickstart
 
-You need Docker with Compose and about 6 GB of free memory. From the repository's root, start a fleet of 50 home energy-storage systems and their backend:
+You need Docker with Compose and about 6 GB of free memory. From the repository's root, start a fleet of 50 devices that report over MQTT, and the Kafka services behind them:
 
 ```bash
 HOPWAKE_OTLP_ENDPOINT=http://collector:4318 HOPWAKE_API=http://journey:8090 \
-  docker compose -f reference/energy-storage/compose.yaml up -d --build
+  docker compose -f reference/mqtt-kafka/compose.yaml up -d --build
 ```
 
 Start Hopwake beside it:
 
 ```bash
-HOPWAKE_RULES=../reference/energy-storage/rules.yaml HOPWAKE_PROTOS=../reference/energy-storage/protos \
-HOPWAKE_PROFILES=../reference/energy-storage/profiles HOPWAKE_FLEET=../reference/energy-storage/fleet.txt \
-HOPWAKE_NETWORK=hopwake-energy-storage_default \
+HOPWAKE_RULES=../reference/mqtt-kafka/rules.yaml HOPWAKE_PROTOS=../reference/mqtt-kafka/protos \
+HOPWAKE_PROFILES=../reference/mqtt-kafka/profiles HOPWAKE_FLEET=../reference/mqtt-kafka/fleet.txt \
+HOPWAKE_NETWORK=hopwake-mqtt-kafka_default \
   docker compose -f deploy/compose.yaml up -d --build
 ```
 
-Open <http://localhost:8090> and sign in as `owner@hopwake.test`, password `hopwake-owner` (a test user of the local sign-in provider). Within three minutes the fleet page shows seven controllers that need attention, each with where its readings stop and why.
+Open <http://localhost:8090> and sign in as `owner@hopwake.test`, password `hopwake-owner` (a test user of the local sign-in provider). Within three minutes the fleet page shows seven devices that need attention, each with where its readings stop and why.
 
 Or ask the API:
 
 ```bash
-curl -s -H 'Authorization: Bearer hopwake-dev-checks' http://localhost:8090/api/devices/EMS0000043 | jq -r .verdict.sentence
+curl -s -H 'Authorization: Bearer hopwake-dev-checks' http://localhost:8090/api/devices/SN00000043 | jq -r .verdict.sentence
 ```
 
-<!-- guide:sentence scenario=energy-storage device=EMS0000043 -->
+<!-- guide:sentence scenario=mqtt-kafka device=SN00000043 -->
 ```
-EMS0000043: readings stop at measurements-service. 84 readings since 05:59:19 UTC reached kafka:device.measurements and never arrived at hook:measurements-service.received. They could not be read at kafka:device.measurements: decode Measurement: required field counters not set.
+SN00000043: readings stop at measurements-service. 46 readings since 04:16:18 UTC reached kafka:device.measurements and never arrived at hook:measurements-service.received. They could not be read at kafka:device.measurements: decode Measurement: required field counters not set.
 ```
 <!-- /guide -->
 
-The [energy-storage guide](docs/guides/energy-storage.md) follows one reading through all ten hops from here.
+The [MQTT and Kafka guide](docs/guides/mqtt-kafka.md) follows one reading through all ten hops from here.
 
 ## Guides
 
@@ -81,7 +81,7 @@ Each guide runs a scenario on your machine and follows one real reading through 
 
 | Guide | The pipeline |
 | --- | --- |
-| [Energy storage](docs/guides/energy-storage.md) | Protobuf over MQTT 5, a routing bridge, Kafka, services in Java, Python, Rust, .NET and Node |
+| [MQTT and Kafka](docs/guides/mqtt-kafka.md) | Protobuf over MQTT 5, a routing bridge, Kafka, services in Java, Python, Rust, .NET and Node |
 | [Plant telemetry](docs/guides/plant.md) | JSON over MQTT 3.1.1, Kafka, a normaliser, an aggregator, Postgres, an API and a portal |
 | [Schema Registry](docs/guides/registry.md) | Avro and Protobuf with a Confluent Schema Registry |
 | [Sparkplug B](docs/guides/sparkplug.md) | Sparkplug B births and data over MQTT |

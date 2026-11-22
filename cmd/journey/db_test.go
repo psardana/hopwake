@@ -233,21 +233,21 @@ func aliasesOf(t *testing.T, s *server) []string {
 func TestDBAliasListNamesTheNewestDeviceWithinItsProject(t *testing.T) {
 	db := testStore(t)
 	t0 := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
-	const stored, typ = "hook:lvc.stored", "energy.measurement"
+	const stored, typ = "hook:latest.stored", "telemetry.measurement"
 	write(t, db,
-		hopSpan{tenant: "north", device: "EMS0000030", hop: stored, op: "store", at: t0, alias: "systemId:100030", messageType: typ},
+		hopSpan{tenant: "north", device: "SN00000030", hop: stored, op: "store", at: t0, alias: "assetId:100030", messageType: typ},
 		// The system moves to another device: the newest teaching wins.
-		hopSpan{tenant: "north", device: "EMS0000031", hop: stored, op: "store", at: t0.Add(5 * time.Minute), alias: "systemId:100030", messageType: typ},
-		hopSpan{tenant: "north", device: "EMS0000040", hop: stored, op: "store", at: t0.Add(time.Minute), alias: "systemId:100040", messageType: typ},
+		hopSpan{tenant: "north", device: "SN00000031", hop: stored, op: "store", at: t0.Add(5 * time.Minute), alias: "assetId:100030", messageType: typ},
+		hopSpan{tenant: "north", device: "SN00000040", hop: stored, op: "store", at: t0.Add(time.Minute), alias: "assetId:100040", messageType: typ},
 		// A mark without an alias teaches nothing.
-		hopSpan{tenant: "north", device: "EMS0000041", hop: "mqtt:fleet/+/telemetry", op: "receive", at: t0.Add(2 * time.Minute), messageType: typ},
-		// Another project uses the same system ID for its own device, later still.
-		hopSpan{tenant: "south", device: "EMS0000099", hop: stored, op: "store", at: t0.Add(6 * time.Minute), alias: "systemId:100030", messageType: typ},
+		hopSpan{tenant: "north", device: "SN00000041", hop: "mqtt:fleet/+/telemetry", op: "receive", at: t0.Add(2 * time.Minute), messageType: typ},
+		// Another project uses the same asset ID for its own device, later still.
+		hopSpan{tenant: "south", device: "SN00000099", hop: stored, op: "store", at: t0.Add(6 * time.Minute), alias: "assetId:100030", messageType: typ},
 	)
-	if got, want := aliasesOf(t, projectServer(db, "north")), []string{"systemId:100030=EMS0000031", "systemId:100040=EMS0000040"}; !slices.Equal(got, want) {
+	if got, want := aliasesOf(t, projectServer(db, "north")), []string{"assetId:100030=SN00000031", "assetId:100040=SN00000040"}; !slices.Equal(got, want) {
 		t.Errorf("north: %v, want %v", got, want)
 	}
-	if got, want := aliasesOf(t, projectServer(db, "south")), []string{"systemId:100030=EMS0000099"}; !slices.Equal(got, want) {
+	if got, want := aliasesOf(t, projectServer(db, "south")), []string{"assetId:100030=SN00000099"}; !slices.Equal(got, want) {
 		t.Errorf("south: %v, want %v", got, want)
 	}
 	if got := aliasesOf(t, projectServer(db, "east")); len(got) != 0 {
@@ -260,7 +260,7 @@ func TestDBPolledListsAreCachedAndAWatchShowsAtOnce(t *testing.T) {
 	north, south := projectServer(db, "north"), projectServer(db, "south")
 	north.lists.ttl = 300 * time.Millisecond
 	t0 := time.Now().Add(-time.Minute)
-	write(t, db, hopSpan{tenant: "north", device: "EMS0000030", hop: "hook:lvc.stored", op: "store", at: t0, alias: "systemId:100030"})
+	write(t, db, hopSpan{tenant: "north", device: "SN00000030", hop: "hook:latest.stored", op: "store", at: t0, alias: "assetId:100030"})
 	get := func(s *server, path string, h func(*server) http.HandlerFunc) string {
 		t.Helper()
 		rec := httptest.NewRecorder()
@@ -281,7 +281,7 @@ func TestDBPolledListsAreCachedAndAWatchShowsAtOnce(t *testing.T) {
 		t.Fatalf("aliases: %s", first)
 	}
 	// A pair taught now is not seen until the cached list expires.
-	write(t, db, hopSpan{tenant: "north", device: "EMS0000050", hop: "hook:lvc.stored", op: "store", at: time.Now(), alias: "systemId:100050"})
+	write(t, db, hopSpan{tenant: "north", device: "SN00000050", hop: "hook:latest.stored", op: "store", at: time.Now(), alias: "assetId:100050"})
 	if again := get(north, "/api/aliases", aliases); again != first {
 		t.Errorf("within the cache's time the list changed: %s", again)
 	}
@@ -294,18 +294,18 @@ func TestDBPolledListsAreCachedAndAWatchShowsAtOnce(t *testing.T) {
 		t.Fatalf("capture before the watch: %s", c)
 	}
 	get(south, "/api/capture", capture)
-	req := httptest.NewRequest("POST", "/api/devices/EMS0000030/watch", strings.NewReader(`{"minutes":5}`))
-	req.SetPathValue("device", "EMS0000030")
+	req := httptest.NewRequest("POST", "/api/devices/SN00000030/watch", strings.NewReader(`{"minutes":5}`))
+	req.SetPathValue("device", "SN00000030")
 	rec := httptest.NewRecorder()
 	north.watch(rec, req)
 	if rec.Code != 200 {
 		t.Fatalf("watch: %d %s", rec.Code, rec.Body)
 	}
-	if c := get(north, "/api/capture", capture); !strings.Contains(c, `"EMS0000030"`) {
+	if c := get(north, "/api/capture", capture); !strings.Contains(c, `"SN00000030"`) {
 		t.Errorf("north's capture right after the watch: %s", c)
 	}
 	south.lists.clear("capture")
-	if c := get(south, "/api/capture", capture); strings.Contains(c, "EMS0000030") {
+	if c := get(south, "/api/capture", capture); strings.Contains(c, "SN00000030") {
 		t.Errorf("south's capture shows north's watch: %s", c)
 	}
 }
@@ -374,9 +374,9 @@ func TestDBSilencesAreKeptPerProjectAndEnd(t *testing.T) {
 		return sl
 	}
 	now := time.Now()
-	a := post(north, `{"devices":"EMS00000*","minutes":60,"note":"firmware rollout"}`)
-	post(north, `{"devices":"EMS0000099","channel":"status","minutes":120,"from":"`+now.Add(2*time.Hour).UTC().Format(time.RFC3339)+`"}`)
-	if a.Until.Sub(a.From) != time.Hour || a.Devices != "EMS00000*" {
+	a := post(north, `{"devices":"SN000000*","minutes":60,"note":"firmware rollout"}`)
+	post(north, `{"devices":"SN00000099","channel":"status","minutes":120,"from":"`+now.Add(2*time.Hour).UTC().Format(time.RFC3339)+`"}`)
+	if a.Until.Sub(a.From) != time.Hour || a.Devices != "SN000000*" {
 		t.Fatalf("%+v", a)
 	}
 	list, err := north.activeSilences(context.Background(), now)
@@ -394,12 +394,12 @@ func TestDBSilencesAreKeptPerProjectAndEnd(t *testing.T) {
 	if rec.Code != 204 {
 		t.Fatalf("end: %d", rec.Code)
 	}
-	if l, _ := north.activeSilences(context.Background(), now); len(l) != 1 || l[0].Devices != "EMS0000099" {
+	if l, _ := north.activeSilences(context.Background(), now); len(l) != 1 || l[0].Devices != "SN00000099" {
 		t.Fatalf("after ending one: %+v", l)
 	}
 	// A pattern that is not one is refused.
 	rec = httptest.NewRecorder()
-	north.silence(rec, httptest.NewRequest("POST", "/api/silences", strings.NewReader(`{"devices":"EMS[0"}`)))
+	north.silence(rec, httptest.NewRequest("POST", "/api/silences", strings.NewReader(`{"devices":"SN[0"}`)))
 	if rec.Code != 400 {
 		t.Fatalf("bad pattern: %d", rec.Code)
 	}

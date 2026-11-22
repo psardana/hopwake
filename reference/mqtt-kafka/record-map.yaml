@@ -1,0 +1,19 @@
+# How the measurements service turns a Measurement into a time-series point
+# (telemetry.series.SeriesPoint, protos/series.proto): keyed and identified by
+# the asset ID from the asset registry, time in whole seconds, Wh counters as kWh.
+type: telemetry.series.SeriesPoint
+topic: series.points
+fields:
+  asset_id: {from: $asset}
+  time: {from: $seconds}
+  mode: {from: mode}
+  house_kwh: {from: counters.house_wh, scale: 0.001}
+  pv_kwh: {from: counters.pv_wh, scale: 0.001}
+  grid_import_kwh: {from: counters.grid_import_wh, scale: 0.001}
+  grid_export_kwh: {from: counters.grid_export_wh, scale: 0.001}
+  battery_charge_kwh: {from: counters.battery_charge_wh, scale: 0.001}
+  battery_discharge_kwh: {from: counters.battery_discharge_wh, scale: 0.001}
+  soc_percent: {from: battery.soc_percent}
+  battery_current_a: {from: battery.current_a}
+  battery_voltage_v: {from: battery.voltage_v}
+  case_temp_c: {from: battery.case_temp_c}

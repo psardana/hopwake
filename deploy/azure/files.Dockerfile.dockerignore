@@ -8,6 +8,6 @@
 !reference/azure/cloud.compose.yaml
 !reference/azure/cloud-rules.yaml
 !reference/mosquitto
-!reference/energy-storage
-reference/energy-storage/services
-reference/energy-storage/README.md
+!reference/mqtt-kafka
+reference/mqtt-kafka/services
+reference/mqtt-kafka/README.md

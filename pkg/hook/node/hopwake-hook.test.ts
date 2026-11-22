@@ -123,7 +123,7 @@ async function until(ok: () => boolean, ms = 3000) {
 }
 
 const at = new Date('2026-11-18T10:00:00.750Z');
-const typ = 'ems.measurements.Measurement';
+const typ = 'telemetry.measurements.Measurement';
 
 test('a mark on the wire', async () => {
   const hw = await hopwake();
@@ -162,8 +162,8 @@ test('a reading is marked served once, stored always', async () => {
   h.mark('serve', 'dev-00042', 1683);
   h.mark('serve', 'dev-00042', 1683);
   h.markBoot('serve', 'dev-00042', '7', 1683);
-  h.markTime('serve', 'EMS0000042', typ, at);
-  h.markTime('serve', 'EMS0000042', typ, at);
+  h.markTime('serve', 'SN00000042', typ, at);
+  h.markTime('serve', 'SN00000042', typ, at);
   h.mark('store', 'dev-00042', 1683);
   h.mark('store', 'dev-00042', 1683);
   await h.close();
@@ -172,12 +172,12 @@ test('a reading is marked served once, stored always', async () => {
 });
 
 test('time, teach and alias marks', async () => {
-  const hw = await hopwake([{ kind: 'systemId', value: '100042', device: 'EMS0000042' }]);
+  const hw = await hopwake([{ kind: 'assetId', value: '100042', device: 'SN00000042' }]);
   const h = hookFor(hw.url, { timePrecision: '1s' });
   h.markTime('store', 'meter-7', '', at);
-  assert.equal(h.markTimeAlias('serve', 'systemId', '100042', typ, at), false); // the list has not arrived yet
-  await until(() => h.markTimeAlias('serve', 'systemId', '100042', typ, at));
-  h.markTimeTeach('store', 'EMS0000042', 'systemId', '100042', typ, at);
+  assert.equal(h.markTimeAlias('serve', 'assetId', '100042', typ, at), false); // the list has not arrived yet
+  await until(() => h.markTimeAlias('serve', 'assetId', '100042', typ, at));
+  h.markTimeTeach('store', 'SN00000042', 'assetId', '100042', typ, at);
   await h.close();
   await hw.close();
   const [plain, alias, teach] = hw.got.map((g) => g.attrs);
@@ -185,12 +185,12 @@ test('time, teach and alias marks', async () => {
   assert.equal(plain['hopwake.seq'], '0');
   assert.equal(plain['hopwake.message.type'], undefined);
   assert.equal(plain['hopwake.device.alias'], undefined);
-  const id = timeJourneyId('conformance', 'EMS0000042', typ, at, 1_000_000_000n);
+  const id = timeJourneyId('conformance', 'SN00000042', typ, at, 1_000_000_000n);
   for (const a of [alias, teach]) {
     assert.equal(a['hopwake.journey.id'], id);
-    assert.equal(a['hopwake.device.id'], 'EMS0000042');
+    assert.equal(a['hopwake.device.id'], 'SN00000042');
     assert.equal(a['hopwake.message.type'], typ);
-    assert.equal(a['hopwake.device.alias'], 'systemId:100042');
+    assert.equal(a['hopwake.device.alias'], 'assetId:100042');
     assert.equal(a['hopwake.seq'], '0');
   }
   assert.equal(alias['hopwake.op'], 'serve');
@@ -198,26 +198,26 @@ test('time, teach and alias marks', async () => {
 });
 
 test('an unknown alias marks nothing', async () => {
-  const hw = await hopwake([{ kind: 'systemId', value: '100042', device: 'EMS0000042' }]);
+  const hw = await hopwake([{ kind: 'assetId', value: '100042', device: 'SN00000042' }]);
   const h = hookFor(hw.url);
-  await until(() => h.markTimeAlias('store', 'systemId', '100042', typ, at));
-  assert.equal(h.markTimeAlias('serve', 'systemId', '999999', typ, at), false);
+  await until(() => h.markTimeAlias('store', 'assetId', '100042', typ, at));
+  assert.equal(h.markTimeAlias('serve', 'assetId', '999999', typ, at), false);
   assert.equal(h.markTimeAlias('serve', 'vin', '100042', typ, at), false);
   await h.close();
   const noList = hookFor(hw.url, { aliases: undefined });
-  assert.equal(noList.markTimeAlias('serve', 'systemId', '100042', typ, at), false);
+  assert.equal(noList.markTimeAlias('serve', 'assetId', '100042', typ, at), false);
   await noList.close();
   await hw.close();
   assert.equal(hw.got.length, 1);
 });
 
 test('settings come from the environment unless given in code', async () => {
-  const hw = await hopwake([{ kind: 'systemId', value: '1', device: 'D1' }]);
+  const hw = await hopwake([{ kind: 'assetId', value: '1', device: 'D1' }]);
   const saved = { ...process.env };
   Object.assign(process.env, { HOPWAKE_TENANT: 'envtenant', HOPWAKE_OTLP_ENDPOINT: hw.url, HOPWAKE_API: hw.url, HOPWAKE_TIME_PRECISION: '1m' });
   try {
     const h = new Hook({ hop: 'hook:test' });
-    await until(() => h.markTimeAlias('store', 'systemId', '1', typ, at));
+    await until(() => h.markTimeAlias('store', 'assetId', '1', typ, at));
     const given = new Hook({ tenant: 'mine', hop: 'hook:test', timePrecision: 500 });
     given.markTime('store', 'D1', typ, at);
     await h.close();
@@ -293,8 +293,8 @@ test('a send that hangs is given up on after 3 seconds', async () => {
 test('the conformance program fails when an unknown alias is marked', async () => {
   // This Hopwake knows 999999 too, so step 8 must fail.
   const hw = await hopwake([
-    { kind: 'systemId', value: '100042', device: 'EMS0000042' },
-    { kind: 'systemId', value: '999999', device: 'EMS0000999' },
+    { kind: 'assetId', value: '100042', device: 'SN00000042' },
+    { kind: 'assetId', value: '999999', device: 'SN00000999' },
   ]);
   const child = spawn(process.execPath, [...process.execArgv.filter((a) => a.includes('strip-types')), new URL('./conformance.ts', import.meta.url).pathname], {
     env: { ...process.env, HOPWAKE_OTLP_ENDPOINT: hw.url, HOPWAKE_API: hw.url, HOPWAKE_TIME_PRECISION: '1s', HOPWAKE_TENANT: 'conformance', HOPWAKE_HOP: 'hook:conformance.check' },
@@ -308,9 +308,9 @@ test('the conformance program fails when an unknown alias is marked', async () =
   assert.match(stderr, /an unknown alias was marked/);
 });
 
-const sample = '{"device_id":"EMS0000042","owner":{"email":"ops@example.org","site":"north"},"readings":[{"gps":"52.5,13.4","w":1200},{"gps":"52.6,13.5","w":800}],"power_w":2000}';
+const sample = '{"device_id":"SN00000042","owner":{"email":"ops@example.org","site":"north"},"readings":[{"gps":"52.5,13.4","w":1200},{"gps":"52.6,13.5","w":800}],"power_w":2000}';
 const sampleRedacted = {
-  device_id: 'EMS0000042',
+  device_id: 'SN00000042',
   owner: { email: '‹redacted›', site: 'north' },
   readings: [{ gps: '‹redacted›', w: 1200 }, { gps: '‹redacted›', w: 800 }],
   power_w: 2000,
@@ -327,8 +327,8 @@ test('watching follows the capture list, with the token', async () => {
     body: {
       redact: [],
       watches: [
-        { device: 'EMS0000042', until: inAnHour() },
-        { device: 'EMS0000043', until: new Date(Date.now() - 1000).toISOString() },
+        { device: 'SN00000042', until: inAnHour() },
+        { device: 'SN00000043', until: new Date(Date.now() - 1000).toISOString() },
       ],
     },
   });
@@ -336,17 +336,17 @@ test('watching follows the capture list, with the token', async () => {
   process.env.HOPWAKE_TOKEN = 'secret-token';
   try {
     const h = hookFor(hw.url);
-    assert.equal(h.watching('EMS0000042'), false); // no list yet: nothing is watched
-    await until(() => h.watching('EMS0000042'));
-    assert.equal(h.watching('EMS0000043'), false); // its watch has ended
-    assert.equal(h.watching('EMS0000044'), false);
+    assert.equal(h.watching('SN00000042'), false); // no list yet: nothing is watched
+    await until(() => h.watching('SN00000042'));
+    assert.equal(h.watching('SN00000043'), false); // its watch has ended
+    assert.equal(h.watching('SN00000044'), false);
     const asked = hw.captureAuth.length;
     hw.served.capture = { status: 500, body: {} };
     await until(() => hw.captureAuth.length > asked, 8000);
     await new Promise((r) => setTimeout(r, 50));
-    assert.equal(h.watching('EMS0000042'), true); // a failed fetch keeps the copy
+    assert.equal(h.watching('SN00000042'), true); // a failed fetch keeps the copy
     hw.served.capture = { status: 200, body: { redact: [], watches: [] } };
-    await until(() => !h.watching('EMS0000042'), 8000); // a new list replaces it
+    await until(() => !h.watching('SN00000042'), 8000); // a new list replaces it
     await h.close();
   } finally {
     if (saved === undefined) delete process.env.HOPWAKE_TOKEN;
@@ -357,19 +357,19 @@ test('watching follows the capture list, with the token', async () => {
 });
 
 test('payloads go with marks of watched devices only, redacted', async () => {
-  const hw = await hopwake([{ kind: 'systemId', value: '100042', device: 'EMS0000042' }, { kind: 'systemId', value: '100043', device: 'EMS0000043' }], watchList('EMS0000042', 'dev-00042'));
+  const hw = await hopwake([{ kind: 'assetId', value: '100042', device: 'SN00000042' }, { kind: 'assetId', value: '100043', device: 'SN00000043' }], watchList('SN00000042', 'dev-00042'));
   const h = hookFor(hw.url);
-  await until(() => h.watching('EMS0000042') && h.markTimeAlias('store', 'systemId', '100042', typ, at, sample));
+  await until(() => h.watching('SN00000042') && h.markTimeAlias('store', 'assetId', '100042', typ, at, sample));
   let calls = 0;
   const build = () => {
     calls++;
     return sample;
   };
-  h.markTime('store', 'EMS0000042', typ, at, build);
-  h.markTime('store', 'EMS0000043', typ, at, build); // not watched: never built
-  assert.equal(h.markTimeAlias('store', 'systemId', '100043', typ, at, build), true);
+  h.markTime('store', 'SN00000042', typ, at, build);
+  h.markTime('store', 'SN00000043', typ, at, build); // not watched: never built
+  assert.equal(h.markTimeAlias('store', 'assetId', '100043', typ, at, build), true);
   assert.equal(calls, 1);
-  h.markTimeTeach('store', 'EMS0000042', 'systemId', '100042', typ, at, sample);
+  h.markTimeTeach('store', 'SN00000042', 'assetId', '100042', typ, at, sample);
   h.mark('store', 'dev-00042', 1, sample);
   h.markBoot('store', 'dev-00042', '7', 1, build);
   h.mark('store', 'dev-00042', 2, '[1,2]'); // not an object: not sent
@@ -389,20 +389,20 @@ test('payloads go with marks of watched devices only, redacted', async () => {
     if (want[i]) assert.deepEqual(JSON.parse(p), sampleRedacted, `mark ${i}`);
     else assert.equal(p, undefined, `mark ${i}`);
   });
-  assert.equal(hw.got[0].attrs['hopwake.device.id'], 'EMS0000042'); // an alias mark: the device it resolved to
-  assert.equal(hw.got[3].attrs['hopwake.device.id'], 'EMS0000043');
+  assert.equal(hw.got[0].attrs['hopwake.device.id'], 'SN00000042'); // an alias mark: the device it resolved to
+  assert.equal(hw.got[3].attrs['hopwake.device.id'], 'SN00000043');
 });
 
 test('without the journey service, no payload is sent and nothing is watched', async () => {
   const hw = await hopwake();
   const h = hookFor(hw.url, { aliases: undefined });
   let calls = 0;
-  assert.equal(h.watching('EMS0000042'), false);
-  h.markTime('store', 'EMS0000042', typ, at, () => {
+  assert.equal(h.watching('SN00000042'), false);
+  h.markTime('store', 'SN00000042', typ, at, () => {
     calls++;
     return sample;
   });
-  h.markTime('store', 'EMS0000042', typ, new Date(at.getTime() + 1), sample);
+  h.markTime('store', 'SN00000042', typ, new Date(at.getTime() + 1), sample);
   await h.close();
   await hw.close();
   assert.equal(calls, 0);
@@ -411,12 +411,12 @@ test('without the journey service, no payload is sent and nothing is watched', a
 });
 
 test('following the lists does not keep the process alive', async () => {
-  const hw = await hopwake([], watchList('EMS0000042'));
+  const hw = await hopwake([], watchList('SN00000042'));
   const program = `import { Hook } from ${JSON.stringify(new URL('./hopwake-hook.ts', import.meta.url).href)};
 const h = new Hook({ tenant: 't', hop: 'hook:test', endpoint: ${JSON.stringify(hw.url)}, aliases: ${JSON.stringify(hw.url)} });
 const end = Date.now() + 5000;
-while (!h.watching('EMS0000042') && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
-if (!h.watching('EMS0000042')) process.exit(3);`;
+while (!h.watching('SN00000042') && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
+if (!h.watching('SN00000042')) process.exit(3);`;
   const child = spawn(process.execPath, [...process.execArgv.filter((a) => a.includes('strip-types')), '--input-type=module', '-e', program], { stdio: 'ignore' });
   const timer = setTimeout(() => child.kill(), 10_000);
   const [code] = await once(child, 'exit');

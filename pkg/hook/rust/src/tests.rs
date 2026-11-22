@@ -104,7 +104,7 @@ fn serve(conn: TcpStream, seen: &Seen) {
         let mut body = vec![0; len];
         r.read_exact(&mut body).unwrap();
         let (status, answer) = if line.starts_with("GET /api/aliases") {
-            ("200 OK", r#"[{"kind":"systemId","value":"100042","device":"EMS0000042"}]"#.to_string())
+            ("200 OK", r#"[{"kind":"assetId","value":"100042","device":"SN00000042"}]"#.to_string())
         } else if line.starts_with("GET /api/capture") {
             seen.capture_auth.lock().unwrap().push(auth);
             match seen.capture.lock().unwrap().clone() {
@@ -189,23 +189,23 @@ fn unknown_alias_sends_nothing() {
     c.aliases = Some(srv.base.clone());
     let hook = Hook::new(c).unwrap();
     let at = SystemTime::UNIX_EPOCH + Duration::new(1_794_996_000, 750_000_000);
-    let typ = "ems.measurements.Measurement";
+    let typ = "telemetry.measurements.Measurement";
     let deadline = Instant::now() + Duration::from_secs(10);
-    while hook.mark_time_alias(Op::Serve, "systemId", "100042", typ, at).is_err() {
+    while hook.mark_time_alias(Op::Serve, "assetId", "100042", typ, at).is_err() {
         assert!(Instant::now() < deadline, "the alias list never arrived");
         thread::sleep(Duration::from_millis(20));
     }
     let before = hook.sender.counts().0;
-    assert_eq!(hook.mark_time_alias(Op::Serve, "systemId", "999999", typ, at), Err(UnknownAlias));
+    assert_eq!(hook.mark_time_alias(Op::Serve, "assetId", "999999", typ, at), Err(UnknownAlias));
     assert_eq!(hook.sender.counts().0, before);
     assert!(hook.flush());
 
     let spans = srv.spans();
     assert_eq!(spans.len(), 1);
-    let id = time_journey_id("test", "EMS0000042", typ, "2026-11-18T10:00:00Z");
+    let id = time_journey_id("test", "SN00000042", typ, "2026-11-18T10:00:00Z");
     assert_eq!(spans[0]["traceId"], id.as_str());
-    assert_eq!(attr(&spans[0], "hopwake.device.id")["stringValue"], "EMS0000042");
-    assert_eq!(attr(&spans[0], "hopwake.device.alias")["stringValue"], "systemId:100042");
+    assert_eq!(attr(&spans[0], "hopwake.device.id")["stringValue"], "SN00000042");
+    assert_eq!(attr(&spans[0], "hopwake.device.alias")["stringValue"], "assetId:100042");
     assert_eq!(attr(&spans[0], "hopwake.message.type")["stringValue"], typ);
     assert_eq!(attr(&spans[0], "hopwake.seq")["intValue"], "0");
 }
@@ -215,7 +215,7 @@ fn no_alias_list_means_unknown() {
     let mut c = config("http://127.0.0.1:1");
     c.aliases = Some("http://127.0.0.1:1".into());
     let hook = Hook::new(c).unwrap();
-    let r = hook.mark_time_alias(Op::Serve, "systemId", "100042", "", SystemTime::now());
+    let r = hook.mark_time_alias(Op::Serve, "assetId", "100042", "", SystemTime::now());
     assert_eq!(r, Err(UnknownAlias));
     assert_eq!(hook.sender.counts().0, 0);
 }
@@ -286,33 +286,33 @@ fn wait_for(what: &str, mut ok: impl FnMut() -> bool) {
     }
 }
 
-const SAMPLE: &str = r#"{"device_id":"EMS0000042","owner":{"email":"ops@example.org","site":"north"},"readings":[{"gps":"52.5,13.4","w":1200},{"gps":"52.6,13.5","w":800}],"power_w":2000}"#;
+const SAMPLE: &str = r#"{"device_id":"SN00000042","owner":{"email":"ops@example.org","site":"north"},"readings":[{"gps":"52.5,13.4","w":1200},{"gps":"52.6,13.5","w":800}],"power_w":2000}"#;
 
 #[test]
 fn payloads_go_only_with_watched_devices() {
     let srv = Server::start();
-    srv.watch(&["owner.email", "readings.gps"], &[("EMS0000042", 3600), ("EMS0000044", -3600)]);
+    srv.watch(&["owner.email", "readings.gps"], &[("SN00000042", 3600), ("SN00000044", -3600)]);
     let mut c = config(&srv.base);
     c.aliases = Some(srv.base.clone());
     let hook = Hook::new(c).unwrap();
-    wait_for("EMS0000042 never watched", || hook.watching("EMS0000042"));
-    assert!(!hook.watching("EMS0000043"), "a device not on the list");
-    assert!(!hook.watching("EMS0000044"), "a watch that has ended");
+    wait_for("SN00000042 never watched", || hook.watching("SN00000042"));
+    assert!(!hook.watching("SN00000043"), "a device not on the list");
+    assert!(!hook.watching("SN00000044"), "a watch that has ended");
 
     let at = SystemTime::UNIX_EPOCH + Duration::new(1_794_996_001, 250_000_000);
-    let typ = "ems.measurements.Measurement";
+    let typ = "telemetry.measurements.Measurement";
     let built = AtomicBool::new(false);
     let build = || {
         built.store(true, Ordering::SeqCst);
         SAMPLE.to_string()
     };
-    hook.mark_time_with_payload(Op::Store, "EMS0000042", typ, at, SAMPLE);
-    hook.mark_time_with_payload(Op::Store, "EMS0000043", typ, at, Payload::lazy(build));
-    hook.mark_time_with_payload(Op::Store, "EMS0000044", typ, at, Payload::lazy(build));
-    hook.mark_with_payload(Op::Store, "EMS0000042", 7, "[1, 2]"); // not an object: not sent
-    hook.mark_time(Op::Store, "EMS0000042", typ, at); // no payload given
+    hook.mark_time_with_payload(Op::Store, "SN00000042", typ, at, SAMPLE);
+    hook.mark_time_with_payload(Op::Store, "SN00000043", typ, at, Payload::lazy(build));
+    hook.mark_time_with_payload(Op::Store, "SN00000044", typ, at, Payload::lazy(build));
+    hook.mark_with_payload(Op::Store, "SN00000042", 7, "[1, 2]"); // not an object: not sent
+    hook.mark_time(Op::Store, "SN00000042", typ, at); // no payload given
     wait_for("the alias list never arrived", || {
-        hook.mark_time_alias_with_payload(Op::Serve, "systemId", "100042", typ, at, Payload::lazy(|| SAMPLE)).is_ok()
+        hook.mark_time_alias_with_payload(Op::Serve, "assetId", "100042", typ, at, Payload::lazy(|| SAMPLE)).is_ok()
     });
     assert!(!built.load(Ordering::SeqCst), "a payload was built for a device not watched");
     assert!(hook.flush());
@@ -329,12 +329,12 @@ fn payloads_go_only_with_watched_devices() {
     assert_eq!(
         got,
         [
-            ("EMS0000042", Some(want.clone())),
-            ("EMS0000043", None),
-            ("EMS0000044", None),
-            ("EMS0000042", None),
-            ("EMS0000042", None),
-            ("EMS0000042", Some(want)), // the alias resolved to a watched device
+            ("SN00000042", Some(want.clone())),
+            ("SN00000043", None),
+            ("SN00000044", None),
+            ("SN00000042", None),
+            ("SN00000042", None),
+            ("SN00000042", Some(want)), // the alias resolved to a watched device
         ]
     );
 }
@@ -342,12 +342,12 @@ fn payloads_go_only_with_watched_devices() {
 #[test]
 fn capture_list_is_followed_with_the_token() {
     let srv = Server::start();
-    srv.watch(&[], &[("EMS0000042", 3600)]);
+    srv.watch(&[], &[("SN00000042", 3600)]);
     let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
     let capture = Capture::follow(agent, &format!("{}/", srv.base), Some("s3cret".into()));
     let now = SystemTime::now;
-    wait_for("the capture list never arrived", || capture.watched("EMS0000042", now()).is_some());
-    assert!(capture.watched("EMS0000043", now()).is_none());
+    wait_for("the capture list never arrived", || capture.watched("SN00000042", now()).is_some());
+    assert!(capture.watched("SN00000043", now()).is_none());
 
     // A failed fetch keeps the copy the hook has.
     *srv.seen.capture.lock().unwrap() = None;
@@ -358,7 +358,7 @@ fn capture_list_is_followed_with_the_token() {
         thread::sleep(Duration::from_millis(50));
     }
     thread::sleep(Duration::from_millis(200));
-    assert!(capture.watched("EMS0000042", now()).is_some(), "a failed fetch dropped the list");
+    assert!(capture.watched("SN00000042", now()).is_some(), "a failed fetch dropped the list");
     capture.stop();
 
     let auth = srv.seen.capture_auth.lock().unwrap().clone();
@@ -372,11 +372,11 @@ fn nothing_is_watched_before_the_list_arrives() {
     c.aliases = Some("http://127.0.0.1:1".into());
     let hook = Hook::new(c).unwrap();
     thread::sleep(Duration::from_millis(100));
-    assert!(!hook.watching("EMS0000042"));
+    assert!(!hook.watching("SN00000042"));
     let called = AtomicBool::new(false);
     hook.mark_with_payload(
         Op::Store,
-        "EMS0000042",
+        "SN00000042",
         1,
         Payload::lazy(|| {
             called.store(true, Ordering::SeqCst);
@@ -386,7 +386,7 @@ fn nothing_is_watched_before_the_list_arrives() {
     assert!(!called.load(Ordering::SeqCst));
     // Without a journey service there is no list at all.
     let hook = Hook::new(config("http://127.0.0.1:1")).unwrap();
-    assert!(!hook.watching("EMS0000042"));
+    assert!(!hook.watching("SN00000042"));
 }
 
 #[test]

@@ -10,11 +10,11 @@ import java.util.Objects;
  *
  * <pre>
  * hook.markWindow(Window.of("delta", "100046", dayStart, dayEnd)
- *         .inputHop("hook:tsdb.stored").inputs(276).devices(List.of("systemId:100046"))
+ *         .inputHop("hook:series.stored").inputs(276).devices(List.of("assetId:100046"))
  *         .output("{\"total_kwh\":4.2}"));
  * </pre>
  *
- * <p>Devices may be named by an alias the job knows them by ({@code systemId:100046}); Hopwake
+ * <p>Devices may be named by an alias the job knows them by ({@code assetId:100046}); Hopwake
  * resolves it. Mark a window again when late readings change it: the newest mark counts.
  */
 public final class Window {
@@ -46,7 +46,7 @@ public final class Window {
         return new Window(op == null ? "" : op, Objects.requireNonNull(key), Objects.requireNonNull(start), Objects.requireNonNull(end), "", 0, List.of(), "");
     }
 
-    /** The hop its inputs were read at, such as {@code hook:tsdb.stored}. */
+    /** The hop its inputs were read at, such as {@code hook:series.stored}. */
     public Window inputHop(String hop) {
         return new Window(op, key, start, end, hop == null ? "" : hop, inputs, devices, output);
     }

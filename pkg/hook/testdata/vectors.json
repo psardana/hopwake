@@ -31,10 +31,10 @@
     },
     {
       "tenant": "conformance",
-      "device": "EMS0000042",
+      "device": "SN00000042",
       "boot": "",
       "seq": "1",
-      "id": "13f49cf62edd481fa90849eb75347ce8"
+      "id": "9ab716dde0957d194e50c42191ba658f"
     },
     {
       "tenant": "t",
@@ -54,103 +54,103 @@
   "time": [
     {
       "tenant": "conformance",
-      "device": "EMS0000042",
-      "type": "ems.measurements.Measurement",
+      "device": "SN00000042",
+      "type": "telemetry.measurements.Measurement",
       "unix_nanos": "1794996000000000000",
       "resolution": "s",
       "precision_ns": "0",
       "formatted": "2026-11-18T10:00:00Z",
-      "id": "f1148e58322508f4ec5687f196dfe3d0"
+      "id": "ae2767bbb6814867b2f2fae67da02bbf"
     },
     {
       "tenant": "conformance",
-      "device": "EMS0000042",
-      "type": "ems.measurements.Measurement",
+      "device": "SN00000042",
+      "type": "telemetry.measurements.Measurement",
       "unix_nanos": "1794996000750000000",
       "resolution": "ms",
       "precision_ns": "0",
       "formatted": "2026-11-18T10:00:00.75Z",
-      "id": "53d341691b9c58e005b7115836ab8a49"
+      "id": "d77959c928a98806b4c8218ca0f1d2c5"
     },
     {
       "tenant": "conformance",
-      "device": "EMS0000042",
-      "type": "ems.measurements.Measurement",
+      "device": "SN00000042",
+      "type": "telemetry.measurements.Measurement",
       "unix_nanos": "1794996000750000000",
       "resolution": "ms",
       "precision_ns": "1000000000",
       "formatted": "2026-11-18T10:00:00Z",
-      "id": "f1148e58322508f4ec5687f196dfe3d0"
+      "id": "ae2767bbb6814867b2f2fae67da02bbf"
     },
     {
       "tenant": "conformance",
-      "device": "EMS0000042",
-      "type": "ems.measurements.Measurement",
+      "device": "SN00000042",
+      "type": "telemetry.measurements.Measurement",
       "unix_nanos": "1794996000500000000",
       "resolution": "ms",
       "precision_ns": "0",
       "formatted": "2026-11-18T10:00:00.5Z",
-      "id": "2d4606745003439841185001158daf10"
+      "id": "b859dc71ed5eddc5a2d77184d643df02"
     },
     {
       "tenant": "conformance",
-      "device": "EMS0000042",
-      "type": "ems.measurements.Measurement",
+      "device": "SN00000042",
+      "type": "telemetry.measurements.Measurement",
       "unix_nanos": "1794996000120000000",
       "resolution": "ms",
       "precision_ns": "0",
       "formatted": "2026-11-18T10:00:00.12Z",
-      "id": "e82a5942924abb37b95c054a02ec2827"
+      "id": "8e94b5f169954860b4cdd6344fec54b5"
     },
     {
       "tenant": "conformance",
-      "device": "EMS0000042",
-      "type": "ems.measurements.Measurement",
+      "device": "SN00000042",
+      "type": "telemetry.measurements.Measurement",
       "unix_nanos": "1794996000123456000",
       "resolution": "us",
       "precision_ns": "0",
       "formatted": "2026-11-18T10:00:00.123456Z",
-      "id": "4926796f634c964cac1e5f4a4b705e38"
+      "id": "272bea56ffe876523fcff4250fb71f9e"
     },
     {
       "tenant": "conformance",
-      "device": "EMS0000042",
-      "type": "ems.measurements.Measurement",
+      "device": "SN00000042",
+      "type": "telemetry.measurements.Measurement",
       "unix_nanos": "1794996000123456000",
       "resolution": "us",
       "precision_ns": "1000000",
       "formatted": "2026-11-18T10:00:00.123Z",
-      "id": "35f772a2efc1b2f9d301e9e3c75e14f7"
+      "id": "f867dfe22f805a7cab96b40feb2f972d"
     },
     {
       "tenant": "conformance",
-      "device": "EMS0000042",
-      "type": "ems.measurements.Measurement",
+      "device": "SN00000042",
+      "type": "telemetry.measurements.Measurement",
       "unix_nanos": "1794996000123456789",
       "resolution": "ns",
       "precision_ns": "0",
       "formatted": "2026-11-18T10:00:00.123456789Z",
-      "id": "ad16627d33f81b512f6501df2f5ac325"
+      "id": "1a2166df67b7991931d82547a57e69ea"
     },
     {
       "tenant": "conformance",
-      "device": "EMS0000042",
-      "type": "ems.measurements.Measurement",
+      "device": "SN00000042",
+      "type": "telemetry.measurements.Measurement",
       "unix_nanos": "1794996059999000000",
       "resolution": "ms",
       "precision_ns": "60000000000",
       "formatted": "2026-11-18T10:00:00Z",
-      "id": "f1148e58322508f4ec5687f196dfe3d0"
+      "id": "ae2767bbb6814867b2f2fae67da02bbf"
     },
     {
       "tenant": "conformance",
-      "device": "EMS0000042",
-      "type": "ems.status.SystemStatus",
+      "device": "SN00000042",
+      "type": "telemetry.status.DeviceStatus",
       "unix_nanos": "1794996000000000000",
       "resolution": "s",
       "precision_ns": "1000000000",
       "formatted": "2026-11-18T10:00:00Z",
-      "id": "83508e961fc872ee22acf1e52751ffe2"
+      "id": "506e635b74c9a28ab9f5a2278fae61c3"
     },
     {
       "tenant": "conformance",
@@ -175,9 +175,9 @@
   ],
   "alias": [
     {
-      "kind": "systemId",
+      "kind": "assetId",
       "value": "100042",
-      "formatted": "systemId:100042"
+      "formatted": "assetId:100042"
     },
     {
       "kind": "vin",
@@ -187,13 +187,13 @@
   ],
   "redact": [
     {
-      "payload": "{\"device_id\":\"EMS0000042\",\"owner\":{\"email\":\"ops@example.org\",\"site\":\"north\"},\"readings\":[{\"gps\":\"52.5,13.4\",\"w\":1200},{\"gps\":\"52.6,13.5\",\"w\":800}],\"power_w\":2000}",
+      "payload": "{\"device_id\":\"SN00000042\",\"owner\":{\"email\":\"ops@example.org\",\"site\":\"north\"},\"readings\":[{\"gps\":\"52.5,13.4\",\"w\":1200},{\"gps\":\"52.6,13.5\",\"w\":800}],\"power_w\":2000}",
       "redact": [
         "owner.email",
         "readings.gps"
       ],
       "want": {
-        "device_id": "EMS0000042",
+        "device_id": "SN00000042",
         "owner": {
           "email": "‹redacted›",
           "site": "north"

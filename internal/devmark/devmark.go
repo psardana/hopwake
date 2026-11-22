@@ -6,7 +6,7 @@
 // A message holds one or more marks, so a device that was offline can send
 // what it kept in one go:
 //
-//	{"v":1,"marks":[{"hop":"ems.sent","op":"send","type":"ems.measurements.Measurement","time":1763460000750,"at":1763460000900}],"dropped":0}
+//	{"v":1,"marks":[{"hop":"device.sent","op":"send","type":"telemetry.measurements.Measurement","time":1763460000750,"at":1763460000900}],"dropped":0}
 //
 // time is the reading's own time and at when the device did it, both in
 // Unix milliseconds; a reading with a sequence number gives seq (and boot)
@@ -28,7 +28,7 @@ import (
 
 // Mark is one mark in a message.
 type Mark struct {
-	Hop  string      `json:"hop"` // the device source's match, e.g. "ems.sent"
+	Hop  string      `json:"hop"` // the device source's match, e.g. "device.sent"
 	Op   string      `json:"op"`  // "send" or "store"
 	Type string      `json:"type,omitempty"`
 	Time *int64      `json:"time,omitempty"` // the reading's own time, Unix ms

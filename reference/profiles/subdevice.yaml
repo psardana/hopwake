@@ -1,10 +1,10 @@
-# A device behind a gateway: an inverter, battery or wallbox behind an
-# energy controller, a sensor behind a Sparkplug edge node or a smart-home
+# A device behind a gateway: an inverter, battery or meter behind an
+# energy device, a sensor behind a Sparkplug edge node or a smart-home
 # hub. It reports only through its gateway, whose profile says on which
 # channel and where each reading names it:
 #
 #   channels:
-#     wallbox: {every: 10s, child: {id_field: status.serial, profile: subdevice}}
+#     meter: {every: 10s, child: {id_field: status.serial, profile: subdevice}}
 #
 # A child is judged on its own on that channel, at the channel's cadence;
 # when its gateway is silent, it says so.

@@ -86,7 +86,7 @@ type Event struct {
 	Reason      string // why a reading was rejected or failed (op drop or error)
 	Payload     string // the redacted payload, for watched devices only
 	MessageType string // the message's type, for sources that name one
-	Alias       string // another name of the device at this hop, "kind:value", e.g. "systemId:100042"
+	Alias       string // another name of the device at this hop, "kind:value", e.g. "assetId:100042"
 	Child       string // the device behind this gateway the reading is about, if any
 	SchemaRef   string // the registry schema the payload used, e.g. "readings-value v2 (id 7)"
 }

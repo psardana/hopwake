@@ -1,0 +1,11 @@
+# The type router reads device.all and routes by MessageType into a topic
+# per kind: status changes and meter values.
+routing:
+  listener-topics:
+    - device.all
+  consumer-mapping:
+    telemetry:
+      status:
+        - device.status
+      meter:
+        - device.meter

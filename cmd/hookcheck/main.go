@@ -58,21 +58,21 @@ type expected struct {
 const (
 	tenant  = "conformance"
 	hopName = "hook:conformance.check"
-	msgType = "ems.measurements.Measurement"
+	msgType = "telemetry.measurements.Measurement"
 )
 
 // The payload sample of step 9 (ADR 0035): the hook is told to watch
-// EMS0000042 and to redact two fields, and must send the payload of that
-// device redacted, and none for EMS0000043.
+// SN00000042 and to redact two fields, and must send the payload of that
+// device redacted, and none for SN00000043.
 const (
-	samplePayload = `{"device_id":"EMS0000042","owner":{"email":"ops@example.org","site":"north"},"readings":[{"gps":"52.5,13.4","w":1200},{"gps":"52.6,13.5","w":800}],"power_w":2000}`
-	sampleWant    = `{"device_id":"EMS0000042","owner":{"email":"‹redacted›","site":"north"},"readings":[{"gps":"‹redacted›","w":1200},{"gps":"‹redacted›","w":800}],"power_w":2000}`
+	samplePayload = `{"device_id":"SN00000042","owner":{"email":"ops@example.org","site":"north"},"readings":[{"gps":"52.5,13.4","w":1200},{"gps":"52.6,13.5","w":800}],"power_w":2000}`
+	sampleWant    = `{"device_id":"SN00000042","owner":{"email":"‹redacted›","site":"north"},"readings":[{"gps":"‹redacted›","w":1200},{"gps":"‹redacted›","w":800}],"power_w":2000}`
 )
 
 // window is the conformance script's step 10, for hooks that mark aggregated
 // outputs (-windows).
 func window() expected {
-	return expected{what: "10 mark window delta 100042, 276 readings from systemId:100042", window: true, attrs: map[string]string{
+	return expected{what: "10 mark window delta 100042, 276 readings from assetId:100042", window: true, attrs: map[string]string{
 		"hopwake.schema":              "window/v1",
 		"hopwake.tenant":              tenant,
 		"hopwake.hop":                 hopName,
@@ -81,10 +81,10 @@ func window() expected {
 		"hopwake.window.key":          "100042",
 		"hopwake.window.start":        "2026-11-18T00:00:00Z",
 		"hopwake.window.end":          "2026-11-19T00:00:00Z",
-		"hopwake.window.input_hop":    "hook:tsdb.stored",
+		"hopwake.window.input_hop":    "hook:series.stored",
 		"hopwake.window.inputs":       "276",
 		"hopwake.window.device_count": "1",
-		"hopwake.window.devices":      "systemId:100042",
+		"hopwake.window.devices":      "assetId:100042",
 		"hopwake.window.output":       `{"total_kwh":4.2}`,
 	}}
 }
@@ -93,7 +93,7 @@ func window() expected {
 func script() []expected {
 	at := time.Date(2026, 11, 18, 10, 0, 0, 750_000_000, time.UTC)
 	t := journey.FormatTime(at, time.Second)
-	timeID := journey.TimeID(tenant, "EMS0000042", msgType, t)
+	timeID := journey.TimeID(tenant, "SN00000042", msgType, t)
 	common := func(id, device, op, seq string) map[string]string {
 		return map[string]string{
 			"hopwake.schema":      "hop/v1",
@@ -117,11 +117,11 @@ func script() []expected {
 		{what: "1 mark store dev-00042 seq 1683", attrs: common(journey.ID(tenant, "dev-00042", 1683), "dev-00042", "store", "1683")},
 		{what: "2 mark store dev-00042 boot 7 seq 12", attrs: common(journey.BootID(tenant, "dev-00042", "7", 12), "dev-00042", "store", "12")},
 		{what: "3 mark serve dev-00042 seq 1683 (sent once, though marked twice)", attrs: common(journey.ID(tenant, "dev-00042", 1683), "dev-00042", "serve", "1683")},
-		{what: "5 mark store EMS0000042 by type and time", attrs: with(common(timeID, "EMS0000042", "store", "0"), "hopwake.message.type", msgType)},
-		{what: "6 teach systemId 100042 = EMS0000042", attrs: with(common(timeID, "EMS0000042", "store", "0"), "hopwake.message.type", msgType, "hopwake.device.alias", "systemId:100042")},
-		{what: "7 mark serve by alias systemId 100042", attrs: with(common(timeID, "EMS0000042", "serve", "0"), "hopwake.message.type", msgType, "hopwake.device.alias", "systemId:100042")},
-		{what: "9 mark store EMS0000042 with its payload, watched: sent redacted", attrs: with(common(sampleID("EMS0000042"), "EMS0000042", "store", "0"), "hopwake.message.type", msgType, "hopwake.payload", sampleWant)},
-		{what: "9 mark store EMS0000043 with a payload, not watched: no payload", attrs: with(common(sampleID("EMS0000043"), "EMS0000043", "store", "0"), "hopwake.message.type", msgType)},
+		{what: "5 mark store SN00000042 by type and time", attrs: with(common(timeID, "SN00000042", "store", "0"), "hopwake.message.type", msgType)},
+		{what: "6 teach assetId 100042 = SN00000042", attrs: with(common(timeID, "SN00000042", "store", "0"), "hopwake.message.type", msgType, "hopwake.device.alias", "assetId:100042")},
+		{what: "7 mark serve by alias assetId 100042", attrs: with(common(timeID, "SN00000042", "serve", "0"), "hopwake.message.type", msgType, "hopwake.device.alias", "assetId:100042")},
+		{what: "9 mark store SN00000042 with its payload, watched: sent redacted", attrs: with(common(sampleID("SN00000042"), "SN00000042", "store", "0"), "hopwake.message.type", msgType, "hopwake.payload", sampleWant)},
+		{what: "9 mark store SN00000043 with a payload, not watched: no payload", attrs: with(common(sampleID("SN00000043"), "SN00000043", "store", "0"), "hopwake.message.type", msgType)},
 	}
 }
 
@@ -166,12 +166,12 @@ func main() {
 	})
 	mux.HandleFunc("GET /api/aliases", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`[{"kind":"systemId","value":"100042","device":"EMS0000042"}]`))
+		_, _ = w.Write([]byte(`[{"kind":"assetId","value":"100042","device":"SN00000042"}]`))
 	})
 	mux.HandleFunc("GET /api/capture", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		until := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
-		_, _ = w.Write([]byte(`{"redact":["owner.email","readings.gps"],"watches":[{"device":"EMS0000042","until":"` + until + `"}]}`))
+		_, _ = w.Write([]byte(`{"redact":["owner.email","readings.gps"],"watches":[{"device":"SN00000042","until":"` + until + `"}]}`))
 	})
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {

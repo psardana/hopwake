@@ -1,5 +1,5 @@
 // Package alias resolves other names a device goes by further down a
-// pipeline, such as a system ID that replaces the device serial in a store,
+// pipeline, such as an asset ID that replaces the device serial in a store,
 // back to the device. Hopwake learns each pair at the hop that knows both;
 // a Resolver keeps a copy of that list from the journey service.
 package alias
@@ -16,7 +16,7 @@ import (
 
 // Pair is one alias of a device.
 type Pair struct {
-	Kind   string `json:"kind"`  // e.g. "systemId"
+	Kind   string `json:"kind"`  // e.g. "assetId"
 	Value  string `json:"value"` // e.g. "100042"
 	Device string `json:"device"`
 }

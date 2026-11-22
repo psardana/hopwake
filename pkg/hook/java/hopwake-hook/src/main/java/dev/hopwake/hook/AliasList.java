@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
-/** The pairs Hopwake learned, such as which system ID stands for which device, refreshed every 5 s. */
+/** The pairs Hopwake learned, such as which asset ID stands for which device, refreshed every 5 s. */
 final class AliasList {
     private final URI uri;
     private final String token;

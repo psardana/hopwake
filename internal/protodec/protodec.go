@@ -220,7 +220,7 @@ func reason(err error, md protoreflect.MessageDescriptor) string {
 	s := strings.TrimPrefix(err.Error(), "proto: ")
 	s = strings.TrimPrefix(s, "proto: ")
 	if strings.HasPrefix(s, "required field ") {
-		// "required field ems.x.BasicMeasurement.measurement_time not set"
+		// "required field telemetry.x.BasicMeasurement.measurement_time not set"
 		name := strings.TrimSuffix(strings.TrimPrefix(s, "required field "), " not set")
 		name = name[strings.LastIndex(name, ".")+1:]
 		return "required field " + name + " not set"

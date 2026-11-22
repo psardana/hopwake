@@ -2,7 +2,7 @@
 
 A tap watches MQTT and Kafka from the outside. Some hops cannot be watched
 that way: a service writing a reading to a database, an API serving it, an
-app proxy passing it on. At those hops the service marks the reading itself
+dashboard API passing it on. At those hops the service marks the reading itself
 with a **hook**.
 
 A hook sends the same hop events a tap does, keyed by the same journey ID, so
@@ -27,11 +27,11 @@ make sure they do.
 A hook is made for one hop, then marks readings as they pass:
 
 ```
-hook = Hook(tenant: "fleet", hop: "hook:lvc.stored")
+hook = Hook(tenant: "fleet", hop: "hook:latest.stored")
 hook.mark(store, device, seq)                     # readings with a sequence number
 hook.markTime(store, device, messageType, time)   # readings known by type and time
-hook.markTimeTeach(store, device, "systemId", "100042", messageType, time)
-hook.markTimeAlias(serve, "systemId", "100042", messageType, time)
+hook.markTimeTeach(store, device, "assetId", "100042", messageType, time)
+hook.markTimeAlias(serve, "assetId", "100042", messageType, time)
 hook.close()
 ```
 
@@ -45,7 +45,7 @@ hook.close()
   device, message type and the time the device gave them, exactly as a tap
   finds them (`time_field` in the rules file).
 - `markTimeTeach` is for the hop that knows both the device and another name
-  it goes by further down, such as the system ID a store keys it by. Hopwake
+  it goes by further down, such as the asset ID a store keys it by. Hopwake
   learns the pair from this mark.
 - `markTimeAlias` is for hops that know only that other name. The hook looks
   the device up in the pairs Hopwake learned. When the pair is not known yet,
@@ -85,7 +85,7 @@ A job that aggregates readings (hourly or daily totals, medians per site) marks 
 ```go
 hk.MarkWindow(ctx, hook.Window{
     Op: "delta", Key: "100046", Start: day, End: day.AddDate(0, 0, 1),
-    InputHop: "hook:tsdb.stored", Inputs: 276, Devices: []string{"systemId:100046"},
+    InputHop: "hook:series.stored", Inputs: 276, Devices: []string{"assetId:100046"},
     Output: `{"houseConsumptionKwh": 4.2}`,
 })
 ```
@@ -158,10 +158,10 @@ produce the finer vectors; they skip them.
 
 ### Aliases
 
-An alias travels as `kind:value`, for example `systemId:100042`.
+An alias travels as `kind:value`, for example `assetId:100042`.
 
 The alias list is `GET {aliases}/api/aliases`, a JSON array of
-`{"kind": "systemId", "value": "100042", "device": "EMS0000042"}`. A hook
+`{"kind": "assetId", "value": "100042", "device": "SN00000042"}`. A hook
 fetches it when it starts and every 5 seconds after, replacing its copy
 each time. A failed fetch keeps the copy it has.
 
@@ -170,7 +170,7 @@ each time. A failed fetch keeps the copy it has.
 The capture list is `GET {aliases}/api/capture`:
 
 ```json
-{"redact": ["owner.email", "readings.gps"], "watches": [{"device": "EMS0000042", "until": "2026-11-20T15:00:00Z"}]}
+{"redact": ["owner.email", "readings.gps"], "watches": [{"device": "SN00000042", "until": "2026-11-20T15:00:00Z"}]}
 ```
 
 A hook fetches it with its token when it starts and every 5 seconds after,
@@ -268,7 +268,7 @@ Two checks, both run by `scripts/check-hooks.sh`:
    `HOPWAKE_TIME_PRECISION=1s`, `HOPWAKE_TENANT=conformance` and
    `HOPWAKE_HOP=hook:conformance.check` set, then compares the spans that
    arrived with the script below. Anything missing, extra or different fails.
-   Its capture list watches `EMS0000042` and redacts `owner.email` and
+   Its capture list watches `SN00000042` and redacts `owner.email` and
    `readings.gps`.
 
 ### The conformance script
@@ -280,24 +280,24 @@ Each hook has a small program that does exactly this, with service name
 2. `markBoot(store, "dev-00042", "7", 12)`
 3. `mark(serve, "dev-00042", 1683)`
 4. `mark(serve, "dev-00042", 1683)` again: must not be sent
-5. `markTime(store, "EMS0000042", "ems.measurements.Measurement", 2026-11-18T10:00:00.750Z)`
-6. `markTimeTeach(store, "EMS0000042", "systemId", "100042", same type, same time)`
-7. `markTimeAlias(serve, "systemId", "100042", same type, same time)`, retried
+5. `markTime(store, "SN00000042", "telemetry.measurements.Measurement", 2026-11-18T10:00:00.750Z)`
+6. `markTimeTeach(store, "SN00000042", "assetId", "100042", same type, same time)`
+7. `markTimeAlias(serve, "assetId", "100042", same type, same time)`, retried
    until the alias list has arrived (up to 15 seconds)
-8. `markTimeAlias(serve, "systemId", "999999", same type, same time)` must
+8. `markTimeAlias(serve, "assetId", "999999", same type, same time)` must
    say unknown and send nothing; the program fails if it does not
-9. Wait until `watching("EMS0000042")` (up to 15 seconds); `watching("EMS0000043")`
+9. Wait until `watching("SN00000042")` (up to 15 seconds); `watching("SN00000043")`
    must be false. Then, at 2026-11-18T10:00:01.250Z:
-   - `markTime(store, "EMS0000042", same type, that time, payload)` with the
-     payload `{"device_id":"EMS0000042","owner":{"email":"ops@example.org","site":"north"},"readings":[{"gps":"52.5,13.4","w":1200},{"gps":"52.6,13.5","w":800}],"power_w":2000}`:
+   - `markTime(store, "SN00000042", same type, that time, payload)` with the
+     payload `{"device_id":"SN00000042","owner":{"email":"ops@example.org","site":"north"},"readings":[{"gps":"52.5,13.4","w":1200},{"gps":"52.6,13.5","w":800}],"power_w":2000}`:
      sent with it redacted;
-   - `markTime(store, "EMS0000043", same type, that time, payload)`, the
+   - `markTime(store, "SN00000043", same type, that time, payload)`, the
      payload given as a function where the hook takes one, which must not be
      called: sent without a payload.
 10. Hooks that mark aggregated outputs (Go, Java, Python so far; `hookcheck
    -windows`): `markWindow(op "delta", key "100042", 2026-11-18T00:00:00Z to
-   2026-11-19T00:00:00Z, input hop "hook:tsdb.stored", 276 inputs, devices
-   ["systemId:100042"], output {"total_kwh":4.2})`
+   2026-11-19T00:00:00Z, input hop "hook:series.stored", 276 inputs, devices
+   ["assetId:100042"], output {"total_kwh":4.2})`
 11. `close()`
 
 ## Device marks

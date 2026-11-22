@@ -21,7 +21,7 @@ public final class HookConfig {
     private HookConfig() {
     }
 
-    /** A configuration for one hop, such as "hook:lvc.stored". */
+    /** A configuration for one hop, such as "hook:latest.stored". */
     public static HookConfig forHop(String hop) {
         HookConfig c = new HookConfig();
         c.hop = hop;

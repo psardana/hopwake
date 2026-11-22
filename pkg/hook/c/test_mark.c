@@ -28,11 +28,11 @@ static void one_time_mark(void) {
     char buf[512];
     size_t n;
     hw_queue_init(&q, slots, 4);
-    EXPECT(hw_mark_time(&q, "ems.sent", HW_SEND, "ems.measurements.Measurement", 1763460000750LL, 1763460000900LL) == HW_OK);
+    EXPECT(hw_mark_time(&q, "device.sent", HW_SEND, "telemetry.measurements.Measurement", 1763460000750LL, 1763460000900LL) == HW_OK);
     size_t len = hw_encode(&q, buf, sizeof buf, &n);
     EXPECT(n == 1);
     EXPECT(len == strlen(buf));
-    EXPECT_STR(buf, "{\"v\":1,\"marks\":[{\"hop\":\"ems.sent\",\"op\":\"send\",\"type\":\"ems.measurements.Measurement\",\"time\":1763460000750,\"at\":1763460000900}]}");
+    EXPECT_STR(buf, "{\"v\":1,\"marks\":[{\"hop\":\"device.sent\",\"op\":\"send\",\"type\":\"telemetry.measurements.Measurement\",\"time\":1763460000750,\"at\":1763460000900}]}");
     EXPECT(hw_queue_len(&q) == 1); /* kept until committed */
     hw_commit(&q, n);
     EXPECT(hw_queue_len(&q) == 0);
@@ -83,7 +83,7 @@ static void a_small_buffer_takes_what_fits(void) {
     size_t n, total = 0, messages = 0;
     hw_queue_init(&q, slots, 8);
     for (int i = 0; i < 5; i++) {
-        hw_mark_seq(&q, "ems.sent", HW_SEND, (uint64_t)(1000 + i), "", 0);
+        hw_mark_seq(&q, "device.sent", HW_SEND, (uint64_t)(1000 + i), "", 0);
     }
     while (hw_encode(&q, buf, sizeof buf, &n) > 0) {
         EXPECT(n >= 1 && strlen(buf) < sizeof buf);
@@ -95,7 +95,7 @@ static void a_small_buffer_takes_what_fits(void) {
     EXPECT(total == 5);
     EXPECT(messages >= 2);
     /* not even one mark fits: nothing is written and nothing is lost */
-    hw_mark_seq(&q, "ems.sent", HW_SEND, 1, "", 0);
+    hw_mark_seq(&q, "device.sent", HW_SEND, 1, "", 0);
     EXPECT(hw_encode(&q, buf, 20, &n) == 0 && n == 0 && buf[0] == '\0');
     EXPECT(hw_queue_len(&q) == 1);
 }
@@ -107,7 +107,7 @@ static void strings_that_do_not_fit(void) {
     memset(longtype, 'x', sizeof longtype - 1);
     longtype[sizeof longtype - 1] = '\0';
     hw_queue_init(&q, slots, 2);
-    EXPECT(hw_mark_time(&q, "ems.sent", HW_SEND, longtype, 1, 0) == HW_TOO_LONG);
+    EXPECT(hw_mark_time(&q, "device.sent", HW_SEND, longtype, 1, 0) == HW_TOO_LONG);
     EXPECT(hw_mark_time(&q, "", HW_SEND, "t", 1, 0) == HW_TOO_LONG);
     EXPECT(hw_mark_seq(&q, NULL, HW_SEND, 1, "", 0) == HW_TOO_LONG);
     EXPECT(hw_queue_len(&q) == 0);
@@ -115,9 +115,9 @@ static void strings_that_do_not_fit(void) {
 
 static void topics(void) {
     char t[64];
-    EXPECT(hw_topic(t, sizeof t, "fleet/{device}/from/hopwake", "EMS0000042") == 29);
-    EXPECT_STR(t, "fleet/EMS0000042/from/hopwake");
-    EXPECT(hw_topic(t, 10, "fleet/{device}/from/hopwake", "EMS0000042") == -1);
+    EXPECT(hw_topic(t, sizeof t, "fleet/{device}/from/hopwake", "SN00000042") == 29);
+    EXPECT_STR(t, "fleet/SN00000042/from/hopwake");
+    EXPECT(hw_topic(t, 10, "fleet/{device}/from/hopwake", "SN00000042") == -1);
     EXPECT(hw_topic(t, sizeof t, "no/device/here", "x") == -1);
     EXPECT(hw_topic(t, sizeof t, "{device}/{device}", "x") == -1);
 }

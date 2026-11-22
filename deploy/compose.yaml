@@ -152,7 +152,7 @@ services:
       HOPWAKE_PUBLIC_URL: ${HOPWAKE_PUBLIC_URL:-http://localhost:8090}
       HOPWAKE_SESSION_KEY: ${HOPWAKE_SESSION_KEY:-bG9jYWwtdGVzdC1zZXNzaW9uLWtleS0zMi1ieXRlcyE=}
       # Where a project's alerts go when its rules send them to a webhook
-      # (ADR 0034); the energy-storage scenario's stand-in by default.
+      # (ADR 0034); the mqtt-kafka scenario's stand-in by default.
       HOPWAKE_ALERT_WEBHOOK_URL: ${HOPWAKE_ALERT_WEBHOOK_URL:-http://webhook-sink:8099/hook}
       # How long the store keeps hop events (and the longest window the view
       # offers), and the raw spans they are copied from.

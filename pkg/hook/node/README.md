@@ -14,14 +14,14 @@ Node, compile it with `tsc` first.
 ```ts
 import { Hook } from './hopwake-hook.ts';
 
-const hook = new Hook({ tenant: 'fleet', hop: 'hook:lvc.stored' });
+const hook = new Hook({ tenant: 'fleet', hop: 'hook:latest.stored' });
 
 hook.mark('store', device, seq);                        // readings with a sequence number
 hook.markBoot('store', device, boot, seq);              // ... and a boot counter
 hook.markTime('store', device, messageType, time);      // readings known by type and time
-hook.markTimeTeach('store', device, 'systemId', '100042', messageType, time);
-if (!hook.markTimeAlias('serve', 'systemId', '100042', messageType, time)) {
-  // Hopwake has not learned this system ID yet; nothing was marked.
+hook.markTimeTeach('store', device, 'assetId', '100042', messageType, time);
+if (!hook.markTimeAlias('serve', 'assetId', '100042', messageType, time)) {
+  // Hopwake has not learned this asset ID yet; nothing was marked.
 }
 
 await hook.close(); // sends what is queued, waiting at most 5 seconds

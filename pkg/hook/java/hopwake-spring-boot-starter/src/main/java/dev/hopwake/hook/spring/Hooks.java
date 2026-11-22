@@ -13,7 +13,7 @@ import org.springframework.beans.factory.DisposableBean;
  *
  * <pre>
  * private final Hook stored;
- * MyService(Hooks hooks) { this.stored = hooks.hook("hook:lvc.stored"); }
+ * MyService(Hooks hooks) { this.stored = hooks.hook("hook:latest.stored"); }
  * </pre>
  */
 public class Hooks implements DisposableBean {

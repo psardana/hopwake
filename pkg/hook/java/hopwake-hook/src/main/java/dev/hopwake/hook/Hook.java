@@ -24,8 +24,8 @@ import java.util.function.Supplier;
  * such as a database write or an HTTP response.
  *
  * <pre>
- * Hook stored = Hook.create(HookConfig.forHop("hook:lvc.stored").tenant("fleet"));
- * stored.markTime(Op.STORE, serial, "ems.measurements.Measurement", measurementTime);
+ * Hook stored = Hook.create(HookConfig.forHop("hook:latest.stored").tenant("fleet"));
+ * stored.markTime(Op.STORE, serial, "telemetry.measurements.Measurement", measurementTime);
  * </pre>
  *
  * <p>Marks are hop events, sent as OTLP/JSON spans with the journey ID a tap derives for the same
@@ -125,7 +125,7 @@ public final class Hook implements AutoCloseable {
 
     /**
      * {@link #markTime} at a hop that knows both the device and another name it goes by further
-     * down, such as the system ID a store keys it by. Hopwake learns the pair from this mark.
+     * down, such as the asset ID a store keys it by. Hopwake learns the pair from this mark.
      */
     public void markTimeTeach(Op op, String device, String aliasKind, String aliasValue, String messageType, Instant at) {
         markTimeTeach(op, device, aliasKind, aliasValue, messageType, at, null);

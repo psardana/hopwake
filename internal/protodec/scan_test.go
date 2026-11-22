@@ -20,7 +20,7 @@ message Group {
 message Measurement {
   required google.protobuf.Timestamp measured_at = 1;
   optional string serial = 2;
-  optional uint64 system_id = 3;
+  optional uint64 asset_id = 3;
   optional int32 offset = 4;
   optional bool on_grid = 5;
   optional bytes raw = 6;
@@ -32,7 +32,7 @@ message Measurement {
 }
 `
 
-const doc = `{"measured_at": "2026-11-19T10:00:00.250Z", "serial": "EMS0000042", "system_id": 100042,
+const doc = `{"measured_at": "2026-11-19T10:00:00.250Z", "serial": "SN00000042", "asset_id": 100042,
  "offset": -7, "on_grid": true, "raw": "AQID", "counter": 18446744073709551615, "delta": -3,
  "main": {"at": "2026-11-19T10:00:01Z", "home_wh": 12.5, "cell_v": 3.3, "current_a": -8, "state": "RUNNING"},
  "cells": [{"home_wh": 1}]}`
@@ -67,7 +67,7 @@ func TestScanAgreesWithDecode(t *testing.T) {
 		}
 		return cur, true
 	}
-	paths := []string{"serial", "system_id", "offset", "on_grid", "raw", "counter", "delta",
+	paths := []string{"serial", "asset_id", "offset", "on_grid", "raw", "counter", "delta",
 		"main.home_wh", "main.cell_v", "main.current_a", "main.state"}
 	got, err := d.Scan("bench.v1.Measurement", bin, paths...)
 	if err != nil {

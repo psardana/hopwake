@@ -25,10 +25,10 @@ func TestDeviceMarksFromC(t *testing.T) {
 	}
 	// A queue of 3 for 4 marks: the oldest is dropped, and the message says so.
 	out, err := exec.Command(filepath.Join(dir, "build/emit"), "3",
-		"time", "ems.sent", "send", "ems.measurements.Measurement", "1763460000250", "1763460000300",
-		"time", "ems.sent", "send", "ems.measurements.Measurement", "1763460000750", "1763460000900",
+		"time", "device.sent", "send", "telemetry.measurements.Measurement", "1763460000250", "1763460000300",
+		"time", "device.sent", "send", "telemetry.measurements.Measurement", "1763460000750", "1763460000900",
 		"seq", "meter.sent", "store", "18446744073709551615", "7", "0",
-		"time", "ems.sent", "send", "", "1763460002000", "0",
+		"time", "device.sent", "send", "", "1763460002000", "0",
 	).Output()
 	if err != nil {
 		t.Fatal(err)
@@ -47,12 +47,12 @@ func TestDeviceMarksFromC(t *testing.T) {
 	}
 	recv := time.UnixMilli(1763460003000)
 	want := []string{
-		journey.TimeID("fleet", "EMS0000042", "ems.measurements.Measurement", "2025-11-18T10:00:00Z"),
-		journey.BootID("fleet", "EMS0000042", "7", 18446744073709551615),
-		journey.TimeID("fleet", "EMS0000042", "", "2025-11-18T10:00:02Z"),
+		journey.TimeID("fleet", "SN00000042", "telemetry.measurements.Measurement", "2025-11-18T10:00:00Z"),
+		journey.BootID("fleet", "SN00000042", "7", 18446744073709551615),
+		journey.TimeID("fleet", "SN00000042", "", "2025-11-18T10:00:02Z"),
 	}
 	for i, m := range msgs[0].Marks {
-		e, err := m.Event("fleet", "EMS0000042", "device:"+m.Hop, time.Second, recv)
+		e, err := m.Event("fleet", "SN00000042", "device:"+m.Hop, time.Second, recv)
 		if err != nil {
 			t.Fatal(err)
 		}

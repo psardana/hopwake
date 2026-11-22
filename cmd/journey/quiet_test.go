@@ -10,7 +10,7 @@ import (
 func TestQuietSince(t *testing.T) {
 	now := time.Date(2026, 11, 19, 12, 56, 0, 0, time.UTC)
 	last := now.Add(-3 * time.Minute)
-	js := []verdict.Journey{{First: last, Hops: []verdict.HopTime{{Hop: "mqtt", At: last}, {Hop: "wallbox", At: last.Add(17 * time.Millisecond)}}}}
+	js := []verdict.Journey{{First: last, Hops: []verdict.HopTime{{Hop: "mqtt", At: last}, {Hop: "meter", At: last.Add(17 * time.Millisecond)}}}}
 	ok := verdict.Verdict{State: verdict.OK}
 
 	// Every reading in the window arrived, then nothing for three minutes.
