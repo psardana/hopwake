@@ -209,3 +209,88 @@ func TestUnreadableReadingsSayWhereAndWhy(t *testing.T) {
 		t.Fatalf("%+v", v)
 	}
 }
+
+// edgeRoute: a gateway keeps readings while its uplink is down, up to an hour.
+var edgeRoute = []string{"device:edge.kept", "mqtt:sites/+/up", "hook:store.stored"}
+var edgeHolds = map[string]time.Duration{"device:edge.kept": time.Hour}
+
+// edgeJourney is one reading kept at the gateway at first, going on after
+// wait (none: it never left), newest first by first.
+func edgeJourney(first time.Time, wait time.Duration, left bool) Journey {
+	j := Journey{ID: "j", First: first, Hops: []HopTime{{Hop: edgeRoute[0], At: first}}}
+	if left {
+		j.Hops = append(j.Hops, HopTime{Hop: edgeRoute[1], At: first.Add(wait)}, HopTime{Hop: edgeRoute[2], At: first.Add(wait + 5*time.Millisecond)})
+	}
+	return j
+}
+
+func TestHeldAtAHopThatKeepsReadings(t *testing.T) {
+	var js []Journey
+	for i := 0; i < 5; i++ { // kept for the last minutes, not gone on yet
+		js = append(js, edgeJourney(now.Add(-time.Duration(30+i*60)*time.Second), 0, false))
+	}
+	js = append(js, edgeJourney(now.Add(-10*time.Minute), 10*time.Millisecond, true))
+	v := Judge("sensor-05", edgeRoute, edgeHolds, js, now, 15*time.Second, nil)
+	if v.State != Held || v.Missing != 5 || v.StoppedAfter != edgeRoute[0] || v.NotReached != edgeRoute[1] || v.HoldsFor != time.Hour {
+		t.Fatalf("%+v", v)
+	}
+	if !strings.Contains(v.Sentence, "held at device:edge.kept. 5 readings since") || !strings.Contains(v.Sentence, "up to 1h0m0s") {
+		t.Fatal(v.Sentence)
+	}
+	// Without the holding time, the same readings are a stop.
+	if v := Decide("sensor-05", edgeRoute, js, now, 15*time.Second, nil); v.State != Stopped {
+		t.Fatalf("%+v", v)
+	}
+}
+
+func TestReadingsThatWaitedAreLateNotLost(t *testing.T) {
+	var js []Journey
+	for i := 0; i < 3; i++ { // the newest went straight on
+		js = append(js, edgeJourney(now.Add(-time.Duration(20+i)*time.Second), 10*time.Millisecond, true))
+	}
+	for i := 0; i < 4; i++ { // these waited at the gateway, then went on
+		js = append(js, edgeJourney(now.Add(-time.Duration(5+i)*time.Minute), time.Duration(4-i)*time.Minute+30*time.Second, true))
+	}
+	v := Judge("sensor-06", edgeRoute, edgeHolds, js, now, 15*time.Second, nil)
+	if v.State != OK || v.Late != 4 || v.LateMax != 4*time.Minute+30*time.Second || v.LateAt != edgeRoute[0] || v.Lost != 0 {
+		t.Fatalf("%+v", v)
+	}
+	if !strings.Contains(v.Sentence, "4 readings arrived late, after waiting up to 4m30s at device:edge.kept.") {
+		t.Fatal(v.Sentence)
+	}
+}
+
+func TestKeptReadingsThatNeverWentOnAreLost(t *testing.T) {
+	var js []Journey
+	for i := 0; i < 3; i++ {
+		js = append(js, edgeJourney(now.Add(-time.Duration(20+i)*time.Second), 10*time.Millisecond, true))
+	}
+	for i := 0; i < 2; i++ { // kept 2 hours ago and never sent: the gateway threw them away
+		js = append(js, edgeJourney(now.Add(-2*time.Hour-time.Duration(i)*time.Second), 0, false))
+	}
+	v := Judge("sensor-11", edgeRoute, edgeHolds, js, now, 15*time.Second, nil)
+	if v.State != OK || v.Lost != 2 || v.LostAt != edgeRoute[0] || !strings.Contains(v.Sentence, "2 readings kept at device:edge.kept since") {
+		t.Fatalf("%+v", v)
+	}
+}
+
+func TestQuickHeld(t *testing.T) {
+	last := map[string]time.Time{edgeRoute[0]: now.Add(-5 * time.Second), edgeRoute[1]: now.Add(-4 * time.Minute), edgeRoute[2]: now.Add(-4 * time.Minute)}
+	if st, after := QuickHolds(edgeRoute, edgeHolds, last, now, 15*time.Second, time.Minute); st != Held || after != edgeRoute[0] {
+		t.Fatalf("%s %s", st, after)
+	}
+	last[edgeRoute[1]], last[edgeRoute[2]] = now.Add(-2*time.Hour), now.Add(-2*time.Hour)
+	if st, _ := QuickHolds(edgeRoute, edgeHolds, last, now, 15*time.Second, time.Minute); st != Stopped {
+		t.Fatalf("held longer than the hop may keep them: %s", st)
+	}
+}
+
+func TestMedianCountsOnlyTheRoutesHops(t *testing.T) {
+	js := journeys(2, 2, 2)
+	for k := range js { // served on demand, or another channel's sink, much later
+		js[k].Hops = append(js[k].Hops, HopTime{Hop: "hook:api.served", At: js[k].First.Add(9 * time.Second)})
+	}
+	if v := Decide("dev-00044", route, js, now, 15*time.Second, nil); v.Median != 20*time.Millisecond {
+		t.Fatalf("median %s, want the route's own 20ms", v.Median)
+	}
+}

@@ -383,7 +383,9 @@ func main() {
 	}
 	web, _ := fs.Sub(webFiles, "web")
 	mux := newMux(g, projects, func(p project) *server {
-		srv := &server{db: db, rules: p.rules, grace: *grace, expected: p.expected, span: *span, maxWindow: ret.keep}
+		// A reading kept at a hop that holds readings stays one reading
+		// however long it waited there.
+		srv := &server{db: db, rules: p.rules, grace: *grace, expected: p.expected, span: *span + p.rules.LongestHold(), maxWindow: ret.keep}
 		if p.rules.Alerts != nil {
 			// A channel that cannot be set up (a missing variable) turns this
 			// project's alerts off and says so; the view keeps serving.
@@ -684,6 +686,10 @@ func (s *server) device(w http.ResponseWriter, r *http.Request) {
 			} else if view.Expected && view.Verdict.State == verdict.OK {
 				view.Verdict = quietSince(device, view.Verdict, sub, now, want.Silence(kind.SilentAfter), blind[rt.Hops()[0]], s.grace)
 			}
+		} else if view.Verdict.State == verdict.OK {
+			// A route the kind does not name is judged on what the device
+			// sent on it, with the kind's silence allowed, as the fleet does.
+			view.Verdict = quietSince(device, view.Verdict, sub, now, kind.SilentAfter, blind[rt.Hops()[0]], s.grace)
 		}
 		for _, k := range kids {
 			for _, c := range k.Channels {
@@ -1073,7 +1079,7 @@ func (s *server) fleetView(ctx context.Context, window time.Duration) (map[strin
 		breaks[d][h] = schemaBreak{last: at, reason: reason}
 	}
 
-	order := map[verdict.State]int{verdict.Stopped: 0, verdict.Silent: 1, verdict.Unsure: 2, verdict.Unknown: 3, verdict.OK: 4}
+	order := map[verdict.State]int{verdict.Stopped: 0, verdict.Silent: 1, verdict.Unsure: 2, verdict.Held: 3, verdict.Unknown: 4, verdict.OK: 5}
 	expected := map[string]bool{}
 	for _, d := range s.expected {
 		expected[d] = true
@@ -1439,7 +1445,7 @@ func (s *server) judge(device string, rt journey.TypedRoute, js []verdict.Journe
 		}
 	}
 	judged := rt.JudgedHops(func(h string) bool { return reported[h] })
-	v := verdict.Decide(device, judged, js, now, s.grace, lastSeen)
+	v := verdict.Judge(device, judged, rt.Holds(), js, now, s.grace, lastSeen)
 	v.At(device, viaOf(rt)[v.NotReached])
 	switch v.State {
 	case verdict.Stopped:
@@ -1539,11 +1545,11 @@ func blindList(m map[string]*verdict.Blind) []*verdict.Blind {
 // quick judges one route of one device from its last sightings.
 func (s *server) quick(device string, rt journey.TypedRoute, seen map[string]time.Time, now time.Time, blind map[string]*verdict.Blind, silentAfter time.Duration) fleetDevice {
 	hops := rt.JudgedHops(func(h string) bool { _, ok := seen[h]; return ok })
-	state, after := verdict.Quick(hops, seen, now, s.grace, silentAfter)
+	state, after := verdict.QuickHolds(hops, rt.Holds(), seen, now, s.grace, silentAfter)
 	// A stop just before a hop the tap was not watching, or silence while it
 	// was not watching the first hop, may be the tap's own doing.
 	depends, next := hops[0], ""
-	if state == verdict.Stopped && after != "" {
+	if (state == verdict.Stopped || state == verdict.Held) && after != "" {
 		for i := 0; i+1 < len(hops); i++ {
 			if hops[i] == after {
 				depends, next = hops[i+1], hops[i+1]
@@ -1766,7 +1772,7 @@ func (s *server) children(ctx context.Context, parent string, from, now time.Tim
 	for _, g := range gateways {
 		silentGateway[g.Device] = g.State == verdict.Silent || (g.State == verdict.Unknown && g.Expected)
 	}
-	order := map[verdict.State]int{verdict.Stopped: 0, verdict.Silent: 1, verdict.Unsure: 2, verdict.Unknown: 3, verdict.OK: 4}
+	order := map[verdict.State]int{verdict.Stopped: 0, verdict.Silent: 1, verdict.Unsure: 2, verdict.Held: 3, verdict.Unknown: 4, verdict.OK: 5}
 	var out []fleetDevice
 	for _, cs := range known {
 		kind := s.rules.KindOf(cs.parent)

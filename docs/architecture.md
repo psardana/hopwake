@@ -11,7 +11,7 @@ Hopwake sits beside an IoT pipeline and changes nothing in it. A read-only tap r
 
 | Part | What it does | Read more |
 | --- | --- | --- |
-| **Tap** | Subscribes to MQTT topics, Kafka topics, Kinesis streams and Event Hubs with read-only rights, beside the pipeline's own readers. Decodes JSON, Protobuf, Avro and Sparkplug B, works out each reading's journey ID, and reports its own health, so a gap in its view is never taken for a loss. | [tap.md](tap.md) |
+| **Tap** | Subscribes to MQTT topics, Kafka topics, Kinesis streams and Event Hubs with read-only rights, beside the pipeline's own readers, and follows sinks such as Kafka Connect and Flink by their consumer groups' committed offsets. Decodes JSON, Protobuf, Avro, Sparkplug B and LoRaWAN frame headers, works out each reading's journey ID, and reports its own health, so a gap in its view is never taken for a loss. | [tap.md](tap.md) |
 | **Hooks** | A few lines in a service, in Go, Java (with a Spring Boot starter), Python, .NET, Rust or Node, or in a device's firmware in C. They mark a reading received, stored or served, and send its payload while someone watches the device. They never block or fail the service. | [hooks.md](hooks.md) |
 | **Collector** | A standard OpenTelemetry Collector. One receiver per project; every tap and hook sends with a token, and the collector stamps the project the token belongs to. | [access.md](access.md) |
 | **ClickHouse** | Keeps hop events ordered by project, device and time, so one device's history is one lookup. Also counters, tap health, payload samples, alerts and silences. | [hop-event.md](hop-event.md) |
@@ -21,7 +21,7 @@ Hopwake sits beside an IoT pipeline and changes nothing in it. A read-only tap r
 
 Every hop works out the same **journey ID** on its own, from the project, the device and the reading's sequence number, or its message type and time when it has none. Nothing is added to your messages, so this works over MQTT 3.1.1, which has no headers. Where a pipeline carries a W3C `traceparent`, Hopwake can use it instead.
 
-- **A device that changes its name on the way**, a serial that becomes an asset ID, is followed through an alias pair that a hook teaches once.
+- **A device that changes its name on the way**, a serial that becomes an asset ID, is followed through an alias pair that a hook teaches once, or that the tap learns from a message carrying both names.
 - **A device that counts again after a restart** repeats its IDs. A boot counter in the reading keeps them apart; without one, readings far apart in time are told apart.
 - **Devices behind a gateway** are judged on their own, through their gateway.
 
@@ -33,10 +33,11 @@ The rules file declares the **route** a reading should take, per message type. F
 | --- | --- |
 | ok | Readings reach every hop of the route |
 | stopped | Readings stop at a named hop: lost, refused with a reason, or unreadable because they break the schema |
+| held | Readings wait at a hop that keeps them, such as an edge gateway that stores and forwards, for no longer than the route allows |
 | silent | Nothing from the device on that channel for longer than its kind allows |
 | unknown | A device the fleet list expects has never been seen |
 
-Hops that happen only on demand, such as a reading served to someone who asks, are shown when they happen and never count as a stop. While a tap is not fully watching a hop, verdicts there wait for it rather than blame the pipeline.
+Hops that happen only on demand, such as a reading served to someone who asks, are shown when they happen and never count as a stop. Readings that waited at a hop that keeps them and then went on are told as late, and those it dropped as lost, even while the device's newest readings are fine. While a tap is not fully watching a hop, verdicts there wait for it rather than blame the pipeline.
 
 ## What it keeps
 

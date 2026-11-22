@@ -10,14 +10,17 @@
 //	format protobuf        proto-by-type: .proto files, the type from proto
 //	format registry        the schema each record names, from a registry
 //	format sparkplug       spec: the Sparkplug B namespace and births
+//	format lorawan         a LoRaWAN gateway's uplink: the frame header as JSON
 package resolve
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
 	"github.com/psardana/hopwake/internal/journey"
+	"github.com/psardana/hopwake/internal/lorawan"
 	"github.com/psardana/hopwake/internal/protodec"
 	"github.com/psardana/hopwake/internal/schemareg"
 	"github.com/psardana/hopwake/internal/shape"
@@ -109,6 +112,8 @@ func NewSet(rules *journey.Config, logf func(string, ...any)) (*Set, error) {
 				spark = sparkplug.NewReader()
 			}
 			set.by[s.HopName()] = sparkplugB{r: spark}
+		case "lorawan":
+			set.by[s.HopName()] = loraUplink{}
 		case "", "json":
 			set.by[s.HopName()] = jsonPayload{typeFrom: s.TypeFrom}
 		default:
@@ -187,4 +192,25 @@ func (s sparkplugB) Resolve(_ context.Context, m Message) Result {
 		r.Body, r.Shape, r.TimeMs = msg.JSON(), msg.Shape(), msg.Timestamp
 	}
 	return r
+}
+
+// loraUplink: a LoRaWAN gateway's uplink, as a ChirpStack gateway bridge
+// publishes it in JSON. The frame's payload is encrypted; its header names
+// the device's network address and frame counter, which become the body the
+// source's device_field and seq_field read (devAddr, fCnt). Frames that are no
+// data uplink, such as join requests, are no reading.
+type loraUplink struct{}
+
+const loraType = "lorawan.uplink"
+
+func (loraUplink) Resolve(_ context.Context, m Message) Result {
+	u, err := lorawan.Read(m.Payload)
+	switch {
+	case errors.Is(err, lorawan.ErrNotData):
+		return Result{Skip: true}
+	case err != nil:
+		return Result{Body: m.Payload, Type: loraType, Err: err.Error()}
+	}
+	b, _ := json.Marshal(u)
+	return Result{Body: b, Shape: shape.Of(b), Type: loraType}
 }

@@ -23,11 +23,11 @@ Hopwake sits beside that pipeline and follows **each device's readings across ev
 
 | | Today | Next ([features and status](docs/roadmap.md)) |
 | --- | --- | --- |
-| **Devices** | MQTT 3.1.1 and 5, Sparkplug B edge nodes, devices behind a gateway, devices that mark their own sends (C hook) | LoRaWAN through a network server; edge gateways that store and forward |
-| **Brokers and ingest** | Any MQTT broker, AWS IoT Core, Azure IoT Hub | |
-| **Streams** | Kafka, with or without a Confluent Schema Registry; Amazon Kinesis; Azure Event Hubs | Later: RabbitMQ, NATS, Google Cloud Pub/Sub |
+| **Devices** | MQTT 3.1.1 and 5, Sparkplug B edge nodes, LoRaWAN sensors through gateways and a network server (ChirpStack), devices behind a gateway, edge gateways that store and forward, devices that mark their own sends (C hook) | OPC UA gateways |
+| **Brokers and ingest** | Any MQTT broker, AWS IoT Core, Azure IoT Hub | HTTP and CoAP ingest |
+| **Streams** | Kafka, with or without a Confluent Schema Registry; Amazon Kinesis; Azure Event Hubs | RabbitMQ, NATS, Google Cloud Pub/Sub |
 | **Payloads** | JSON, Protobuf, Avro, Sparkplug B | |
-| **Services** | Hooks in Go, Java (with a Spring Boot starter), Python, .NET, Rust and Node; services' own OpenTelemetry spans | Readings written by Kafka Connect and Flink sinks |
+| **Services** | Hooks in Go, Java (with a Spring Boot starter), Python, .NET, Rust and Node; services' own OpenTelemetry spans; sinks with no place for a hook, such as Kafka Connect and Flink, by their consumer groups | |
 | **Runs on** | Docker Compose, Kubernetes (Helm), Azure; tried on real AWS and Azure pipelines | |
 
 <picture>
@@ -88,10 +88,13 @@ Pick the guide closest to your pipeline. Each runs a scenario on your machine, o
 | [Plant telemetry](docs/guides/plant.md) | JSON over MQTT 3.1.1, Kafka, a normaliser, an aggregator, Postgres, an API and a portal | your machine |
 | [Schema Registry](docs/guides/registry.md) | Avro and Protobuf with a Confluent Schema Registry, a store, a readings API and a dashboard | your machine |
 | [Sparkplug B](docs/guides/sparkplug.md) | Sparkplug B births and data over MQTT, a host writing Kafka, a store, a readings API and a dashboard | your machine |
+| [LoRaWAN](docs/guides/lorawan.md) | Sensors heard by several gateways, ChirpStack, an application, a readings API and a dashboard | your machine |
+| [Edge store-and-forward](docs/guides/edge.md) | Gateways that keep readings while they cannot send, a central broker, a store, a readings API and a dashboard | your machine |
+| [Kafka Connect and Flink sinks](docs/guides/sinks.md) | Kafka, Kafka Connect's JDBC and S3 sinks, a Flink job | your machine |
 | [AWS IoT Core](docs/guides/aws.md) | IoT Core, a rule into Kinesis, a function, a readings API and a dashboard | real AWS, a few cents |
 | [Azure IoT Hub](docs/guides/azure.md) | IoT Hub's built-in endpoint, a route into Event Hubs, a function, a readings API and a dashboard | real Azure, about a dollar |
 
-Coming next ([features and status](docs/roadmap.md)): LoRaWAN through a network server, edge gateways that store and forward, and readings written by Kafka Connect and Flink sinks, each with a guide of its own.
+Coming next ([features and status](docs/roadmap.md)): RabbitMQ and NATS, Google Cloud Pub/Sub, OPC UA gateways, and HTTP and CoAP ingest, each with a guide of its own.
 
 ## Documentation
 

@@ -296,8 +296,8 @@ func capture(args []string) error {
 				x := Hop{Hop: h.Hop, Label: dev.Labels[h.Hop], Via: dev.Via[h.Hop], Op: h.Op, At: h.At}
 				if h.Payload != "" {
 					x.Payload = json.RawMessage(h.Payload)
-				} else if !strings.HasPrefix(h.Hop, "device:") && !strings.HasPrefix(h.Hop, "span:") {
-					complete = false // device marks and services' own spans carry no payload; taps and hooks must
+				} else if !strings.HasPrefix(h.Hop, "device:") && !strings.HasPrefix(h.Hop, "span:") && !strings.HasPrefix(h.Hop, "group:") {
+					complete = false // device marks, services' own spans and consumer groups carry no payload; taps and hooks must
 				}
 				cj.Hops = append(cj.Hops, x)
 			}

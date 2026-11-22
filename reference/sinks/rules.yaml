@@ -1,0 +1,69 @@
+# Hopwake rules for readings taken away by sinks (reference/sinks). No hook
+# fits inside Kafka Connect or Flink, so each sink is followed as a consumer
+# group: a reading reaches a sink when the group's committed offset passes
+# it. A Connect sink's dead-letter topic says which readings it could not
+# take, with Connect's own error. Each sink is a channel of its own, so one
+# that stops is not hidden by the others.
+tenant: sinks
+sources:
+  - name: readings the services wrote
+    kind: kafka
+    match: readings
+    device_field: payload.device
+    seq_field: payload.seq
+    as_type: reading
+  - name: the JDBC sink to Postgres
+    kind: group
+    match: connect-jdbc-sink
+    topic: readings
+  - name: the S3 sink to object storage
+    kind: group
+    match: connect-s3-sink
+    topic: readings
+  - name: the Flink minute-averages job
+    kind: group
+    match: flink-minute
+    topic: readings
+  - name: readings the JDBC sink could not take
+    kind: kafka
+    match: readings.dlq.jdbc
+    device_field: payload.device
+    seq_field: payload.seq
+    as_type: reading
+    role: dead-letter
+    rejects: group:connect-jdbc-sink
+    reason_header: __connect.errors.exception.message
+  - name: readings the S3 sink could not take
+    kind: kafka
+    match: readings.dlq.s3
+    device_field: payload.device
+    seq_field: payload.seq
+    as_type: reading
+    role: dead-letter
+    rejects: group:connect-s3-sink
+    reason_header: __connect.errors.exception.message
+routes:
+  - name: database
+    types: [reading]
+    steps:
+      - hop: kafka:readings
+        label: Readings topic
+      - hop: group:connect-jdbc-sink
+        label: Postgres
+        via: jdbc sink
+  - name: archive
+    types: [reading]
+    steps:
+      - hop: kafka:readings
+        label: Readings topic
+      - hop: group:connect-s3-sink
+        label: Object storage
+        via: s3 sink
+  - name: averages
+    types: [reading]
+    steps:
+      - hop: kafka:readings
+        label: Readings topic
+      - hop: group:flink-minute
+        label: Minute averages
+        via: flink

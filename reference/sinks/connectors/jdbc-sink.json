@@ -1,0 +1,19 @@
+{
+  "connector.class": "io.confluent.connect.jdbc.JdbcSinkConnector",
+  "topics": "readings",
+  "connection.url": "jdbc:postgresql://warehouse-db:5432/warehouse",
+  "connection.user": "warehouse",
+  "connection.password": "warehouse",
+  "table.name.format": "readings",
+  "auto.create": "true",
+  "insert.mode": "upsert",
+  "pk.mode": "record_value",
+  "pk.fields": "device,seq",
+  "key.converter": "org.apache.kafka.connect.storage.StringConverter",
+  "value.converter": "org.apache.kafka.connect.json.JsonConverter",
+  "value.converter.schemas.enable": "true",
+  "errors.tolerance": "all",
+  "errors.deadletterqueue.topic.name": "readings.dlq.jdbc",
+  "errors.deadletterqueue.topic.replication.factor": "1",
+  "errors.deadletterqueue.context.headers.enable": "true"
+}

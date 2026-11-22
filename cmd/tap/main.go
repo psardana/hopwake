@@ -21,6 +21,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"maps"
 	"net/url"
 	"os"
 	"os/signal"
@@ -222,7 +223,22 @@ func main() {
 
 	// header returns a Kafka header or MQTT 5 user property by name; key is
 	// the Kafka record key.
-	observe := func(kind, topic string, payload []byte, header func(string) string, recordKey []byte, delay time.Duration) {
+	// Consumer groups followed on topics the tap reads (group sources): a
+	// reading reaches a group when its committed offset passes the record.
+	groupTopics := map[string][]string{}
+	var groupHops []string
+	for _, s := range rules.Sources {
+		if s.Kind == "group" {
+			groupTopics[s.Match] = append(groupTopics[s.Match], s.Topic)
+			groupHops = append(groupHops, s.HopName())
+		}
+	}
+	var groups *groupFollower
+	if len(groupTopics) > 0 {
+		groups = newGroupFollower(groupTopics, groupKeep)
+	}
+
+	observe := func(kind, topic string, payload []byte, header func(string) string, recordKey []byte, delay time.Duration, at *recordAt) {
 		src, ok := rules.Source(kind, topic)
 		if !ok {
 			return
@@ -264,6 +280,15 @@ func main() {
 		}
 		body, msgType, decodeErr, schemaRef, sh := res.Body, res.Type, res.Err, res.SchemaRef, res.Shape
 		lazy, decodeType, dec := res.Lazy, res.Type, res.Decoder
+		if lazy && src.TeachAlias != nil {
+			// Teaching an alias reads a field of the content.
+			lazy = false
+			if r, derr := dec.Decode(decodeType, payload); derr != nil {
+				decodeErr = derr.Error()
+			} else {
+				body, sh = r.JSON, r.Shape
+			}
+		}
 		rule, _ := rules.Rule(kind, topic)
 		if src.AsType != "" {
 			msgType = src.AsType
@@ -331,7 +356,18 @@ func main() {
 			aliasOf = alias.Format(src.DeviceAlias, key.Device)
 			key.Device = dev
 		}
+		if src.TeachAlias != nil {
+			aliasOf = src.Taught(body)
+		}
 		jid, corr := journeyID(src, key, header)
+		if groups != nil {
+			if at != nil && !src.DeadLetter() && groups.follows(topic) {
+				groups.remember(topic, at.part, readRecord{offset: at.offset, jid: jid, corr: corr, device: key.Device, seq: key.Seq, msgType: msgType})
+			}
+			if src.DeadLetter() && strings.HasPrefix(src.Rejects, "group:") {
+				groups.reject(src.Rejects, jid, time.Now())
+			}
+		}
 		child := ""
 		if lazy {
 			isWatched := watched.has(key.Device, time.Now())
@@ -482,7 +518,7 @@ func main() {
 		}
 	}
 
-	var mqttUp, kafkaUp, kinesisUp, eventHubUp atomic.Bool
+	var mqttUp, kafkaUp, kinesisUp, eventHubUp, groupUp atomic.Bool
 	mqttDown := map[string]bool{} // hops whose connection dropped during the interval
 	var downMu sync.Mutex
 	markDown := func(hops []string) {
@@ -504,7 +540,7 @@ func main() {
 					continue
 				}
 				props := m.props
-				observe("mqtt", m.topic, m.payload, func(name string) string { return props.Get(name) }, nil, time.Since(m.at))
+				observe("mqtt", m.topic, m.payload, func(name string) string { return props.Get(name) }, nil, time.Since(m.at), nil)
 			}
 		}()
 		u, err := url.Parse(*broker)
@@ -588,6 +624,7 @@ func main() {
 		}()
 	}
 
+	var kafkaClient *kgo.Client
 	if *brokers != "" && len(kafkaTopics) > 0 {
 		opts := []kgo.Opt{
 			kgo.SeedBrokers(strings.Split(*brokers, ",")...),
@@ -627,6 +664,7 @@ func main() {
 			log.Fatalf("kafka: %v", err)
 		}
 		defer kc.Close()
+		kafkaClient = kc
 		if *group == "" {
 			log.Printf("kafka: watching %s without a consumer group, committing nothing", strings.Join(kafkaTopics, ", "))
 			go func() {
@@ -660,15 +698,34 @@ func main() {
 							}
 						}
 						return ""
-					}, r.Key, delay)
+					}, r.Key, delay, &recordAt{part: r.Partition, offset: r.Offset})
 				})
 			}
 		}()
 	}
 
+	if groups != nil {
+		if kafkaClient == nil {
+			log.Printf("the rules follow consumer groups, but the tap reads no Kafka; they are not followed")
+		} else {
+			log.Printf("kafka: following consumer groups %s by their committed offsets", strings.Join(slices.Sorted(maps.Keys(groupTopics)), ", "))
+			go followGroups(ctx, groups, kafkaClient, 2*time.Second, &groupUp, func(r reached) {
+				now := time.Now()
+				ctr.add(r.hop, r.device, false)
+				if !watched.has(r.device, now) && !sampled(r.jid, *sample) {
+					hl.saw(r.hop, 0, true)
+					return
+				}
+				err := rec.Record(ctx, hop.Event{JourneyID: r.jid, Tenant: rules.Tenant, Device: r.device, Seq: r.seq, Hop: r.hop,
+					System: "kafka", Destination: r.topic, Op: hop.OpReceive, Correlation: r.corr, At: now, MessageType: r.msgType})
+				hl.saw(r.hop, 0, err == nil)
+			})
+		}
+	}
+
 	if *kinesisRegion != "" && len(kinesisStreams) > 0 {
 		kr, err := newKinesisReader(ctx, *kinesisRegion, *kinesisEndpoint, kinesisStreams, func(stream string, data, key []byte, delay time.Duration) {
-			observe("kinesis", stream, data, nil, key, delay)
+			observe("kinesis", stream, data, nil, key, delay, nil)
 		}, &kinesisUp)
 		if err != nil {
 			log.Fatalf("kinesis: %v", err)
@@ -681,7 +738,7 @@ func main() {
 	eventHubConn := os.Getenv("TAP_EVENTHUB")
 	if eventHubHop != "" && eventHubConn != "" {
 		er, err := newEventHubReader(eventHubConn, os.Getenv("TAP_EVENTHUB_GROUP"), func(data []byte, header func(string) string, delay time.Duration) {
-			observe("eventhub", eventHubHop, data, header, nil, delay)
+			observe("eventhub", eventHubHop, data, header, nil, delay, nil)
 		}, &eventHubUp)
 		if err != nil {
 			log.Fatalf("event hub: %v", err)
@@ -760,6 +817,9 @@ func main() {
 			}
 			if eventHubConn != "" {
 				report(eventHubHops, &eventHubUp)
+			}
+			if groups != nil {
+				report(groupHops, &groupUp)
 			}
 		case <-logTick.C:
 			logTotals(hl)

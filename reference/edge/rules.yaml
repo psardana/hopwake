@@ -1,0 +1,44 @@
+# Hopwake rules for edge gateways that store and forward (reference/edge).
+# Each gateway says, per reading, whether it sent it at once, kept it, or
+# dropped it, in device marks on sites/<gateway>/marks/<sensor>. Readings may
+# wait at a gateway for up to 30 minutes (holds): while they do they are
+# held, not lost, and once they arrive they are told as late.
+tenant: edge
+sources:
+  - name: what the gateways say they did with each reading
+    kind: device
+    match: edge.gateway
+    topic: sites/+/marks/+
+    device_from_topic: sites/+/marks/{device}
+  - name: readings the gateways forwarded
+    kind: mqtt
+    match: sites/+/up
+    device_field: sensor
+    seq_field: seq
+  - name: the store, after storing
+    kind: hook
+    match: store.stored
+  - name: the readings API, serving what was stored
+    kind: hook
+    match: api.served
+  - name: the dashboard, showing it
+    kind: hook
+    match: dashboard.served
+route:
+  - hop: device:edge.gateway
+    label: Edge gateway
+    holds: 30m
+  - hop: mqtt:sites/+/up
+    label: Central broker
+    via: edge gateway
+  - hop: hook:store.stored
+    label: Store
+    via: store
+  - hop: hook:api.served
+    label: Readings API
+    via: readings-api
+    optional: true
+  - hop: hook:dashboard.served
+    label: Dashboard
+    via: dashboard
+    optional: true

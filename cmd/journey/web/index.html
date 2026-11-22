@@ -346,6 +346,8 @@ const time = iso => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minu
 const hm = iso => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const ago = iso => { const s = Math.max(0, Math.round((Date.now() - new Date(iso)) / 1000)); return s < 60 ? `${s} s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 172800 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`; };
 const ms = ns => ns >= 1e9 ? `${(ns / 1e9).toFixed(1)} s` : `${Math.round(ns / 1e6)} ms`;
+// A wait in words: 45 s, 4 min 30 s, 2 h 10 min.
+const span = ns => { const s = Math.round(ns / 1e9); return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}` : `${Math.floor(s / 3600)} h${Math.floor(s % 3600 / 60) ? ` ${Math.floor(s % 3600 / 60)} min` : ''}`; };
 const hopKind = h => h.split(':')[0];
 const hopWhere = h => h.slice(h.indexOf(':') + 1);
 // A hop's short name: MQTT, or the part of a topic that tells it apart
@@ -478,6 +480,7 @@ function causeOf(d, c, routeName) {
   if (c.state === 'silent') return c.route
     ? { key: `${c.route}|silent`, mark: 'silent', t: `Silent on ${chName(c.route)}`, why: (d.channels || []).some(x => x.route !== c.route && x.state !== 'silent' && x.state !== 'unknown') ? 'Its other channels still arrive' : 'Nothing on this channel' }
     : { key: '|silent', mark: 'silent', t: 'Silent on every channel', why: 'Nothing at any hop' };
+  if (c.state === 'held') { const a = c.stopped_after, n = r.hops[r.hops.indexOf(a) + 1]; return { key: `${c.route}|held:${a}|${c.stopped_at || ''}`, mark: 'wait', t: c.stopped_at ? `Held at the ${c.stopped_at}` : `Held at ${theHop(a, r)}`, why: `They reach ${theHop(a, r)} and wait there, not yet at ${theHop(n, r)}; not lost while the hop may keep them` }; }
   if (c.broken) return { key: `${c.route}|broken:${c.broken}|${c.broken_reason || ''}`, mark: 'cross', t: `Can't be read at ${theHop(c.broken, r)}`, why: c.broken_reason || 'They break the declared schema' };
   const after = c.stopped_after, i = r.hops.indexOf(after), next = i >= 0 ? r.hops[i + 1] : '';
   if (c.rejected) return { key: `${c.route}|rej:${after}|${c.stopped_at || ''}`, mark: 'cut', t: c.stopped_at ? `Rejected by the ${c.stopped_at}` : `Rejected after ${theHop(after, r)}`, why: `They reach ${theHop(after, r)}; the next service refuses them` };
@@ -491,7 +494,7 @@ function causeOf(d, c, routeName) {
 // instead of an empty fleet; once readings arrive, a note says what to do
 // next until someone watches a device or puts the note away.
 const DOCS = 'https://github.com/psardana/hopwake/blob/main/';
-const TAP_KINDS = new Set(['mqtt', 'kafka', 'kinesis', 'eventhub']);
+const TAP_KINDS = new Set(['mqtt', 'kafka', 'kinesis', 'eventhub', 'group']);
 const firstRunKey = () => `hopwake-firstrun-${fleet ? fleet.tenant : ''}`;
 function firstRunDismissed() { try { return localStorage.getItem(firstRunKey()) === 'done'; } catch { return false; } }
 function dismissFirstRun() { try { localStorage.setItem(firstRunKey(), 'done'); } catch {} }
@@ -551,11 +554,11 @@ function renderFleet() {
     if (d.state === 'silent' && !d.channels) { rows.push({ d, c: { route: '', state: 'silent', last: d.last_ever } }); continue; }
     // Silent on every channel is the device itself: one row, not one per channel.
     if (!d.behind_silent && d.channels && d.channels.length > 1 && d.channels.every(c => c.state === 'silent')) { rows.push({ d, c: { route: '', state: 'silent', last: d.channels.map(c => c.last).filter(Boolean).sort().pop() } }); continue; }
-    for (const c of chOf(d)) if (BAD.has(c.state)) rows.push({ d, c });
+    for (const c of chOf(d)) if (BAD.has(c.state) || c.state === 'held') rows.push({ d, c });
   }
   // Each channel's own count, before silent devices fold into one row.
   const perChannel = [];
-  for (const d of devs) for (const c of d.channels || []) if (BAD.has(c.state)) perChannel.push({ d, c });
+  for (const d of devs) for (const c of d.channels || []) if (BAD.has(c.state) || c.state === 'held') perChannel.push({ d, c });
   const never = devs.filter(d => d.state === 'unknown' && d.expected);
   const troubled = new Set(rows.map(x => x.d.device));
   const healthy = seen.filter(d => !troubled.has(d.device) && chOf(d).every(c => c.state === 'ok'));
@@ -568,10 +571,11 @@ function renderFleet() {
   const aggInputs = new Map(); for (const w of (windowsNow && windowsNow.windows) || []) if (w.input_hop) aggInputs.set(w.input_hop, w.key && w.op ? w.op : 'outputs');
   const pipeline = routes.map(r => {
     const on = (multi ? perChannel : rows).filter(x => x.c.route === r.name);
-    const stopAt = {}, brokenAt = {}, rejAt = {};
-    let silent = 0, nowhere = 0;
+    const stopAt = {}, brokenAt = {}, rejAt = {}, heldAt = {};
+    let silent = 0, nowhere = 0, held = 0;
     for (const { c } of on) {
       if (c.state === 'silent') silent++;
+      else if (c.state === 'held') { held++; heldAt[c.stopped_after] = (heldAt[c.stopped_after] || 0) + 1; }
       else if (c.broken) brokenAt[c.broken] = (brokenAt[c.broken] || 0) + 1;
       else if (c.stopped_after) { stopAt[c.stopped_after] = (stopAt[c.stopped_after] || 0) + 1; if (c.rejected) rejAt[c.stopped_after] = (rejAt[c.stopped_after] || 0) + 1; }
       else nowhere++;
@@ -580,7 +584,7 @@ function renderFleet() {
     const opt = new Set(r.optional || []), via = r.via || {};
     const hops = r.hops.map((h, i) => {
       const nx = r.hops[i + 1], cut = !!(stopAt[h] || (nx && brokenAt[h]));
-      const notes = [brokenAt[h] ? `${brokenAt[h]} can't be read` : '', stopAt[h] ? (rejAt[h] === stopAt[h] ? `${stopAt[h]} rejected next` : `${stopAt[h]} ${stopAt[h] === 1 ? 'stops' : 'stop'} here`) : ''].filter(Boolean).join(' · ');
+      const notes = [brokenAt[h] ? `${brokenAt[h]} can't be read` : '', stopAt[h] ? (rejAt[h] === stopAt[h] ? `${stopAt[h]} rejected next` : `${stopAt[h]} ${stopAt[h] === 1 ? 'stops' : 'stop'} here`) : '', heldAt[h] ? `${heldAt[h]} held here` : ''].filter(Boolean).join(' · ');
       const name = labelOf(h, r), sel = hopFilter && hopFilter.route === r.name && hopFilter.hop === h;
       return { h, name, id: idOf(h, name), mark: brokenAt[h] ? 'cross' : opt.has(h) ? 'opt' : '', meta: notes, metaBad: !!notes, sel,
         svc: nx ? via[nx] || '' : '', svcHref: nx && via[nx] ? `#/mappings?r=${encodeURIComponent(r.name)}&e=${encodeURIComponent(nx)}` : '',
@@ -589,8 +593,8 @@ function renderFleet() {
     });
     const kid = children.get(r.name);
     if (kid) hops.unshift({ h: '', name: kindName(kid.kind || 'device'), id: 'behind its gateway', mark: kid.silent ? 'silent' : '', meta: kid.silent ? `${kid.silent} silent` : '', metaBad: !!kid.silent, seg: 'ch', branch: true });
-    const stops = on.length - silent;
-    const parts = [stops ? `${stops} stopped` : '', silent ? `${silent} silent` : ''].filter(Boolean);
+    const stops = on.length - silent - held;
+    const parts = [stops ? `${stops} stopped` : '', silent ? `${silent} silent` : '', held ? `${held} held` : ''].filter(Boolean);
     return `<div class="chrow">
       <button type="button" class="chlabel${selChannel === r.name ? ' on' : ''}" data-c="${esc(r.name)}" title="${esc((r.types || []).join(', ') || 'every message type')}">
         <b><span class="sw" style="background:${colorOf(r.name)}"></span>${esc(chName(r.name))}</b>
@@ -724,9 +728,13 @@ async function renderDevice(device, wantRoute) {
     ? v.stopped_at ? `${v.missing} readings since ${time(v.since)} reached ${t(v.stopped_after)} and never arrived at ${t(v.not_reached)}.`
     : `${v.missing} readings since ${time(v.since)} did not reach ${t(v.not_reached)}.`
     : v.state === 'silent' && quietChannel ? (v.since ? `Nothing on the ${d.route_name} channel since ${time(v.since)}, at any hop. ${title(kindName(d.kind))} devices are expected to send on it.` : `This device has never sent on the ${d.route_name} channel. ${title(kindName(d.kind))} devices are expected to.`)
+    : v.state === 'held' ? `${v.missing} readings since ${time(v.since)} wait at ${t(v.stopped_after)} and have not reached ${t(v.not_reached)} yet. ${v.stopped_at ? `The ${v.stopped_at}` : 'It'} may keep them up to ${span(v.holds_ns)}, so they are not lost yet.`
     : v.state === 'silent' && v.since ? `No readings at any hop since ${time(v.since)}.`
     : v.state === 'ok' && v.median_ns ? `Readings reach every hop, ${ms(v.median_ns)} from first to last.`
     : v.sentence;
+  // Readings that waited at a hop that keeps them, and kept ones that never went on.
+  const lateLost = [v.late ? `${v.late} readings arrived late, after waiting up to ${span(v.late_max_ns)} at ${t(v.late_at)}.` : '',
+    v.lost ? `${v.lost} readings kept at ${t(v.lost_at)} since ${time(v.lost_since)} never went on${v.lost_why ? `: ${v.lost_why}` : ''}.` : ''].filter(Boolean).join(' ');
   const headline = breakCause ? `Readings can't be read at ${t(broken.hop)}`
     : v.state === 'stopped' && v.stopped_at && v.rejected ? `The ${v.stopped_at} rejects readings`
     : v.state === 'stopped' && v.stopped_at ? `Readings are lost at the ${v.stopped_at}`
@@ -736,6 +744,7 @@ async function renderDevice(device, wantRoute) {
     : quietChannel ? `Nothing arrives on the ${d.route_name} channel`
     : v.state === 'silent' ? 'No readings arrive'
     : v.state === 'unsure' ? 'Waiting for Hopwake to see every hop'
+    : v.state === 'held' ? (v.stopped_at ? `Readings are held at the ${v.stopped_at}` : `Readings are held at ${t(v.stopped_after)}`)
     : v.state === 'ok' ? 'Every reading arrives' : 'Nothing seen yet';
   const shapeBy = Object.fromEntries((d.shapes || []).map(x => [x.hop, x]));
   // A shape change at or before the stop, no later than 30 s after it began, is the likely cause.
@@ -796,7 +805,7 @@ async function renderDevice(device, wantRoute) {
   const panel = brk ? `<div class="at-break" id="atBreak" data-at="${at}" style="grid-row:3;grid-column:${panelCol} / -1;order:${(drawStop >= 0 ? drawStop + off : at) * 2 + 1}">
       <span class="lead${drawStop >= 0 ? '' : ' q'}" id="lead" aria-hidden="true"></span>
       <h2${drawStop >= 0 ? '' : ' class="q"'}>${esc(brkTitle)}</h2>
-      <p style="margin:4px 0 0" class="soft">${esc([sentence, quietSince].filter(Boolean).join(' '))}</p>
+      <p style="margin:4px 0 0" class="soft">${esc([sentence, quietSince, lateLost].filter(Boolean).join(' '))}</p>
       <div class="facts">
         ${why ? `<span>Why</span><span>${esc(why)}</span>` : ''}
         ${cause ? `<span>What changed</span><span>The payload shape changed at ${esc(t(cause.hop))} at ${hm(cause.current.first)}${cause.current.schema && cause.previous && cause.previous.schema && cause.current.schema !== cause.previous.schema ? `, with the schema: <span class="mono">${esc(cause.previous.schema)}</span> → <span class="mono">${esc(cause.current.schema)}</span>` : ''}.
@@ -832,7 +841,7 @@ async function renderDevice(device, wantRoute) {
   const firstHop = route.find(x => stat[x]) || route[0];
   const tapMissed = (d.tap || []).filter(b => b.hop === firstHop && b.missed).reduce((k, b) => k + b.missed, 0);
   const aliasText = (d.aliases || []).map(a => `${aliasKind(a.kind)} ${a.value}`);
-  const statesMark = st => st === 'ok' ? '' : st === 'silent' ? 'silent' : st === 'stopped' ? 'cut' : st === 'unsure' ? 'wait' : 'hollow';
+  const statesMark = st => st === 'ok' ? '' : st === 'silent' ? 'silent' : st === 'stopped' ? 'cut' : st === 'unsure' || st === 'held' ? 'wait' : 'hollow';
 
   $('view').innerHTML = `
     <nav class="crumb" aria-label="Breadcrumb"><a href="#/">Fleet</a><span aria-hidden="true">/</span>${d.parent ? `<a class="mono" href="#/device/${encodeURIComponent(d.parent)}${d.route_name ? `?r=${encodeURIComponent(d.route_name)}` : ''}">${esc(d.parent)}</a><span aria-hidden="true">/</span>` : ''}<span class="mono" style="color:var(--ink)">${esc(d.device)}</span></nav>
@@ -840,7 +849,7 @@ async function renderDevice(device, wantRoute) {
       <div style="flex:1 1 600px;min-width:0">
         <p class="idline"><span class="dev">${esc(d.device)}</span>${aliasText.map(a => `<span class="mono">${esc(a)}</span>`).join('')}<span>${[d.kind && d.kind !== 'base' ? kindName(d.kind) : '', d.parent ? `behind ${esc(d.parent)}` : '', routes.length > 1 ? plural(routes.length, 'channel', 'channels') : '', v.last_complete ? `last complete journey ${time(v.last_complete)}` : ''].filter(Boolean).join(' · ')}</span></p>
         <h1>${esc(headline)}</h1>
-        <p class="lede">${esc(bad || waiting ? `${routes.length > 1 ? `On the ${chName(d.route_name)} channel` : 'On this route'}${v.since ? ` since ${hm(v.since)}` : ''}.${routes.length > 1 ? ` ${names(routes.filter(r => r.name !== d.route_name).map(r => `${chName(r.name)} ${r.verdict.state === 'ok' ? 'still arrives' : r.verdict.state === 'silent' ? 'is silent too' : 'is in trouble too'}`))}.` : ''}` : sentence)}</p>
+        <p class="lede">${esc(bad || waiting ? `${routes.length > 1 ? `On the ${chName(d.route_name)} channel` : 'On this route'}${v.since ? ` since ${hm(v.since)}` : ''}.${routes.length > 1 ? ` ${names(routes.filter(r => r.name !== d.route_name).map(r => `${chName(r.name)} ${r.verdict.state === 'ok' ? 'still arrives' : r.verdict.state === 'silent' ? 'is silent too' : 'is in trouble too'}`))}.` : ''}` : [sentence, lateLost].filter(Boolean).join(' '))}</p>
       </div>
       <div style="display:flex;gap:8px">
         <button class="btn" type="button" id="watchBtn" ${canWatch() ? '' : 'hidden'} title="${d.watch ? 'Stop capturing payloads' : 'Capture full payloads at every hop for one hour; kept 24 hours'}">${icon('eye', 15)}${d.watch ? 'Stop watching' : 'Watch for 1 hour'}</button>
@@ -859,7 +868,7 @@ async function renderDevice(device, wantRoute) {
     <section class="route big" aria-label="The route">${strip(all, color, { after: rail + panel })}</section>
     <section class="rule" aria-label="Readings in this window">
       <h2 style="margin-bottom:14px">Readings in this window</h2>
-      <div class="nums"><div><b>${stat[firstHop] ? stat[firstHop].count : total}</b><span>at ${esc(t(firstHop))}</span></div><div><b>${reachedEnd}</b><span>reached ${esc(t(route[lastRequired]))}</span></div>${v.missing ? `<div><b class="bad">${v.missing}</b><span>${v.rejected ? 'rejected or lost' : 'lost'}${v.not_reached ? ` before ${esc(t(v.not_reached))}` : ''}</span></div>` : ''}
+      <div class="nums"><div><b>${stat[firstHop] ? stat[firstHop].count : total}</b><span>at ${esc(t(firstHop))}</span></div><div><b>${reachedEnd}</b><span>reached ${esc(t(route[lastRequired]))}</span></div>${v.missing && v.state === 'held' ? `<div><b>${v.missing}</b><span>held at ${esc(t(v.stopped_after))}</span></div>` : v.missing ? `<div><b class="bad">${v.missing}</b><span>${v.rejected ? 'rejected or lost' : 'lost'}${v.not_reached ? ` before ${esc(t(v.not_reached))}` : ''}</span></div>` : ''}${v.late ? `<div><b>${v.late}</b><span>arrived late</span></div>` : ''}${v.lost ? `<div><b class="bad">${v.lost}</b><span>lost at ${esc(t(v.lost_at))}</span></div>` : ''}
         <span class="quiet" style="font-size:13px">${v.median_ns ? `${ms(v.median_ns)} from first to last hop, median` : 'No complete journey in this window yet'}</span></div>
       ${tapMissed ? `<p class="quiet" style="font-size:13px;margin:8px 0 0">Hopwake could not read ${tapMissed} readings at ${esc(t(firstHop))} in this window, across all devices, so later hops can count more of this device's.</p>` : ''}
     </section>

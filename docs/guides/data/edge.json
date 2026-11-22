@@ -1,0 +1,269 @@
+{
+  "scenario": "edge",
+  "captured_at": "2026-11-22T09:51:14Z",
+  "note": "the edge store-and-forward scenario on one machine",
+  "tenant": "edge",
+  "time_precision": "0s",
+  "route": "all",
+  "journey": {
+    "id": "9e3e42271a3087f8f4b22804b2bbaff2",
+    "device": "sensor-01",
+    "seq": 82,
+    "hops": [
+      {
+        "hop": "device:edge.gateway",
+        "label": "Edge gateway",
+        "op": "send",
+        "at": "2026-11-22T09:51:07.307Z"
+      },
+      {
+        "hop": "mqtt:sites/+/up",
+        "label": "Central broker",
+        "via": "edge gateway",
+        "op": "receive",
+        "at": "2026-11-22T09:51:07.311161385Z",
+        "payload": {
+          "gateway": "gw-1",
+          "humidity_percent": 39,
+          "sensor": "sensor-01",
+          "seq": 82,
+          "temperature_c": 18.55,
+          "time": "2026-11-22T09:51:07.307680926Z"
+        }
+      },
+      {
+        "hop": "hook:store.stored",
+        "label": "Store",
+        "via": "store",
+        "op": "store",
+        "at": "2026-11-22T09:51:07.321548652Z",
+        "payload": {
+          "gateway": "gw-1",
+          "humidity_percent": 39,
+          "sensor": "sensor-01",
+          "seq": 82,
+          "temperature_c": 18.55,
+          "time": "2026-11-22T09:51:07.307680926Z"
+        }
+      },
+      {
+        "hop": "hook:api.served",
+        "label": "Readings API",
+        "via": "readings-api",
+        "op": "serve",
+        "at": "2026-11-22T09:51:08.97224774Z",
+        "payload": {
+          "data": {
+            "gateway": "gw-1",
+            "humidity_percent": 39,
+            "sensor": "sensor-01",
+            "seq": 82,
+            "temperature_c": 18.55,
+            "time": "2026-11-22T09:51:07.307680926Z"
+          },
+          "device": "sensor-01",
+          "seq": 82,
+          "time": "2026-11-22T09:51:07.307680926Z"
+        }
+      },
+      {
+        "hop": "hook:dashboard.served",
+        "label": "Dashboard",
+        "via": "dashboard",
+        "op": "serve",
+        "at": "2026-11-22T09:51:08.97301878Z",
+        "payload": {
+          "device": "sensor-01",
+          "time": "2026-11-22T09:51:07.307680926Z",
+          "values": {
+            "gateway": "gw-1",
+            "humidity_percent": 39,
+            "sensor": "sensor-01",
+            "seq": 82,
+            "temperature_c": 18.55,
+            "time": "2026-11-22T09:51:07.307680926Z"
+          }
+        }
+      }
+    ]
+  },
+  "verdicts": [
+    {
+      "device": "sensor-01",
+      "state": "ok",
+      "sentence": "sensor-01: readings reach every hop, 1.7s from first to last."
+    },
+    {
+      "device": "sensor-05",
+      "state": "ok",
+      "sentence": "sensor-05: readings reach every hop, 1.7s from first to last. 23 readings arrived late, after waiting up to 2m5s at device:edge.gateway. 11 readings kept at device:edge.gateway since 09:46:17 UTC never went on: buffer full (100 readings): oldest dropped."
+    },
+    {
+      "device": "sensor-09",
+      "state": "held",
+      "sentence": "sensor-09: readings are held at the edge gateway. 23 readings since 09:49:07 UTC have not reached mqtt:sites/+/up yet; they may wait there up to 30m0s. 34 readings kept at device:edge.gateway since 09:46:17 UTC never went on: buffer full (100 readings): oldest dropped."
+    },
+    {
+      "device": "sensor-10",
+      "state": "held",
+      "sentence": "sensor-10: readings are held at the edge gateway. 23 readings since 09:49:07 UTC have not reached mqtt:sites/+/up yet; they may wait there up to 30m0s. 34 readings kept at device:edge.gateway since 09:46:17 UTC never went on: buffer full (100 readings): oldest dropped."
+    },
+    {
+      "device": "sensor-11",
+      "state": "held",
+      "sentence": "sensor-11: readings are held at the edge gateway. 23 readings since 09:49:07 UTC have not reached mqtt:sites/+/up yet; they may wait there up to 30m0s. 34 readings kept at device:edge.gateway since 09:46:17 UTC never went on: buffer full (100 readings): oldest dropped."
+    },
+    {
+      "device": "sensor-12",
+      "state": "held",
+      "sentence": "sensor-12: readings are held at the edge gateway. 23 readings since 09:49:07 UTC have not reached mqtt:sites/+/up yet; they may wait there up to 30m0s. 34 readings kept at device:edge.gateway since 09:46:17 UTC never went on: buffer full (100 readings): oldest dropped."
+    }
+  ],
+  "mappings": [
+    {
+      "from": "mqtt:sites/+/up",
+      "to": "hook:store.stored",
+      "via": "store",
+      "pairs": 75,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "gateway",
+          "expr": "gateway",
+          "kind": "equal"
+        },
+        {
+          "out": "humidity_percent",
+          "expr": "humidity_percent",
+          "kind": "equal"
+        },
+        {
+          "out": "sensor",
+          "expr": "sensor",
+          "kind": "equal"
+        },
+        {
+          "out": "seq",
+          "expr": "seq",
+          "kind": "equal"
+        },
+        {
+          "out": "temperature_c",
+          "expr": "temperature_c",
+          "kind": "equal"
+        },
+        {
+          "out": "time",
+          "expr": "time",
+          "kind": "equal"
+        }
+      ]
+    },
+    {
+      "from": "hook:store.stored",
+      "to": "hook:api.served",
+      "via": "readings-api",
+      "pairs": 75,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "data.gateway",
+          "expr": "gateway",
+          "kind": "equal"
+        },
+        {
+          "out": "data.humidity_percent",
+          "expr": "humidity_percent",
+          "kind": "equal"
+        },
+        {
+          "out": "data.sensor",
+          "expr": "sensor",
+          "kind": "equal"
+        },
+        {
+          "out": "data.seq",
+          "expr": "seq",
+          "kind": "equal"
+        },
+        {
+          "out": "data.temperature_c",
+          "expr": "temperature_c",
+          "kind": "equal"
+        },
+        {
+          "out": "data.time",
+          "expr": "time",
+          "kind": "equal"
+        },
+        {
+          "out": "device",
+          "expr": "sensor",
+          "kind": "equal"
+        },
+        {
+          "out": "seq",
+          "expr": "seq",
+          "kind": "equal"
+        },
+        {
+          "out": "time",
+          "expr": "time",
+          "kind": "equal"
+        }
+      ]
+    },
+    {
+      "from": "hook:api.served",
+      "to": "hook:dashboard.served",
+      "via": "dashboard",
+      "pairs": 77,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "device",
+          "expr": "device",
+          "kind": "equal"
+        },
+        {
+          "out": "time",
+          "expr": "time",
+          "kind": "equal"
+        },
+        {
+          "out": "values.gateway",
+          "expr": "data.gateway",
+          "kind": "equal"
+        },
+        {
+          "out": "values.humidity_percent",
+          "expr": "data.humidity_percent",
+          "kind": "equal"
+        },
+        {
+          "out": "values.sensor",
+          "expr": "data.sensor",
+          "kind": "equal"
+        },
+        {
+          "out": "values.seq",
+          "expr": "data.seq",
+          "kind": "equal"
+        },
+        {
+          "out": "values.temperature_c",
+          "expr": "data.temperature_c",
+          "kind": "equal"
+        },
+        {
+          "out": "values.time",
+          "expr": "data.time",
+          "kind": "equal"
+        }
+      ],
+      "dropped": [
+        "seq"
+      ]
+    }
+  ]
+}

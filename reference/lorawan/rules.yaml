@@ -1,0 +1,46 @@
+# Hopwake rules for the LoRaWAN pipeline (reference/lorawan). The gateways'
+# frames carry the sensor's network address (DevAddr) and frame counter; the
+# network server's integration names the sensor by its DevEUI and its
+# DevAddr, so the tap learns each pair there (teach_alias) and the gateways'
+# frames land on the sensor's journey. No hook is needed for that.
+tenant: lorawan
+sources:
+  - name: uplinks the gateways forwarded
+    kind: mqtt
+    match: eu868/gateway/+/event/up
+    format: lorawan
+    device_field: devAddr
+    device_alias: devAddr
+    seq_field: fCnt
+  - name: uplinks the network server decoded
+    kind: mqtt
+    match: application/+/device/+/event/up
+    device_field: deviceInfo.devEui
+    seq_field: fCnt
+    teach_alias: {kind: devAddr, field: devAddr}
+  - name: the application, after storing
+    kind: hook
+    match: store.stored
+  - name: the readings API, serving what was stored
+    kind: hook
+    match: api.served
+  - name: the dashboard, showing it
+    kind: hook
+    match: dashboard.served
+route:
+  - hop: mqtt:eu868/gateway/+/event/up
+    label: Gateways
+  - hop: mqtt:application/+/device/+/event/up
+    label: Network server
+    via: chirpstack
+  - hop: hook:store.stored
+    label: Application
+    via: app
+  - hop: hook:api.served
+    label: Readings API
+    via: readings-api
+    optional: true
+  - hop: hook:dashboard.served
+    label: Dashboard
+    via: dashboard
+    optional: true

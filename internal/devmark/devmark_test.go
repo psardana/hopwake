@@ -46,3 +46,17 @@ func TestTimeAndSeqMarks(t *testing.T) {
 		t.Fatal("version 2 was accepted")
 	}
 }
+
+func TestDropMarkCarriesItsReason(t *testing.T) {
+	msg, err := Parse([]byte(`{"v":1,"marks":[{"hop":"edge.kept","op":"drop","seq":12,"reason":"buffer full: oldest reading dropped"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := msg.Marks[0].Event("edge", "sensor-05", "device:edge.kept", 0, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.Op != hop.OpDrop || e.Reason != "buffer full: oldest reading dropped" || e.Seq != 12 {
+		t.Fatalf("%+v", e)
+	}
+}

@@ -1,0 +1,33 @@
+# ChirpStack for the LoRaWAN scenario: one region, the MQTT integration in
+# JSON, so the application and Hopwake's tap read decoded uplinks.
+[logging]
+  level = "info"
+
+[postgresql]
+  dsn = "postgres://chirpstack:chirpstack@postgres/chirpstack?sslmode=disable"
+  max_open_connections = 10
+  min_idle_connections = 0
+
+[redis]
+  servers = ["redis://redis/"]
+  tls_enabled = false
+  cluster = false
+
+[network]
+  net_id = "000000"
+  enabled_regions = ["eu868"]
+
+  [network.scheduler]
+    interval = "1s"
+
+[api]
+  bind = "0.0.0.0:8080"
+  # A test secret for this local scenario only.
+  secret = "hopwake-lorawan-scenario-test-secret"
+
+[integration]
+  enabled = ["mqtt"]
+
+  [integration.mqtt]
+    server = "tcp://mosquitto:1883/"
+    json = true

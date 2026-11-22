@@ -1,0 +1,346 @@
+{
+  "scenario": "lorawan",
+  "captured_at": "2026-11-22T09:15:12Z",
+  "note": "the LoRaWAN scenario on one machine",
+  "tenant": "lorawan",
+  "time_precision": "0s",
+  "route": "all",
+  "journey": {
+    "id": "b56bd43361aa79a206c511613aedfa83",
+    "device": "70b3d57ed0000001",
+    "seq": 49,
+    "hops": [
+      {
+        "hop": "mqtt:eu868/gateway/+/event/up",
+        "label": "Gateways",
+        "op": "receive",
+        "at": "2026-11-22T09:15:07.249743944Z",
+        "payload": {
+          "devAddr": "26000001",
+          "fCnt": 49,
+          "fPort": 1,
+          "frequency": 868100000,
+          "gatewayId": "0016c001f0000001",
+          "mType": "UnconfirmedDataUp",
+          "rssi": -55,
+          "snr": 9.5
+        }
+      },
+      {
+        "hop": "mqtt:application/+/device/+/event/up",
+        "label": "Network server",
+        "via": "chirpstack",
+        "op": "receive",
+        "at": "2026-11-22T09:15:07.477306398Z",
+        "payload": {
+          "adr": false,
+          "confirmed": false,
+          "data": "B8MuZA==",
+          "deduplicationId": "23afdb8d-0b66-4214-b665-6e3b5296fc6c",
+          "devAddr": "26000001",
+          "deviceInfo": {
+            "applicationId": "2cd88c13-e226-4a7e-b1ba-232f698113f0",
+            "applicationName": "plant-sensors",
+            "devEui": "70b3d57ed0000001",
+            "deviceClassEnabled": "CLASS_A",
+            "deviceName": "sensor-01",
+            "deviceProfileId": "a23f9386-c0d6-4124-af92-1d81ef578d82",
+            "deviceProfileName": "plant sensor",
+            "tags": {},
+            "tenantId": "52f14cd4-c6f1-4fbd-8f87-4025e1d49242",
+            "tenantName": "ChirpStack"
+          },
+          "dr": 5,
+          "fCnt": 49,
+          "fPort": 1,
+          "object": {
+            "battery_percent": 100,
+            "humidity_percent": 46,
+            "temperature_c": 19.87
+          },
+          "regionConfigId": "eu868",
+          "rxInfo": [
+            {
+              "context": "6dFrUA==",
+              "crcStatus": "CRC_OK",
+              "gatewayId": "0016c001f0000002",
+              "gwTime": "2026-11-22T09:15:07.249487817+00:00",
+              "location": {},
+              "rssi": -70,
+              "snr": 7.5,
+              "uplinkId": 50005
+            },
+            {
+              "context": "6dFpmQ==",
+              "crcStatus": "CRC_OK",
+              "gatewayId": "0016c001f0000001",
+              "gwTime": "2026-11-22T09:15:07.249047565+00:00",
+              "location": {},
+              "rssi": -55,
+              "snr": 9.5,
+              "uplinkId": 2782
+            }
+          ],
+          "time": "2026-11-22T09:15:07.249487817+00:00",
+          "txInfo": {
+            "frequency": 868100000,
+            "modulation": {
+              "lora": {
+                "bandwidth": 125000,
+                "codeRate": "CR_4_5",
+                "spreadingFactor": 7
+              }
+            }
+          }
+        }
+      },
+      {
+        "hop": "hook:store.stored",
+        "label": "Application",
+        "via": "app",
+        "op": "store",
+        "at": "2026-11-22T09:15:07.478613487Z",
+        "payload": {
+          "battery_percent": 100,
+          "humidity_percent": 46,
+          "temperature_c": 19.87
+        }
+      },
+      {
+        "hop": "hook:api.served",
+        "label": "Readings API",
+        "via": "readings-api",
+        "op": "serve",
+        "at": "2026-11-22T09:15:09.007333874Z",
+        "payload": {
+          "data": {
+            "battery_percent": 100,
+            "humidity_percent": 46,
+            "temperature_c": 19.87
+          },
+          "device": "70b3d57ed0000001",
+          "seq": 49,
+          "time": "2026-11-22T09:15:07.249487817Z"
+        }
+      },
+      {
+        "hop": "hook:dashboard.served",
+        "label": "Dashboard",
+        "via": "dashboard",
+        "op": "serve",
+        "at": "2026-11-22T09:15:09.008111836Z",
+        "payload": {
+          "device": "70b3d57ed0000001",
+          "time": "2026-11-22T09:15:07.249487817Z",
+          "values": {
+            "battery_percent": 100,
+            "humidity_percent": 46,
+            "temperature_c": 19.87
+          }
+        }
+      }
+    ]
+  },
+  "verdicts": [
+    {
+      "device": "70b3d57ed0000001",
+      "state": "ok",
+      "sentence": "70b3d57ed0000001: readings reach every hop, 1.5s from first to last."
+    },
+    {
+      "device": "70b3d57ed0000005",
+      "state": "stopped",
+      "sentence": "70b3d57ed0000005: readings stop at app. 23 readings since 09:13:04 UTC reached mqtt:application/+/device/+/event/up and never arrived at hook:store.stored."
+    },
+    {
+      "device": "70b3d57ed0000007",
+      "state": "stopped",
+      "sentence": "70b3d57ed0000007: readings stop at chirpstack. 23 readings since 09:13:05 UTC reached mqtt:eu868/gateway/+/event/up and never arrived at mqtt:application/+/device/+/event/up."
+    },
+    {
+      "device": "70b3d57ed0000009",
+      "state": "silent",
+      "sentence": "70b3d57ed0000009: no readings on this channel since 09:13:01 UTC."
+    }
+  ],
+  "mappings": [
+    {
+      "from": "mqtt:eu868/gateway/+/event/up",
+      "to": "mqtt:application/+/device/+/event/up",
+      "via": "chirpstack",
+      "pairs": 122,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "devAddr",
+          "expr": "devAddr",
+          "kind": "equal"
+        },
+        {
+          "out": "fCnt",
+          "expr": "fCnt",
+          "kind": "equal"
+        },
+        {
+          "out": "fPort",
+          "expr": "fPort",
+          "kind": "equal"
+        },
+        {
+          "out": "txInfo.frequency",
+          "expr": "frequency",
+          "kind": "equal"
+        }
+      ],
+      "dropped": [
+        "gatewayId",
+        "mType",
+        "rssi",
+        "snr"
+      ],
+      "new": [
+        "adr",
+        "confirmed",
+        "data",
+        "deduplicationId",
+        "deviceInfo.applicationId",
+        "deviceInfo.applicationName",
+        "deviceInfo.devEui",
+        "deviceInfo.deviceClassEnabled",
+        "deviceInfo.deviceName",
+        "deviceInfo.deviceProfileId",
+        "deviceInfo.deviceProfileName",
+        "deviceInfo.tags",
+        "deviceInfo.tenantId",
+        "deviceInfo.tenantName",
+        "dr",
+        "object.battery_percent",
+        "object.humidity_percent",
+        "object.temperature_c",
+        "regionConfigId",
+        "rxInfo",
+        "time",
+        "txInfo.modulation.lora.bandwidth",
+        "txInfo.modulation.lora.codeRate",
+        "txInfo.modulation.lora.spreadingFactor"
+      ]
+    },
+    {
+      "from": "mqtt:application/+/device/+/event/up",
+      "to": "hook:store.stored",
+      "via": "app",
+      "pairs": 42,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "battery_percent",
+          "expr": "object.battery_percent",
+          "kind": "equal"
+        },
+        {
+          "out": "humidity_percent",
+          "expr": "object.humidity_percent",
+          "kind": "equal"
+        },
+        {
+          "out": "temperature_c",
+          "expr": "object.temperature_c",
+          "kind": "equal"
+        }
+      ],
+      "dropped": [
+        "adr",
+        "confirmed",
+        "data",
+        "deduplicationId",
+        "devAddr",
+        "deviceInfo.applicationId",
+        "deviceInfo.applicationName",
+        "deviceInfo.devEui",
+        "deviceInfo.deviceClassEnabled",
+        "deviceInfo.deviceName",
+        "deviceInfo.deviceProfileId",
+        "deviceInfo.deviceProfileName",
+        "deviceInfo.tags",
+        "deviceInfo.tenantId",
+        "deviceInfo.tenantName",
+        "dr",
+        "fCnt",
+        "fPort",
+        "regionConfigId",
+        "rxInfo",
+        "time",
+        "txInfo.frequency",
+        "txInfo.modulation.lora.bandwidth",
+        "txInfo.modulation.lora.codeRate",
+        "txInfo.modulation.lora.spreadingFactor"
+      ]
+    },
+    {
+      "from": "hook:store.stored",
+      "to": "hook:api.served",
+      "via": "readings-api",
+      "pairs": 42,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "data.battery_percent",
+          "expr": "battery_percent",
+          "kind": "equal"
+        },
+        {
+          "out": "data.humidity_percent",
+          "expr": "humidity_percent",
+          "kind": "equal"
+        },
+        {
+          "out": "data.temperature_c",
+          "expr": "temperature_c",
+          "kind": "equal"
+        }
+      ],
+      "new": [
+        "device",
+        "seq",
+        "time"
+      ]
+    },
+    {
+      "from": "hook:api.served",
+      "to": "hook:dashboard.served",
+      "via": "dashboard",
+      "pairs": 42,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "device",
+          "expr": "device",
+          "kind": "equal"
+        },
+        {
+          "out": "time",
+          "expr": "time",
+          "kind": "equal"
+        },
+        {
+          "out": "values.battery_percent",
+          "expr": "data.battery_percent",
+          "kind": "equal"
+        },
+        {
+          "out": "values.humidity_percent",
+          "expr": "data.humidity_percent",
+          "kind": "equal"
+        },
+        {
+          "out": "values.temperature_c",
+          "expr": "data.temperature_c",
+          "kind": "equal"
+        }
+      ],
+      "dropped": [
+        "seq"
+      ]
+    }
+  ]
+}

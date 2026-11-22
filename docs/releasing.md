@@ -8,6 +8,7 @@ Hopwake is published all at once: the images, the Helm chart, the install bundle
 - [ ] `scripts/publish-day.sh check <version>` passes, with nothing left to decide. It is read-only and checks:
   - the working tree is clean and `scripts/ci.sh` passes, guides included;
   - no blocked word, key or token in the tree or anywhere in `main`'s history;
+  - no file over 5 MB anywhere in `main`'s history, such as a built binary;
   - no earlier name of a reference scenario in the tree, and how many lines of history still carry one;
   - which commit author addresses will become public;
   - the community files are present;

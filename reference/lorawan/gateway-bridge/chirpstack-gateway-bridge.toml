@@ -1,0 +1,22 @@
+# The gateway bridge: Semtech UDP from the gateways in, MQTT out in JSON,
+# under the region's prefix.
+[backend]
+  type = "semtech_udp"
+
+  [backend.semtech_udp]
+    udp_bind = "0.0.0.0:1700"
+
+[integration]
+  marshaler = "json"
+
+  [integration.mqtt]
+    event_topic_template = "eu868/gateway/{{ .GatewayID }}/event/{{ .EventType }}"
+    command_topic_template = "eu868/gateway/{{ .GatewayID }}/command/#"
+
+    [integration.mqtt.auth]
+      type = "generic"
+
+      [integration.mqtt.auth.generic]
+        servers = ["tcp://mosquitto:1883"]
+        username = ""
+        password = ""

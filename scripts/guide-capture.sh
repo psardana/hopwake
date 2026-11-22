@@ -129,6 +129,68 @@ case $scenario in
     sleep 30
     note="the Sparkplug B scenario on one machine"
     alerts="" also=plant/edge-2/pump-3 precision=1ms
+    # A tap that missed the births names metrics alias:N; such a capture
+    # would show the wrong thing.
+    verify='! grep -q "alias:[0-9]" docs/guides/data/sparkplug.json' 
+    stop() { docker compose -f deploy/compose.yaml down -v; docker compose -f "$compose" down -v; } ;;
+  lorawan)
+    compose=reference/lorawan/compose.yaml
+    # Ten sensors, three gateways, ChirpStack. 120 s in: the application
+    # drops sensor-05's readings, sensor-07 signs its frames with a key the
+    # network server does not have, and sensor-09 falls silent.
+    HOPWAKE_OTLP_ENDPOINT=http://collector:4318 HOPWAKE_API=http://journey:8090 FAULT_AFTER=120s \
+      docker compose -f "$compose" up -d --build
+    HOPWAKE_RULES=../reference/lorawan/rules.yaml HOPWAKE_FLEET=../reference/lorawan/fleet.txt \
+    HOPWAKE_NETWORK=hopwake-lorawan_default docker compose -f deploy/compose.yaml up -d --build
+    started=$SECONDS
+    device=70b3d57ed0000001 stopped=70b3d57ed0000007
+    wait_for "Hopwake" curl -sf -o /dev/null -H "Authorization: Bearer $token" "$api/api/fleet"
+    curl -s -o /dev/null -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+      -d '{"minutes":120,"note":"guide capture"}' "$api/api/devices/70b3d57ed0000002/watch"
+    past_faults 170
+    wait_for "the planted faults" sh -c "[ \"\$(\"$0\" --state 70b3d57ed0000005)\" = stopped ] && [ \"\$(\"$0\" --state 70b3d57ed0000007)\" = stopped ] && [ \"\$(\"$0\" --state 70b3d57ed0000009)\" = silent ]"
+    sleep 30
+    note="the LoRaWAN scenario on one machine"
+    alerts="" also=70b3d57ed0000005,70b3d57ed0000009 precision=0s
+    stop() { docker compose -f deploy/compose.yaml down -v; docker compose -f "$compose" down -v; } ;;
+  edge)
+    compose=reference/edge/compose.yaml
+    # Three gateways, four sensors each. 120 s in, gw-2's uplink goes down for
+    # three minutes, and the broker starts refusing gw-3's readings; each
+    # gateway keeps up to 100 readings and drops the oldest past that.
+    HOPWAKE_OTLP_ENDPOINT=http://collector:4318 HOPWAKE_API=http://journey:8090 FAULT_AFTER=120s \
+      docker compose -f "$compose" up -d --build
+    HOPWAKE_RULES=../reference/edge/rules.yaml HOPWAKE_FLEET=../reference/edge/fleet.txt \
+    HOPWAKE_NETWORK=hopwake-edge_default docker compose -f deploy/compose.yaml up -d --build
+    started=$SECONDS
+    device=sensor-01 stopped=sensor-09
+    wait_for "Hopwake" curl -sf -o /dev/null -H "Authorization: Bearer $token" "$api/api/fleet"
+    curl -s -o /dev/null -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+      -d '{"minutes":120,"note":"guide capture"}' "$api/api/devices/sensor-02/watch"
+    # gw-2 is back 300 s in and sends what it kept.
+    past_faults 330
+    wait_for "the planted faults" sh -c "[ \"\$(\"$0\" --state sensor-09)\" = held ] && [ \"\$(\"$0\" --state sensor-05)\" = ok ]"
+    sleep 30
+    note="the edge store-and-forward scenario on one machine"
+    alerts="" also=sensor-05 precision=0s
+    stop() { docker compose -f deploy/compose.yaml down -v; docker compose -f "$compose" down -v; } ;;
+  sinks)
+    compose=reference/sinks/compose.yaml
+    # Kafka Connect's JDBC and S3 sinks and a Flink job read one topic. 120 s
+    # in, dev-07 leaves out a field its schema requires; the Connect sinks
+    # send its readings to their dead-letter topics.
+    HOPWAKE_OTLP_ENDPOINT=http://collector:4318 HOPWAKE_API=http://journey:8090 FAULT_AFTER=120s \
+      docker compose -f "$compose" up -d --build
+    HOPWAKE_RULES=../reference/sinks/rules.yaml HOPWAKE_FLEET=../reference/sinks/fleet.txt \
+    HOPWAKE_NETWORK=hopwake-sinks_default docker compose -f deploy/compose.yaml up -d --build
+    started=$SECONDS
+    device=dev-01 stopped=dev-07
+    wait_for "Hopwake" curl -sf -o /dev/null -H "Authorization: Bearer $token" "$api/api/fleet"
+    past_faults 170
+    wait_for "the planted fault" sh -c "[ \"\$(\"$0\" --state dev-07)\" = stopped ]"
+    sleep 30
+    note="the sinks scenario on one machine"
+    alerts="" also="" precision=0s
     stop() { docker compose -f deploy/compose.yaml down -v; docker compose -f "$compose" down -v; } ;;
   --state) fleet_state "$2"; exit 0 ;;
   --received) docker run --rm --network hopwake-mqtt-kafka_default curlimages/curl:8.11.1 -s webhook-sink:8099/received; exit 0 ;;
@@ -136,6 +198,10 @@ case $scenario in
 esac
 
 go run ./cmd/guidedoc capture -scenario "$scenario" -device "$device" ${alerts:+-alerts "$alerts"} ${also:+-also "$also"} -precision "$precision" -note "$note"
+if [ -n "${verify:-}" ] && ! sh -c "$verify"; then
+  echo "the capture fails its check ($verify); run it again" >&2
+  exit 1
+fi
 uv run --quiet scripts/guide-screens.py "$scenario" device="$device" stopped="$stopped"
 go run ./cmd/guidedoc render -scenario "$scenario"
 [ -n "${KEEP:-}" ] || stop

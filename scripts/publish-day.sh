@@ -79,6 +79,11 @@ check() {
   sh=$(git log -p --format= main 2>/dev/null | grep -v 'scripts/publish-day.sh' | grep -c -E "$secrets" || true)
   [ "$st$sh" = 00 ] && ok "no key or token in tree or history" || bad "no key or token in tree or history" "tree $st files, history $sh lines"
 
+  # A built binary committed by mistake stays in the history for good.
+  local big
+  big=$(git rev-list --objects main | git cat-file --batch-check='%(objecttype) %(objectsize) %(rest)' | awk '$1 == "blob" && $2 > 5000000 {print $3}' | sort -u | tr '\n' ' ')
+  [ -z "$big" ] && ok "no file over 5 MB in history" || bad "no file over 5 MB in history" "$big"
+
   # 7. Addresses: only test ones in files (CI checks the tree); commit authors become public.
   local authors; authors=$(git log --format='%ae' main 2>/dev/null | sort -u | grep -v -c -E 'noreply|hopwake\.test|example\.' || true)
   [ "$authors" = 0 ] && ok "commit authors use a no-reply address" ||

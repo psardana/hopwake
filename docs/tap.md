@@ -46,6 +46,10 @@ QA or production cluster.
 **Kafka, with a consumer group:** also `Read` on that group. Several taps
 in one group split the partitions between them.
 
+**Consumer groups followed as hops** (`group` sources, such as a Kafka
+Connect sink or a Flink job): also `Describe` on each of those groups, to read
+their committed offsets. The tap never joins them or commits for them.
+
 Neither needs `Write`, `Create`, `Alter` or `IdempotentWrite`. The rig in
 `reference/qa` grants exactly these rights and checks that writing is
 refused (`scripts/qa-tap.sh --rights`).

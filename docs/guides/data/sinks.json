@@ -1,0 +1,82 @@
+{
+  "scenario": "sinks",
+  "captured_at": "2026-11-22T09:42:41Z",
+  "note": "the sinks scenario on one machine",
+  "tenant": "sinks",
+  "time_precision": "0s",
+  "route": "database",
+  "journey": {
+    "id": "43c728a697a7aaa27b806532b8a479c9",
+    "device": "dev-01",
+    "seq": 133,
+    "hops": [
+      {
+        "hop": "kafka:readings",
+        "label": "Readings topic",
+        "op": "receive",
+        "at": "2026-11-22T09:42:37.464840187Z",
+        "payload": {
+          "payload": {
+            "device": "dev-01",
+            "humidity_percent": 46,
+            "seq": 133,
+            "temperature_c": 16.15,
+            "time": "2026-11-22T09:42:37.444625146Z"
+          },
+          "schema": {
+            "fields": [
+              {
+                "field": "device",
+                "optional": false,
+                "type": "string"
+              },
+              {
+                "field": "seq",
+                "optional": false,
+                "type": "int64"
+              },
+              {
+                "field": "time",
+                "optional": false,
+                "type": "string"
+              },
+              {
+                "field": "temperature_c",
+                "optional": false,
+                "type": "double"
+              },
+              {
+                "field": "humidity_percent",
+                "optional": false,
+                "type": "double"
+              }
+            ],
+            "name": "reading",
+            "optional": false,
+            "type": "struct"
+          }
+        }
+      },
+      {
+        "hop": "group:connect-jdbc-sink",
+        "label": "Postgres",
+        "via": "jdbc sink",
+        "op": "receive",
+        "at": "2026-11-22T09:42:38.944113375Z"
+      }
+    ]
+  },
+  "verdicts": [
+    {
+      "device": "dev-01",
+      "state": "ok",
+      "sentence": "dev-01: readings reach every hop, 7.5s from first to last."
+    },
+    {
+      "device": "dev-07",
+      "state": "stopped",
+      "sentence": "dev-07: the jdbc sink rejected 68 readings since 09:40:11 UTC: Invalid null value for required FLOAT64 field."
+    }
+  ],
+  "mappings": null
+}

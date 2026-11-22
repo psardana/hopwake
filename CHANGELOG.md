@@ -6,6 +6,9 @@ All notable changes to Hopwake. The format follows [Keep a Changelog](https://ke
 
 ### Added
 
+- Consumer groups as hops: a `group` source follows a sink where no hook fits, such as a Kafka Connect connector or a Flink job, by its committed offsets, read-only, and a Connect dead-letter topic names the readings a sink refused, with Connect's reason. A scenario and a guide show it with the JDBC and S3 sinks and a Flink job.
+- Hops that hold readings: a route step with `holds`, such as an edge gateway that stores and forwards, makes readings waiting there **held** rather than stopped, counts those that went on after waiting as late and those that never did as lost. Device marks can say a reading was dropped, and why. A scenario and a guide show it with two gateways off the air.
+- LoRaWAN: the tap reads a gateway bridge's frames (`format: lorawan`) without the keys to their payload, and learns which network address belongs to which sensor from the network server's own events (`teach_alias`), so a reading is followed from the gateways through ChirpStack to the application. A scenario and a guide show it, with a sensor whose frames the network server refuses.
 - A new project's page walks you to its first reading: each source in the rules with whether a tap reports from it, then the first reading, then watching a device and the hooks still needed.
 - The Schema Registry, Sparkplug B, AWS and Azure scenarios and their guides follow a reading past the store, to a readings API and a dashboard whose hooks mark what they serve.
 - A walkthrough from a first look to Hopwake watching your own pipeline, and a release checklist with `scripts/publish-day.sh`, which checks everything is ready to publish and then publishes step by step.

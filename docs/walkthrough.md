@@ -16,7 +16,7 @@ A device's reading crosses a broker, a bridge, Kafka and services before it reac
 | **Route** | The hops a reading should reach, in order, as you declare them in a [rules file](rules.md). |
 | **Journey ID** | The ID every hop works out on its own for the same reading, from the device and its sequence number or time. Nothing is added to your messages. |
 | **Tap and hook** | A **tap** reads MQTT and Kafka from the side, with read-only rights. A **hook** is a few lines in a service that mark a hop no tap can see. |
-| **Verdict** | What Hopwake says about a device: **ok** (readings reach every hop), **stopped** (they stop part-way, at a named hop), **silent** (nothing at any hop), or **unknown** (never seen). It is **unsure** while a tap was not watching. |
+| **Verdict** | What Hopwake says about a device: **ok** (readings reach every hop), **stopped** (they stop part-way, at a named hop), **silent** (nothing at any hop), **held** (waiting at a hop that keeps readings, such as an edge gateway), or **unknown** (never seen). It is **unsure** while a tap was not watching. |
 
 ## 3. See it on the reference pipeline (20 minutes)
 
@@ -47,12 +47,12 @@ Run the [README's quickstart](../README.md#quickstart): fifty devices report ove
 
 **Alerts** went to a stand-in webhook in this scenario: one message per cause, after a grace period, and a resolve when the device is back. [Alerts](alerts.md) covers Slack, Teams, e-mail and silences.
 
-Then follow one reading through all ten hops in the [MQTT and Kafka guide](guides/mqtt-kafka.md). The other guides show the same on [Sparkplug B](guides/sparkplug.md), a [Schema Registry](guides/registry.md), [AWS IoT Core](guides/aws.md) and [Azure IoT Hub](guides/azure.md).
+Then follow one reading through all ten hops in the [MQTT and Kafka guide](guides/mqtt-kafka.md). The other guides show the same on [Sparkplug B](guides/sparkplug.md), [LoRaWAN](guides/lorawan.md), [edge gateways that store and forward](guides/edge.md), [Kafka Connect and Flink sinks](guides/sinks.md), a [Schema Registry](guides/registry.md), [AWS IoT Core](guides/aws.md) and [Azure IoT Hub](guides/azure.md).
 
 ## 4. Point it at your own pipeline (about 40 minutes)
 
 1. **Install it beside your pipeline.** The [install bundle](../deploy/bundle/README.md) runs Hopwake with Docker Compose from published images; the [Helm chart](../deploy/helm/hopwake/) does the same on Kubernetes. You need read-only credentials for your broker and Kafka, and an OpenID Connect provider for sign-in.
-2. **Describe one route.** Start small: the broker topic devices publish to and the first Kafka topic after it. In `rules.yaml`, a source per topic says where the device ID and the sequence number (or time) are, and the route lists the two hops ([rules file](rules.md), [tap](tap.md)). Protobuf, Avro, Sparkplug B, Kinesis and Event Hubs each have a section there.
+2. **Describe one route.** Start small: the broker topic devices publish to and the first Kafka topic after it. In `rules.yaml`, a source per topic says where the device ID and the sequence number (or time) are, and the route lists the two hops ([rules file](rules.md), [tap](tap.md)). Protobuf, Avro, Sparkplug B, LoRaWAN, Kinesis and Event Hubs each have a section there.
 3. **List the devices that should report** in `fleet.txt`, so a device that never sends shows as unknown instead of not at all.
 4. **Look at the fleet page.** Until the first reading arrives, it shows three first steps: each source in your rules with whether a tap reports from it, then the first reading, then watching a device. Within a few minutes each device has a verdict over your two hops. If every device is *unknown*, the tap cannot read the topics or find the device ID: the tap's own health on the fleet page says which.
 5. **Add the next hops.** More Kafka topics need only more rules. A service that stores or serves readings needs a [hook](hooks.md) in its own language: a few lines, and it never blocks or fails the service.

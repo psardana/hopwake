@@ -17,9 +17,9 @@ Each source is something a tap reads, or a hop a service marks itself. A source'
 | Field | Meaning |
 | --- | --- |
 | `name` | For people |
-| `kind` | `mqtt`, `kafka`, `kinesis`, `eventhub`, `hook` or `device` |
-| `match` | MQTT topic filter (`+`, `#`), Kafka topic, Kinesis stream name, or a hook's or device hop's name |
-| `topic` | Device sources only: the MQTT topic filter the device marks arrive on |
+| `kind` | `mqtt`, `kafka`, `kinesis`, `eventhub`, `hook`, `device` or `group` |
+| `match` | MQTT topic filter (`+`, `#`), Kafka topic, Kinesis stream name, a hook's or device hop's name, or a consumer group's ID |
+| `topic` | Device sources: the MQTT topic filter the device marks arrive on. Group sources: the Kafka topic the group reads |
 | `device_from_topic` | MQTT and device sources: the topic with `{device}` in place of the device level |
 | `device_field` | Field holding the device (a dotted path such as `meta.serial` works) |
 | `device_header` | Kafka header or MQTT user property holding the device |
@@ -29,11 +29,13 @@ Each source is something a tap reads, or a hop a service marks itself. A source'
 | `seq_from` | Header or user property holding the sequence number |
 | `boot_field`, `boot_from` | Optional boot counter or boot ID, from a field or a header, so a reboot does not reuse journey IDs |
 | `time_field` | No sequence number: the field holding the reading's own time; a comma-separated list is tried in order |
-| `format` | `json` (default), `protobuf`, `sparkplug` (see below), or `registry`: records in a schema registry's wire format (a zero byte and the schema's ID before the payload), Avro, Protobuf or JSON Schema |
+| `format` | `json` (default), `protobuf`, `sparkplug` or `lorawan` (see below), or `registry`: records in a schema registry's wire format (a zero byte and the schema's ID before the payload), Avro, Protobuf or JSON Schema |
 | `registry` | Registry only: `url`, and `user` and `password_env` (the environment variable holding the password) for a registry that needs them. The tap reads each schema once, by ID, with read-only access; the record's type is the Avro record's or Protobuf message's full name |
 | `type_from` | JSON only: the Kafka header or MQTT 5 user property naming each message's type, for routes by type |
 | `proto` | Protobuf only: `path` (a directory of `.proto` files, relative to the rules file) and either `type_from` (the header or user property naming each message's type) or `type` (one fixed type) |
 | `as_type` | The message type to count readings as, where this hop no longer carries the original one |
+| `device_alias` | The device found above is an alias of this kind, such as `assetId`; see [Readings that change identity](#readings-that-change-identity) |
+| `teach_alias` | `kind` and `field`: a field of each reading holds another ID the device goes by, and the tap learns the pair; see [Readings that change identity](#readings-that-change-identity) |
 | `schema` | Optional JSON Schema file the payloads are declared to follow, relative to the rules file |
 | `validate_every` | Check one reading in N against the schema (default 1) |
 | `role` | Empty, `dead-letter` or `aggregate` |
@@ -41,7 +43,7 @@ Each source is something a tap reads, or a hop a service marks itself. A source'
 | `reason_header` | Dead letters: the Kafka header that says why |
 | `window_header` | Aggregates: the Kafka header carrying the window record |
 
-Set exactly one of `device_from_topic`, `device_field`, `device_header` and `device_from_key`, and exactly one of `seq_field`, `seq_from` and `time_field`. Hook sources take only `name`, `kind` and `match`; the service passes the device and sequence number itself. Device sources take `name`, `kind`, `match`, `topic` and `device_from_topic`; see [Device marks](#device-marks). Aggregate sources take no device, sequence or schema fields.
+Set exactly one of `device_from_topic`, `device_field`, `device_header` and `device_from_key`, and exactly one of `seq_field`, `seq_from` and `time_field`. Hook sources take only `name`, `kind` and `match`; the service passes the device and sequence number itself. Device sources take `name`, `kind`, `match`, `topic` and `device_from_topic`; see [Device marks](#device-marks). Group sources take `name`, `kind`, `match` and `topic`; see [Consumer groups](#consumer-groups). Aggregate sources take no device, sequence or schema fields.
 
 A payload that breaks its declared schema becomes a hop event with `op: error` and a short reason, such as `pressure_kpa: got string, want number`. The reading still counts as having reached the hop.
 
@@ -75,6 +77,50 @@ Sparkplug B (an Eclipse specification for industrial MQTT) defines both the topi
 - Births name each metric and may give it a numeric alias; later data messages may carry the alias alone. The tap keeps the births it sees per edge node, names the metrics of data messages from them, and decodes each payload to JSON (`{"timestamp":…, "seq":…, "metrics":{"flow_lpm":41.2,…}}`), so shapes and mapping proposals work as for any JSON. A new NBIRTH starts a new session and forgets the old aliases.
 - A data message whose aliases no birth defined (the tap started after the birth, or a device was not born again after a rebirth) is an error with that reason, as a schema break. Device IDs hold slashes; the journey view and its API take them URL-encoded.
 - `reference/sparkplug` is a pipeline of edge nodes and a host application that writes device data to Kafka; `scripts/check-scenario.sh reference/sparkplug/checks.env` runs the shared checks on it.
+
+## LoRaWAN sources
+
+A LoRaWAN sensor's reading crosses the radio to one or more gateways, a network server that checks and decrypts it, and an application. With ChirpStack, both ends are MQTT topics a tap can read: the gateway bridge's uplinks and the network server's integration.
+
+```yaml
+  - name: uplinks the gateways forwarded
+    kind: mqtt
+    match: eu868/gateway/+/event/up
+    format: lorawan
+    device_field: devAddr
+    device_alias: devAddr
+    seq_field: fCnt
+  - name: uplinks the network server decoded
+    kind: mqtt
+    match: application/+/device/+/event/up
+    device_field: deviceInfo.devEui
+    seq_field: fCnt
+    teach_alias: {kind: devAddr, field: devAddr}
+```
+
+- `format: lorawan` reads the gateway bridge's JSON events. The frame's payload is encrypted, so the tap reads only its header: the sensor's network address (`devAddr`), the frame counter (`fCnt`), the port and frame type, and the gateway, signal strength and frequency. Join requests and other frames that carry no reading are skipped.
+- A gateway frame names the sensor only by its network address. The network server's event names it by DevEUI and network address both, so `teach_alias` there teaches the tap each pair, and the gateway frames land on the sensor's journey. No hook is needed for this.
+- The same frame heard by several gateways is one reading: each copy is a sighting of the same journey at the gateway hop.
+- A sensor whose frames reach the gateways but never the network server's topic stopped at the network server, for example over a wrong session key or a frame counter it refused. ChirpStack says why in its own logs.
+- `reference/lorawan` runs ChirpStack with simulated gateways and sensors; [the LoRaWAN guide](guides/lorawan.md) follows one reading through it.
+
+## Consumer groups
+
+Where no hook fits, such as a Kafka Connect sink or a Flink job, a sink can still be a hop: it is a consumer group, and it commits how far it got. A `group` source names the group and the topic it reads:
+
+```yaml
+  - name: the JDBC sink to Postgres
+    kind: group
+    match: connect-jdbc-sink      # the group's ID; Connect names a sink's group connect-<connector>
+    topic: readings               # a topic the tap reads as a kafka source
+```
+
+- The hop is `group:connect-jdbc-sink`. A reading reaches it when the group's committed offset passes the record the reading came in. The tap keeps the records it read for a while, by partition and offset, and asks Kafka for each group's committed offsets every two seconds. It needs describe rights on the group, nothing more.
+- A sink commits after it wrote, so a reading reaches the hop a little after it was stored: at Connect's offset flush (`offset.flush.interval.ms`) or at a Flink checkpoint. Keep that under the grace (15 s), or the wait counts against the sink. A Flink job commits to Kafka only with checkpointing on.
+- The first offsets the tap sees only set where it starts; what a group did before the tap read along is not known.
+- A sink that sends what it cannot take to a dead-letter topic moves its offset past it all the same. Add the dead-letter topic as a `dead-letter` source that `rejects: group:<id>`: a reading it names does not count as having reached the sink, and its reason is the dead letter's. Kafka Connect puts the error in `__connect.errors.exception.message` with `errors.deadletterqueue.context.headers.enable`.
+- Sinks that read the same topic side by side belong on routes of their own, one channel per sink, so one that stops is not hidden behind the others.
+- `reference/sinks` runs Kafka Connect's JDBC and S3 sinks and a Flink job; [the sinks guide](guides/sinks.md) follows one reading into all three.
 
 ## Kinesis sources
 
@@ -184,6 +230,8 @@ Pipelines often swap the device's ID for another key on the way, such as a syste
 2. The journey service publishes the pairs it has seen at `GET /api/aliases`.
 3. Later hops name the alias instead of the device: a tap source with `device_alias: assetId`, or a hook calling `MarkTimeAlias`. Both look the alias up and place the reading on the device's journey.
 
+Where a message on a topic already carries both IDs, the tap can learn the pair itself: `teach_alias: {kind: devAddr, field: devAddr}` on that source. The alias may be named at hops before the one that teaches it, as with a LoRaWAN network server and its gateways.
+
 A reading whose alias is not known yet is counted as unparsed by the tap and retried by hooks. A hop that strips the message type takes `as_type`.
 
 ## Device marks
@@ -224,7 +272,8 @@ One message:
 | Field | Meaning |
 | --- | --- |
 | `hop` | The `match` of a device source whose `topic` this message came on |
-| `op` | `send` (the device published the reading) or `store` (it kept it, for example while offline) |
+| `op` | `send` (the device published the reading), `store` (it kept it, for example while offline) or `drop` (it threw the reading away) |
+| `reason` | With `drop`: why, such as a full buffer |
 | `type`, `time` | A reading known by its message type and its own time, in Unix milliseconds, as `time_field` finds it on the reading |
 | `seq`, `boot` | A reading with a sequence number (and boot counter) instead |
 | `at` | When the device did it, in Unix milliseconds. Used for the event's time when it lies within the last 24 hours of the tap's clock; otherwise the tap uses the time it received the message |
@@ -233,6 +282,11 @@ One message:
 A device that marks its sends is judged from the device: when its readings
 are marked sent but never reach the broker, Hopwake says they stop at the
 `via` of the MQTT hop (above, the device link), not that the device is silent.
+
+A gateway can mark on behalf of the devices behind it, on one topic per device
+(`device_from_topic: sites/+/marks/{device}`). A gateway that stores and
+forwards marks each reading `send`, `store` or `drop`, and its route step takes
+`holds` (see [Hops that hold readings](#hops-that-hold-readings)).
 
 ## Route
 
@@ -262,8 +316,19 @@ route:
 | `mapping` | How that service maps fields, as a person confirmed it: output field, then an input field optionally followed by `+ - * /` and a number |
 | `label` | The hop's name in the journey view, in plain words ("Measurements topic"); the hop name is shown beneath it. Optional: without one the view shortens the hop name |
 | `optional` | At the end of a route: happens only on demand (serving a reading to someone who asks); shown when it happens, never a reason for a stop. At the start: a hop only some devices report, such as their own marks; a device that reports it is judged from it. Optional hops come first or last, around at least one required hop. |
+| `holds` | How long readings may wait at this hop before they go on, such as `30m` at an edge gateway that keeps readings while it cannot send. See below |
 
 A step may also be written as just the hop name.
+
+### Hops that hold readings
+
+Some hops keep readings for a while on purpose: an edge gateway that stores and forwards, a queue that waits for its consumer. `holds` on such a step changes three things:
+
+- **Held, not stopped.** Readings that reached the hop and not yet the next one are **held** while they have waited less than `holds`: the device is *held at* the service after the hop, it does not alert, and the fleet counts it apart from stops. Past `holds`, the same readings are a stop.
+- **Late.** A reading that waited there longer than the grace and then went on counts as late. The device's verdict says how many, and how long the longest waited, even when its newest readings are fine.
+- **Lost.** A reading that stayed at the hop, dropped there or kept longer than `holds`, counts as lost, with the reason the hop gave for dropping it when there was one.
+
+Hopwake also keeps the copies of one reading together for as long as `holds` allows, so a reading that arrives an hour late is still the same reading. [The edge guide](guides/edge.md) shows all three.
 
 ### Routes per message type
 

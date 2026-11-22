@@ -29,12 +29,15 @@ import (
 // Mark is one mark in a message.
 type Mark struct {
 	Hop  string      `json:"hop"` // the device source's match, e.g. "device.sent"
-	Op   string      `json:"op"`  // "send" or "store"
+	Op   string      `json:"op"`  // "send", "store" or "drop"
 	Type string      `json:"type,omitempty"`
 	Time *int64      `json:"time,omitempty"` // the reading's own time, Unix ms
 	Seq  json.Number `json:"seq,omitempty"`
 	Boot string      `json:"boot,omitempty"`
 	At   int64       `json:"at,omitempty"` // when the device did it, Unix ms
+	// Reason says why a dropped reading was thrown away, such as a full
+	// buffer.
+	Reason string `json:"reason,omitempty"`
 }
 
 // Message is one device mark message.
@@ -68,6 +71,8 @@ func (k Mark) op() (hop.Op, error) {
 		return hop.OpSend, nil
 	case "store":
 		return hop.OpStore, nil
+	case "drop":
+		return hop.OpDrop, nil
 	}
 	return "", fmt.Errorf("%w: op %q", ErrBadMark, k.Op)
 }
@@ -107,6 +112,7 @@ func (k Mark) Event(tenant, device, hopName string, precision time.Duration, rec
 		Hop:         hopName,
 		System:      "device",
 		Op:          op,
+		Reason:      k.Reason,
 		Correlation: hop.Derived,
 		At:          at,
 		MessageType: key.Type,

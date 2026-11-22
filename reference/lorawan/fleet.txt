@@ -1,0 +1,11 @@
+# The LoRaWAN pipeline's sensors (reference/lorawan), by DevEUI: sensor-01 to sensor-10.
+70b3d57ed0000001
+70b3d57ed0000002
+70b3d57ed0000003
+70b3d57ed0000004
+70b3d57ed0000005
+70b3d57ed0000006
+70b3d57ed0000007
+70b3d57ed0000008
+70b3d57ed0000009
+70b3d57ed000000a

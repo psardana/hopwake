@@ -1,0 +1,161 @@
+# A LoRaWAN pipeline: ten sensors send readings as LoRaWAN uplinks, heard by
+# one to three gateways each; a ChirpStack gateway bridge puts each gateway's
+# frames on MQTT; ChirpStack, the network server, removes duplicates, checks
+# each frame against the sensor's session keys, decodes it and publishes it on
+# its MQTT integration; an application stores the latest reading, a readings
+# API serves it, a dashboard shows it. Hopwake's tap reads both MQTT topics;
+# the application, the API and the dashboard mark what they handle.
+#
+#   docker compose -f reference/lorawan/compose.yaml up -d --build
+#   HOPWAKE_RULES=../reference/lorawan/rules.yaml HOPWAKE_FLEET=../reference/lorawan/fleet.txt \
+#     HOPWAKE_NETWORK=hopwake-lorawan_default docker compose -f deploy/compose.yaml up -d --build
+#
+# Faults, from FAULT_AFTER (default 120s) on:
+#   sensor-07  signs its frames with a key the network server does not have
+#   sensor-09  moves out of every gateway's reach
+#   sensor-05  the application drops its readings
+name: hopwake-lorawan
+
+x-go: &go
+  restart: on-failure
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0.20
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  postgres:
+    image: postgres:17
+    environment: {POSTGRES_USER: chirpstack, POSTGRES_PASSWORD: chirpstack, POSTGRES_DB: chirpstack}
+    volumes:
+      - ./postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chirpstack -d chirpstack"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7.4-alpine
+
+  chirpstack:
+    image: chirpstack/chirpstack:4.11.0
+    command: ["-c", "/etc/chirpstack"]
+    restart: on-failure
+    ports: ["8080:8080"]  # ChirpStack's console
+    volumes:
+      - ./chirpstack:/etc/chirpstack:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_started}
+      mosquitto: {condition: service_started}
+
+  # A global API key for provisioning, made with ChirpStack's own command
+  # line: its REST API has no sign-in of its own.
+  api-key:
+    image: chirpstack/chirpstack:4.11.0
+    user: root  # to write into the fresh volume
+    # Retried while ChirpStack, starting beside it, sets up its database.
+    entrypoint: ["sh", "-c", "for i in $$(seq 1 30); do chirpstack -c /etc/chirpstack create-api-key --name provision 2>/dev/null | sed -n 's/^token: //p' > /keys/token; test -s /keys/token && exit 0; sleep 2; done; exit 1"]
+    volumes:
+      - ./chirpstack:/etc/chirpstack:ro
+      - keys:/keys
+    depends_on:
+      chirpstack: {condition: service_started}
+
+  rest-api:
+    image: chirpstack/chirpstack-rest-api:4.11.0
+    command: ["--server", "chirpstack:8080", "--bind", "0.0.0.0:8090", "--insecure"]
+    restart: on-failure
+    depends_on: [chirpstack]
+
+  gateway-bridge:
+    image: chirpstack/chirpstack-gateway-bridge:4.0.11
+    restart: on-failure
+    volumes:
+      - ./gateway-bridge:/etc/chirpstack-gateway-bridge:ro
+    depends_on: [mosquitto]
+
+  # Sets ChirpStack up once: profile, application, gateways, sensors.
+  provision:
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: loraprov}}
+    restart: on-failure
+    environment:
+      PROV_API: http://rest-api:8090
+      PROV_TOKEN_FILE: /keys/token
+    volumes:
+      - keys:/keys:ro
+    depends_on:
+      rest-api: {condition: service_started}
+      api-key: {condition: service_completed_successfully}
+
+  sensors:
+    <<: *go
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: lorasim}}
+    environment:
+      SIM_BRIDGE: gateway-bridge:1700
+      FAULT_AFTER: ${FAULT_AFTER:-120s}
+      WRONG_KEY_DEVICES: sensor-07
+      SILENT_DEVICES: sensor-09
+    depends_on:
+      provision: {condition: service_completed_successfully}
+      gateway-bridge: {condition: service_started}
+
+  app:
+    <<: *go
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: loraapp}}
+    environment:
+      APP_BROKER: tcp://mosquitto:1883
+      STORE_DB: postgres://readings:readings@readings-db:5432/readings
+      FAULT_AFTER: ${FAULT_AFTER:-120s}
+      DROP_DEVICES: sensor-05
+      HOPWAKE_TENANT: lorawan
+      HOPWAKE_OTLP_ENDPOINT: ${HOPWAKE_OTLP_ENDPOINT:-http://collector:4318}
+      HOPWAKE_TOKEN: ${HOPWAKE_HOOK_TOKEN:-hopwake-dev-tap}
+      HOPWAKE_API: ${HOPWAKE_API:-http://journey:8090}
+    depends_on:
+      readings-db: {condition: service_healthy}
+      mosquitto: {condition: service_started}
+
+  # What the application kept, served on: it keeps each device's latest
+  # reading in readings-db, the readings API serves it, a dashboard shows it,
+  # and viewers keep some devices' dashboards open. The API and the dashboard
+  # mark what they serve with the Go hook (hook:api.served,
+  # hook:dashboard.served).
+  readings-db:
+    image: postgres:17
+    environment: {POSTGRES_USER: readings, POSTGRES_PASSWORD: readings, POSTGRES_DB: readings}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U readings -d readings"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  readings-api:
+    restart: on-failure
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: readingsapi}}
+    environment: &served
+      API_DB: postgres://readings:readings@readings-db:5432/readings
+      HOPWAKE_TENANT: lorawan
+      HOPWAKE_OTLP_ENDPOINT: ${HOPWAKE_OTLP_ENDPOINT:-http://collector:4318}
+      HOPWAKE_TOKEN: ${HOPWAKE_HOOK_TOKEN:-hopwake-dev-tap}
+      HOPWAKE_API: ${HOPWAKE_API:-http://journey:8090}
+    depends_on:
+      readings-db: {condition: service_healthy}
+  dashboard:
+    restart: on-failure
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: dashboard}}
+    environment:
+      <<: *served
+      DASHBOARD_API: http://readings-api:8081
+    depends_on: [readings-api]
+  viewers:
+    restart: on-failure
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: viewers}}
+    environment:
+      VIEWERS_DASHBOARD: http://dashboard:8082
+      VIEWERS_DEVICES: 70b3d57ed0000001,70b3d57ed0000002,70b3d57ed0000004,70b3d57ed0000006
+    depends_on: [dashboard]
+
+volumes:
+  keys:

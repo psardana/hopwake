@@ -16,6 +16,9 @@ const (
 	OK      State = "ok"      // recent readings reach every hop of the route
 	Stopped State = "stopped" // recent readings stop part-way
 	Silent  State = "silent"  // no readings at any hop in the window
+	// Held: recent readings wait at a hop that keeps them, such as an edge
+	// gateway whose uplink is down, for no longer than the route allows.
+	Held    State = "held"
 	Unknown State = "unknown" // never seen
 )
 
@@ -53,18 +56,42 @@ type Verdict struct {
 	Unreadable   int           `json:"unreadable,omitempty"` // of Missing, how many broke their schema at the last hop they reached
 	Why          string        `json:"why,omitempty"`        // the most common schema break among them
 	WaitingOn    string        `json:"waiting_on,omitempty"` // Unsure: the hop the tap did not fully watch
+	HoldsFor     time.Duration `json:"holds_ns,omitempty"`   // Held: how long the hop may keep them
+	// Late: readings that went on from a hop that holds them only after
+	// waiting there longer than the grace; LateMax is the longest wait,
+	// LateAt the hop it was at.
+	Late    int           `json:"late,omitempty"`
+	LateMax time.Duration `json:"late_max_ns,omitempty"`
+	LateAt  string        `json:"late_at,omitempty"`
+	// Lost: readings kept at a hop that holds them that never went on
+	// within its time, apart from a stop that is still going on.
+	Lost      int        `json:"lost,omitempty"`
+	LostAt    string     `json:"lost_at,omitempty"`
+	LostSince *time.Time `json:"lost_since,omitempty"`
+	LostWhy   string     `json:"lost_why,omitempty"` // the most common reason the hop gave for dropping them
 }
 
 // Decide works out the verdict. Journeys must be newest first. Journeys that
 // started less than grace ago are still under way and are not judged.
 // lastSeen is the device's most recent hop event at any time, if any.
 func Decide(device string, route []string, journeys []Journey, now time.Time, grace time.Duration, lastSeen *HopTime) Verdict {
+	return Judge(device, route, nil, journeys, now, grace, lastSeen)
+}
+
+// Judge is Decide for a route with hops that hold readings: holds maps such
+// a hop to how long readings may wait there before they go on.
+func Judge(device string, route []string, holds map[string]time.Duration, journeys []Journey, now time.Time, grace time.Duration, lastSeen *HopTime) Verdict {
 	index := map[string]int{}
 	for i, h := range route {
 		index[h] = i
 	}
+	last := len(route) - 1
 	// Reached is set on the caller's journeys too, so they can show it.
+	// A reading still waiting at a hop that holds it, within its time, is
+	// held: not judged as lost. The newest such run makes the verdict.
 	var settled []Journey
+	heldRun, heldHop, atTop := 0, -1, true
+	var heldSince time.Time
 	for k := range journeys {
 		j := &journeys[k]
 		j.Reached = -1
@@ -73,13 +100,21 @@ func Decide(device string, route []string, journeys []Journey, now time.Time, gr
 				j.Reached = i
 			}
 		}
-		if now.Sub(j.First) >= grace {
-			settled = append(settled, *j)
+		if now.Sub(j.First) < grace {
+			continue
 		}
+		if keep := holdsAt(route, holds, j.Reached); keep > 0 && j.Reason == "" && now.Sub(arrived(*j, route[j.Reached])) < keep {
+			if atTop && (heldHop < 0 || heldHop == j.Reached) {
+				heldHop, heldSince = j.Reached, j.First
+				heldRun++
+			}
+			continue
+		}
+		atTop = false
+		settled = append(settled, *j)
 	}
-	last := len(route) - 1
 
-	if len(settled) == 0 {
+	if len(settled) == 0 && heldRun == 0 {
 		if len(journeys) > 0 {
 			return Verdict{State: OK, Sentence: fmt.Sprintf("%s: readings are arriving; the newest are still on their way.", device)}
 		}
@@ -100,7 +135,7 @@ func Decide(device string, route []string, journeys []Journey, now time.Time, gr
 				v.LastComplete = &t
 			}
 			if len(j.Hops) > 1 {
-				lats = append(lats, span(j.Hops))
+				lats = append(lats, span(onRoute(j.Hops, index)))
 			}
 		}
 	}
@@ -109,13 +144,26 @@ func Decide(device string, route []string, journeys []Journey, now time.Time, gr
 		v.Median = lats[len(lats)/2]
 	}
 
+	if heldRun > 0 {
+		v.late(route, holds, settled, grace)
+		v.lost(route, holds, settled, 0)
+		v.State = Held
+		v.StoppedAfter, v.NotReached = route[heldHop], route[heldHop+1]
+		v.Missing, v.Since, v.HoldsFor = heldRun, &heldSince, holds[route[heldHop]]
+		v.Sentence = v.heldSentence(device, v.StoppedAfter)
+		return v
+	}
+
 	newest := settled[0]
+	v.late(route, holds, settled, grace)
 	if newest.Reached == last {
+		v.lost(route, holds, settled, 0)
 		v.State = OK
 		v.Sentence = fmt.Sprintf("%s: readings reach every hop.", device)
 		if v.Median > 0 {
 			v.Sentence = fmt.Sprintf("%s: readings reach every hop, %s from first to last.", device, roundDur(v.Median))
 		}
+		v.Sentence += v.lateLost()
 		return v
 	}
 
@@ -130,6 +178,7 @@ func Decide(device string, route []string, journeys []Journey, now time.Time, gr
 		run++
 		since = j.First
 	}
+	v.lost(route, holds, settled, run)
 	v.State = Stopped
 	v.Missing = run
 	v.Since = &since
@@ -174,6 +223,94 @@ func Decide(device string, route []string, journeys []Journey, now time.Time, gr
 	return v
 }
 
+// holdsAt is how long readings may wait at route[i], or 0.
+func holdsAt(route []string, holds map[string]time.Duration, i int) time.Duration {
+	if i < 0 || i >= len(route)-1 {
+		return 0
+	}
+	return holds[route[i]]
+}
+
+// arrived is when a journey first reached hop, or the zero time.
+func arrived(j Journey, hop string) time.Time {
+	var at time.Time
+	for _, h := range j.Hops {
+		if h.Hop == hop && (at.IsZero() || h.At.Before(at)) {
+			at = h.At
+		}
+	}
+	return at
+}
+
+// late counts the settled readings that went on from a hop that holds
+// readings only after waiting there longer than grace.
+func (v *Verdict) late(route []string, holds map[string]time.Duration, settled []Journey, grace time.Duration) {
+	for _, j := range settled {
+		for i := 0; i < len(route)-1 && i < j.Reached; i++ {
+			if holds[route[i]] <= 0 {
+				continue
+			}
+			from, to := arrived(j, route[i]), arrived(j, route[i+1])
+			if from.IsZero() || to.IsZero() {
+				continue
+			}
+			if wait := to.Sub(from); wait > grace {
+				v.Late++
+				if wait > v.LateMax {
+					v.LateMax, v.LateAt = wait, route[i]
+				}
+			}
+		}
+	}
+}
+
+// lost counts the settled readings, past the newest skip of them, that stayed
+// at a hop that holds readings and never went on: dropped there, or kept
+// longer than its time.
+func (v *Verdict) lost(route []string, holds map[string]time.Duration, settled []Journey, skip int) {
+	at, why := map[string]int{}, map[string]int{}
+	for _, j := range settled[min(skip, len(settled)):] {
+		if holdsAt(route, holds, j.Reached) <= 0 {
+			continue
+		}
+		v.Lost++
+		at[route[j.Reached]]++
+		if j.Reason != "" {
+			why[j.Reason]++
+		}
+		since := j.First
+		v.LostSince = &since
+	}
+	v.LostAt, v.LostWhy = most(at), most(why)
+}
+
+// most is the key with the highest count, the first in order on a tie.
+func most(m map[string]int) string {
+	best := ""
+	for k, n := range m {
+		if n > m[best] || (n == m[best] && k < best) {
+			best = k
+		}
+	}
+	return best
+}
+
+// lateLost is what late and lost readings add to a sentence.
+func (v *Verdict) lateLost() string {
+	s := ""
+	if v.Late > 0 {
+		s += fmt.Sprintf(" %d readings arrived late, after waiting up to %s at %s.", v.Late, roundDur(v.LateMax), v.LateAt)
+	}
+	if v.Lost > 0 {
+		s += fmt.Sprintf(" %d readings kept at %s since %s never went on", v.Lost, v.LostAt, v.LostSince.Format("15:04:05 MST"))
+		if v.LostWhy != "" {
+			s += ": " + v.LostWhy
+		}
+		s += "."
+	}
+	return s
+}
+
 // stopSentence describes a stop between two hops, naming the service between
 // them when it is known.
 func (v *Verdict) stopSentence(device, service string) string {
@@ -187,7 +324,7 @@ func (v *Verdict) stopSentence(device, service string) string {
 		if lost := v.Missing - v.Rejected; lost > 0 {
 			s += fmt.Sprintf(" %d more never arrived at %s.", lost, v.NotReached)
 		}
-		return s
+		return s + v.lateLost()
 	}
 	s := fmt.Sprintf("%s: readings stop after %s. %d readings since %s did not reach %s.",
 		device, v.StoppedAfter, v.Missing, since, v.NotReached)
@@ -202,18 +339,28 @@ func (v *Verdict) stopSentence(device, service string) string {
 		}
 		s += fmt.Sprintf(" %s could not be read at %s: %s.", which, v.StoppedAfter, v.Why)
 	}
-	return s
+	return s + v.lateLost()
 }
 
 // At names the service between the hop readings reached and the one they
 // did not, and says the stop is there. It does nothing unless the verdict is
 // a stop between two hops.
 func (v *Verdict) At(device, service string) {
-	if v.State != Stopped || v.NotReached == "" || service == "" || v.Since == nil {
+	if (v.State != Stopped && v.State != Held) || v.NotReached == "" || service == "" || v.Since == nil {
 		return
 	}
 	v.StoppedAt = service
+	if v.State == Held {
+		v.Sentence = v.heldSentence(device, "the "+service)
+		return
+	}
 	v.Sentence = v.stopSentence(device, service)
+}
+
+// heldSentence says readings wait at place, a hop or the service after it.
+func (v *Verdict) heldSentence(device, place string) string {
+	return fmt.Sprintf("%s: readings are held at %s. %d readings since %s have not reached %s yet; they may wait there up to %s.",
+		device, place, v.Missing, v.Since.Format("15:04:05 MST"), v.NotReached, roundDur(v.HoldsFor)) + v.lateLost()
 }
 
 // Quick judges a device from only the last time each hop saw it, which is
@@ -221,6 +368,13 @@ func (v *Verdict) At(device, service string) {
 // the device within grace of the first hop's latest sighting. silentAfter is
 // how long without any reading at the first hop makes a device silent.
 func Quick(route []string, last map[string]time.Time, now time.Time, grace, silentAfter time.Duration) (State, string) {
+	return QuickHolds(route, nil, last, now, grace, silentAfter)
+}
+
+// QuickHolds is Quick for a route with hops that hold readings. A device
+// whose readings stop at such a hop is held there while the next hop last saw
+// it less than the hop's holding time ago.
+func QuickHolds(route []string, holds map[string]time.Duration, last map[string]time.Time, now time.Time, grace, silentAfter time.Duration) (State, string) {
 	if len(route) == 0 {
 		return Unknown, ""
 	}
@@ -244,6 +398,11 @@ func Quick(route []string, last map[string]time.Time, now time.Time, grace, sile
 	}
 	if reached == len(route)-1 {
 		return OK, ""
+	}
+	if keep := holdsAt(route, holds, reached); keep > 0 {
+		if next := last[route[reached+1]]; !next.IsZero() && now.Sub(next) < keep {
+			return Held, route[reached]
+		}
 	}
 	return Stopped, route[reached]
 }
@@ -300,7 +459,22 @@ func Assemble(events []Event, maxSpan time.Duration) []Journey {
 	return out
 }
 
+// onRoute keeps the hops that are on the route: not another channel's, and
+// not those that happen only on demand.
+func onRoute(h []HopTime, index map[string]int) []HopTime {
+	var out []HopTime
+	for _, x := range h {
+		if _, ok := index[x.Hop]; ok {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
 func span(h []HopTime) time.Duration {
+	if len(h) == 0 {
+		return 0
+	}
 	lo, hi := h[0].At, h[0].At
 	for _, x := range h[1:] {
 		if x.At.Before(lo) {

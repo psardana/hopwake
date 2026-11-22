@@ -1,0 +1,20 @@
+{
+  "connector.class": "io.confluent.connect.s3.S3SinkConnector",
+  "topics": "readings",
+  "s3.bucket.name": "readings",
+  "store.url": "http://objects:8333",
+  "s3.region": "us-east-1",
+  "s3.path.style.access.enabled": "true",
+  "storage.class": "io.confluent.connect.s3.storage.S3Storage",
+  "format.class": "io.confluent.connect.s3.format.json.JsonFormat",
+  "flush.size": "200",
+  "rotate.schedule.interval.ms": "5000",
+  "timezone": "UTC",
+  "key.converter": "org.apache.kafka.connect.storage.StringConverter",
+  "value.converter": "org.apache.kafka.connect.json.JsonConverter",
+  "value.converter.schemas.enable": "true",
+  "errors.tolerance": "all",
+  "errors.deadletterqueue.topic.name": "readings.dlq.s3",
+  "errors.deadletterqueue.topic.replication.factor": "1",
+  "errors.deadletterqueue.context.headers.enable": "true"
+}

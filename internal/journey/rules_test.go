@@ -247,3 +247,37 @@ func TestShippedRulesLoad(t *testing.T) {
 		}
 	}
 }
+
+func TestTeachAliasSource(t *testing.T) {
+	base := `
+tenant: t
+sources:
+  - {name: gw, kind: mqtt, match: gw/up, format: lorawan, device_field: devAddr, device_alias: devAddr, seq_field: fCnt}
+  - {name: ns, kind: mqtt, match: app/up, device_field: deviceInfo.devEui, seq_field: fCnt, %s}
+route: [mqtt:gw/up, mqtt:app/up]
+`
+	c, err := ParseConfig([]byte(fmt.Sprintf(base, "teach_alias: {kind: devAddr, field: devAddr}")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ns Source
+	for _, s := range c.Sources {
+		if s.Name == "ns" {
+			ns = s
+		}
+	}
+	if got := ns.Taught([]byte(`{"deviceInfo":{"devEui":"70b3d57ed0000001"},"devAddr":"26000001","fCnt":7}`)); got != "devAddr:26000001" {
+		t.Errorf("taught %q", got)
+	}
+	if got := ns.Taught([]byte(`{"fCnt":7}`)); got != "" {
+		t.Errorf("a reading without the field taught %q", got)
+	}
+	for _, bad := range []string{
+		"teach_alias: {kind: devAddr}",
+		"teach_alias: {kind: devAddr, field: devAddr}, device_alias: other",
+	} {
+		if _, err := ParseConfig([]byte(fmt.Sprintf(base, bad))); err == nil {
+			t.Errorf("%s was accepted", bad)
+		}
+	}
+}

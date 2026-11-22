@@ -1,6 +1,8 @@
 package journey
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -153,6 +155,29 @@ func (r TypedRoute) JudgedHops(reported func(hop string) bool) []string {
 	return append(out, r.RequiredHops()...)
 }
 
+// LongestHold is the longest time readings may wait at any hop of any
+// route, or 0.
+func (c *Config) LongestHold() time.Duration {
+	var d time.Duration
+	for _, r := range c.AllRoutes() {
+		for _, h := range r.Holds() {
+			d = max(d, h)
+		}
+	}
+	return d
+}
+
+// Holds maps each hop where readings may wait to how long they may.
+func (r TypedRoute) Holds() map[string]time.Duration {
+	out := map[string]time.Duration{}
+	for _, s := range r.Steps {
+		if s.Holds > 0 {
+			out[s.Hop] = s.Holds
+		}
+	}
+	return out
+}
+
 // Optional returns the route's optional hops.
 func (r TypedRoute) Optional() []string {
 	out := []string{}
@@ -251,6 +276,11 @@ type Step struct {
 	// only some devices report, such as a device marking its own sends: a
 	// device is judged from them once it has reported one.
 	Optional bool `yaml:"optional"`
+	// Holds is how long readings may wait at this hop before they go on,
+	// as at an edge gateway that keeps them while its uplink is down.
+	// Readings waiting here are held, not lost, until this much time has
+	// passed; once they go on, the wait is told as late.
+	Holds time.Duration `yaml:"holds"`
 }
 
 // RequiredHops returns the hops every reading should reach, in order.
@@ -334,12 +364,41 @@ func (c *Config) Via(hop string) string {
 // then the match, e.g. "kafka:telemetry.raw".
 func (s Source) HopName() string { return s.Kind + ":" + s.Match }
 
+// TeachAlias is a source's teach_alias: the alias kind, such as devAddr, and
+// the field of the reading that holds it.
+type TeachAlias struct {
+	Kind  string `yaml:"kind"`
+	Field string `yaml:"field"`
+}
+
+// Taught is the alias pair a source with teach_alias reads from a reading's
+// JSON, as kind:value, or "" when it has none.
+func (s Source) Taught(body []byte) string {
+	if s.TeachAlias == nil || len(body) == 0 {
+		return ""
+	}
+	d := json.NewDecoder(bytes.NewReader(body))
+	d.UseNumber()
+	var doc any
+	if d.Decode(&doc) != nil {
+		return ""
+	}
+	v, ok := Lookup(doc, s.TeachAlias.Field)
+	if !ok {
+		return ""
+	}
+	if text := scalar(v); text != "" {
+		return s.TeachAlias.Kind + ":" + text
+	}
+	return ""
+}
+
 // Source is one kind of message a tap reads.
 type Source struct {
 	Name            string `yaml:"name"`
-	Kind            string `yaml:"kind"`  // "mqtt", "kafka", "kinesis", "eventhub", "hook" or "device"
+	Kind            string `yaml:"kind"`  // "mqtt", "kafka", "kinesis", "eventhub", "hook", "device" or "group"
 	Match           string `yaml:"match"` // MQTT topic filter, Kafka topic name, Kinesis stream, the event hub's name in the hop (eventhub), or the name of a hook or device hop
-	Topic           string `yaml:"topic"` // device sources: the MQTT topic filter device marks arrive on
+	Topic           string `yaml:"topic"` // device sources: the MQTT topic filter device marks arrive on; group sources: the Kafka topic the group reads
 	DeviceFromTopic string `yaml:"device_from_topic"`
 	DeviceField     string `yaml:"device_field"`
 	SeqField        string `yaml:"seq_field"`
@@ -393,6 +452,13 @@ type Source struct {
 	// example "assetId": Hopwake resolves it to the device from the pairs it
 	// learned upstream.
 	DeviceAlias string `yaml:"device_alias"`
+	// TeachAlias says a field of each reading holds another ID the device
+	// goes by: the tap marks the reading with that pair, as a hook's
+	// MarkTeach does, so a hop that names the device only by that ID
+	// (device_alias) is followed without a hook. A LoRaWAN network server's
+	// uplink event, for one, names a device by its DevEUI and its network
+	// address.
+	TeachAlias *TeachAlias `yaml:"teach_alias"`
 	// AsType is the message type to count readings as, where the source
 	// names none (or a different one) but carries readings that started as
 	// that type.
@@ -511,9 +577,9 @@ func (c *Config) check() error {
 	for i, s := range c.Sources {
 		where := fmt.Sprintf("source %d (%s)", i+1, s.Name)
 		switch s.Kind {
-		case "mqtt", "kafka", "kinesis", "eventhub", "hook", "device":
+		case "mqtt", "kafka", "kinesis", "eventhub", "hook", "device", "group":
 		default:
-			return fmt.Errorf("%s: kind must be mqtt, kafka, kinesis, eventhub, hook or device, not %q", where, s.Kind)
+			return fmt.Errorf("%s: kind must be mqtt, kafka, kinesis, eventhub, hook, device or group, not %q", where, s.Kind)
 		}
 		if s.Kind == "eventhub" {
 			// One tap reads one event hub over AMQP, the one its connection
@@ -526,6 +592,25 @@ func (c *Config) check() error {
 		}
 		if s.Match == "" {
 			return fmt.Errorf("%s: match is required", where)
+		}
+		if s.Kind == "group" {
+			// A consumer group, such as a Kafka Connect sink or a Flink job,
+			// that reads a topic the tap reads too: readings reach it when
+			// its committed offset passes them.
+			if s.Topic == "" {
+				return fmt.Errorf("%s: a group source needs the topic the group reads", where)
+			}
+			read := false
+			for _, o := range c.Sources {
+				read = read || (o.Kind == "kafka" && o.Match == s.Topic && !o.DeadLetter() && !o.Aggregate())
+			}
+			if !read {
+				return fmt.Errorf("%s: the group reads %q, which no kafka source reads; the tap must read it too", where, s.Topic)
+			}
+			if s.DeviceField != "" || s.SeqField != "" || s.TimeField != "" || s.Role != "" || s.Schema != "" || s.Format != "" || s.DeviceHeader != "" || s.SeqFrom != "" || s.DeviceFromTopic != "" {
+				return fmt.Errorf("%s: a group source takes only a name, match and topic", where)
+			}
+			continue
 		}
 		if s.Kind == "device" {
 			// Devices mark their own sends in small messages on their own
@@ -564,6 +649,17 @@ func (c *Config) check() error {
 		}
 		if s.WindowHeader != "" {
 			return fmt.Errorf("%s: window_header needs role: aggregate", where)
+		}
+		if t := s.TeachAlias; t != nil {
+			if t.Kind == "" || t.Field == "" {
+				return fmt.Errorf("%s: teach_alias needs a kind and a field", where)
+			}
+			if s.DeviceAlias != "" {
+				return fmt.Errorf("%s: a source that names the device by an alias (device_alias) cannot teach one", where)
+			}
+		}
+		if s.Format == "lorawan" && s.Kind != "mqtt" {
+			return fmt.Errorf("%s: format lorawan reads a gateway bridge's MQTT topics", where)
 		}
 		if s.Format == "sparkplug" {
 			// The Sparkplug B namespace names the device (group/edge[/device])
@@ -611,13 +707,13 @@ func (c *Config) check() error {
 			return fmt.Errorf("%s: type_from is for JSON sources; Protobuf names it in proto, a registry in the schema", where)
 		}
 		switch s.Format {
-		case "", "json", "registry":
+		case "", "json", "registry", "lorawan":
 		case "protobuf":
 			if s.Proto == nil || s.Proto.Path == "" || (s.Proto.TypeFrom == "") == (s.Proto.Type == "") {
 				return fmt.Errorf("%s: format protobuf needs proto.path and exactly one of proto.type_from and proto.type", where)
 			}
 		default:
-			return fmt.Errorf("%s: format must be json, protobuf, registry or sparkplug, not %q", where, s.Format)
+			return fmt.Errorf("%s: format must be json, protobuf, registry, sparkplug or lorawan, not %q", where, s.Format)
 		}
 		if s.DeviceFromTopic != "" {
 			if s.Kind != "mqtt" {
@@ -789,6 +885,12 @@ func checkSteps(where string, steps []Step, known map[string]bool) error {
 		// (hops that happen on demand), around at least one required hop.
 		if !st.Optional && i > 0 && steps[i-1].Optional && required(steps[:i]) {
 			return fmt.Errorf("%s: %q follows an optional hop; optional hops come first or last", where, h)
+		}
+		if st.Holds < 0 {
+			return fmt.Errorf("%s: %q holds a negative time", where, h)
+		}
+		if st.Holds > 0 && !required(steps[i+1:]) {
+			return fmt.Errorf("%s: %q holds readings, but no required hop comes after it for them to go on to", where, h)
 		}
 		for f, x := range st.Mapping {
 			if _, err := mapping.ParseExpr(x); err != nil {
