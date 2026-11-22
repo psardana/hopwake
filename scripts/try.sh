@@ -14,7 +14,7 @@ cd "$(dirname "$0")/.."
 
 API=http://localhost:8090
 TOKEN=hopwake-dev-checks
-PIPELINES="mqtt-kafka plant registry sparkplug lorawan edge sinks aws azure"
+PIPELINES="mqtt-kafka plant registry sparkplug lorawan edge sinks rabbitmq aws azure"
 
 describe() {
   case $1 in
@@ -25,6 +25,7 @@ describe() {
     lorawan)    echo "LoRaWAN sensors, gateways and a ChirpStack network server (~2 GB)" ;;
     edge)       echo "Edge gateways that keep readings while they cannot send (~2 GB)" ;;
     sinks)      echo "Kafka Connect's JDBC and S3 sinks and a Flink job, no hooks (~5 GB)" ;;
+    rabbitmq)   echo "RabbitMQ topic exchanges, an ingest worker and a store that refuses with a reason (~2 GB)" ;;
     aws)        echo "Shaped like AWS IoT Core into Kinesis (kinesis-mock), a function (~2 GB)" ;;
     azure)      echo "Shaped like Azure IoT Hub into Event Hubs (the Event Hubs emulator), a function (~3 GB)" ;;
     *) return 1 ;;
@@ -119,6 +120,7 @@ case $p in
       fault=120 # Kafka Connect and Flink take a minute to start
       extra=(HOPWAKE_VERIFY_POSTGRES=postgres://hopwake_read:hopwake-read@warehouse-db:5432/warehouse)
     fi
+    [ "$p" = rabbitmq ] && extra=(TAP_RABBITMQ=amqp://hopwake-tap:hopwake-tap@rabbitmq:5672/)
     quiet env "${hook_env[@]}" FAULT_AFTER=60s docker compose -f "reference/$p/compose.yaml" up -d --build
     # shellcheck disable=SC2046
     hopwake $(rules_for "$p") ${extra[@]+"${extra[@]}"} ;;

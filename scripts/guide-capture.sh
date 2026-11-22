@@ -193,6 +193,26 @@ case $scenario in
     note="the sinks scenario on one machine"
     alerts="" also="" precision=0s
     stop() { docker compose -f deploy/compose.yaml down -v; docker compose -f "$compose" down -v; } ;;
+  rabbitmq)
+    compose=reference/rabbitmq/compose.yaml
+    # 120 s in, the ingest worker drops dev-03, and dev-04 reports 200 °C,
+    # which the store refuses with a reason.
+    HOPWAKE_OTLP_ENDPOINT=http://collector:4318 HOPWAKE_API=http://journey:8090 FAULT_AFTER=120s \
+      docker compose -f "$compose" up -d --build
+    HOPWAKE_RULES=../reference/rabbitmq/rules.yaml HOPWAKE_FLEET=../reference/rabbitmq/fleet.txt \
+    TAP_RABBITMQ=amqp://hopwake-tap:hopwake-tap@rabbitmq:5672/ \
+    HOPWAKE_NETWORK=hopwake-rabbitmq_default docker compose -f deploy/compose.yaml up -d --build
+    started=$SECONDS
+    device=dev-01 stopped=dev-03
+    wait_for "Hopwake" curl -sf -o /dev/null -H "Authorization: Bearer $token" "$api/api/fleet"
+    curl -s -o /dev/null -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+      -d '{"minutes":120,"note":"guide capture"}' "$api/api/devices/dev-02/watch"
+    past_faults 170
+    wait_for "the planted faults" sh -c "[ \"\$(\"$0\" --state dev-03)\" = stopped ] && [ \"\$(\"$0\" --state dev-04)\" = stopped ]"
+    sleep 30
+    note="the RabbitMQ scenario on one machine"
+    alerts="" also="" precision=0s
+    stop() { docker compose -f deploy/compose.yaml down -v; docker compose -f "$compose" down -v; } ;;
   --state) fleet_state "$2"; exit 0 ;;
   --received) docker run --rm --network hopwake-mqtt-kafka_default curlimages/curl:8.11.1 -s webhook-sink:8099/received; exit 0 ;;
   *) echo "no capture recipe for $scenario yet" >&2; exit 2 ;;

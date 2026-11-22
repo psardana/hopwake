@@ -426,7 +426,7 @@ func (s Source) Taught(body []byte) string {
 // Source is one kind of message a tap reads.
 type Source struct {
 	Name            string `yaml:"name"`
-	Kind            string `yaml:"kind"`  // "mqtt", "kafka", "kinesis", "eventhub", "hook", "device" or "group"
+	Kind            string `yaml:"kind"`  // "mqtt", "kafka", "kinesis", "eventhub", "rabbitmq", "hook", "device" or "group"
 	Match           string `yaml:"match"` // MQTT topic filter, Kafka topic name, Kinesis stream, the event hub's name in the hop (eventhub), or the name of a hook or device hop
 	Topic           string `yaml:"topic"` // device sources: the MQTT topic filter device marks arrive on; group sources: the Kafka topic the group reads
 	DeviceFromTopic string `yaml:"device_from_topic"`
@@ -489,6 +489,10 @@ type Source struct {
 	// uplink event, for one, names a device by its DevEUI and its network
 	// address.
 	TeachAlias *TeachAlias `yaml:"teach_alias"`
+	// Binding, on a rabbitmq source, is the routing-key pattern the tap's
+	// own queue is bound to the exchange (match) with: "#" (every message)
+	// unless set, or a pattern such as "plant.*.telemetry".
+	Binding string `yaml:"binding"`
 	// Verify, on a group source, checks a sink's store before believing its
 	// commit: a reading the group committed past counts as written only once
 	// the query finds it.
@@ -611,9 +615,12 @@ func (c *Config) check() error {
 	for i, s := range c.Sources {
 		where := fmt.Sprintf("source %d (%s)", i+1, s.Name)
 		switch s.Kind {
-		case "mqtt", "kafka", "kinesis", "eventhub", "hook", "device", "group":
+		case "mqtt", "kafka", "kinesis", "eventhub", "rabbitmq", "hook", "device", "group":
 		default:
-			return fmt.Errorf("%s: kind must be mqtt, kafka, kinesis, eventhub, hook, device or group, not %q", where, s.Kind)
+			return fmt.Errorf("%s: kind must be mqtt, kafka, kinesis, eventhub, rabbitmq, hook, device or group, not %q", where, s.Kind)
+		}
+		if s.Binding != "" && s.Kind != "rabbitmq" {
+			return fmt.Errorf("%s: binding is for rabbitmq sources", where)
 		}
 		if s.Kind == "eventhub" {
 			// One tap reads one event hub over AMQP, the one its connection
@@ -721,8 +728,8 @@ func (c *Config) check() error {
 		if devices != 1 {
 			return fmt.Errorf("%s: set exactly one of device_from_topic, device_field, device_header and device_from_key", where)
 		}
-		if s.DeviceFromKey && s.Kind != "kafka" && s.Kind != "kinesis" {
-			return fmt.Errorf("%s: device_from_key only applies to kafka and kinesis sources (the record key, or the partition key)", where)
+		if s.DeviceFromKey && s.Kind != "kafka" && s.Kind != "kinesis" && s.Kind != "rabbitmq" {
+			return fmt.Errorf("%s: device_from_key only applies to kafka, kinesis and rabbitmq sources (the record key, the partition key, or the routing key)", where)
 		}
 		if s.TraceparentFrom != "" && s.Kind != "kafka" && s.Kind != "mqtt" {
 			return fmt.Errorf("%s: traceparent_from reads a Kafka header or an MQTT 5 user property; %s records carry neither", where, s.Kind)
@@ -787,8 +794,8 @@ func (c *Config) check() error {
 				return fmt.Errorf("%s: rejects and reason_header need role: dead-letter", where)
 			}
 		case "dead-letter":
-			if s.Kind != "kafka" && s.ReasonHeader != "" {
-				return fmt.Errorf("%s: reason_header only applies to kafka sources", where)
+			if s.Kind != "kafka" && s.Kind != "rabbitmq" && s.ReasonHeader != "" {
+				return fmt.Errorf("%s: reason_header only applies to kafka and rabbitmq sources", where)
 			}
 		default:
 			return fmt.Errorf("%s: role must be empty, dead-letter or aggregate, not %q", where, s.Role)
@@ -880,7 +887,7 @@ func (c *Config) Source(kind, topic string) (Source, bool) {
 		if s.Kind != kind {
 			continue
 		}
-		if (kind == "mqtt" && topicMatches(s.Match, topic)) || ((kind == "kafka" || kind == "kinesis" || kind == "eventhub") && s.Match == topic) {
+		if (kind == "mqtt" && topicMatches(s.Match, topic)) || ((kind == "kafka" || kind == "kinesis" || kind == "eventhub" || kind == "rabbitmq") && s.Match == topic) {
 			return s, true
 		}
 	}

@@ -7,7 +7,7 @@ What Hopwake does today, what it has been tried on, and what comes next.
 | Feature | What you get | Read more |
 | --- | --- | --- |
 | **Follow every reading** | Each reading followed across every hop by a journey ID each hop works out on its own; across a device's change of name, learned from a hook or from a message that carries both names; through gateways; past restarts | [How it works](architecture.md) |
-| **Read-only taps** | MQTT 3.1.1 and 5, Sparkplug B, LoRaWAN gateways and network servers (ChirpStack), Kafka (with a Confluent Schema Registry) and its consumer groups, such as Kafka Connect sinks and Flink jobs, Amazon Kinesis, Azure Event Hubs and IoT Hub's built-in endpoint; JSON, Protobuf and Avro; mutual TLS; its own health | [Tap](tap.md), [Managed clouds](clouds.md) |
+| **Read-only taps** | MQTT 3.1.1 and 5, Sparkplug B, LoRaWAN gateways and network servers (ChirpStack), Kafka (with a Confluent Schema Registry) and its consumer groups, RabbitMQ, such as Kafka Connect sinks and Flink jobs, Amazon Kinesis, Azure Event Hubs and IoT Hub's built-in endpoint; JSON, Protobuf and Avro; mutual TLS; its own health | [Tap](tap.md), [Managed clouds](clouds.md) |
 | **Hooks** | Go, Java with a Spring Boot starter, Python, .NET, Rust, Node; C for devices; services' own OpenTelemetry spans | [Hooks](hooks.md) |
 | **Verdicts** | Per device and channel: ok, stopped at a named hop with the reason, held at a hop that keeps readings (and late or lost once they go on), silent, never seen; device kinds and expected cadence; aggregates judged against what their devices sent | [Rules file](rules.md) |
 | **Mappings** | While you watch a device, how each service changes the fields, proposed from its payloads; a confirmed mapping becomes a check | [Rules file](rules.md#route) |
@@ -17,7 +17,7 @@ What Hopwake does today, what it has been tried on, and what comes next.
 
 ## Tried on
 
-Nine reference pipelines, each with a guide captured from a real run: MQTT and Kafka with services in five languages, plant telemetry, a Schema Registry, Sparkplug B, LoRaWAN, edge gateways that store and forward, Kafka Connect and Flink sinks, and real AWS IoT Core and Azure IoT Hub. Hopwake has not yet watched a production fleet; if you try it on yours, we would like to hear how it went.
+Ten reference pipelines, each with a guide captured from a real run: MQTT and Kafka with services in five languages, plant telemetry, a Schema Registry, Sparkplug B, LoRaWAN, edge gateways that store and forward, Kafka Connect and Flink sinks, RabbitMQ, and real AWS IoT Core and Azure IoT Hub. Hopwake has not yet watched a production fleet; if you try it on yours, we would like to hear how it went.
 
 Measured: one tap reads 20,000 Protobuf readings a second on each side, MQTT and Kafka, with nothing missed, on about 1.8 cores. Following a sink's consumer group as well, one tap keeps up at 10,000 readings a second on each side, with nothing missed, on about 0.8 cores and 290 MiB; at 20,000 it falls about 18 seconds behind on Kafka, missing nothing (`scripts/qa-tap.sh --sinks`, a 10-core machine).
 
@@ -25,6 +25,6 @@ Measured: one tap reads 20,000 Protobuf readings a second on each side, MQTT and
 
 | Feature | What it adds |
 | --- | --- |
-| **More streams** | Taps for RabbitMQ, NATS and Google Cloud Pub/Sub |
+| **More streams** | Taps for NATS and Google Cloud Pub/Sub |
 | **OPC UA gateways** | Readings from industrial controllers through an OPC UA gateway |
 | **HTTP and CoAP ingest** | Devices that post their readings instead of publishing them |

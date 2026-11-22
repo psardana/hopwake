@@ -25,6 +25,8 @@ that on a broker and cluster that are locked down.
 | Send hop events for one reading in N (counters always cover all) | `-sample` | `TAP_SAMPLE` |
 | MQTT messages the tap may hold before it drops them, counted as its own misses (default 20,000) | `-mqtt-queue` | `TAP_MQTT_QUEUE` |
 | Records per Kafka partition kept for consumer-group hops (default 200,000, about 27 MB a partition); a group further behind is counted as the tap's own misses, never as the sink's losses | `-group-keep` | `TAP_GROUP_KEEP` |
+| RabbitMQ AMQP URL for `rabbitmq` sources, with the tap's user and password (`amqps://` for TLS) | | `TAP_RABBITMQ` |
+| Messages the tap's own RabbitMQ queue may hold before the broker drops its oldest (default 100,000) | | `TAP_RABBITMQ_QUEUE` |
 | Event hub over AMQP for an `eventhub` source (Azure IoT Hub's built-in endpoint): its connection string with `EntityPath` | | `TAP_EVENTHUB` |
 | Consumer group on that event hub | | `TAP_EVENTHUB_GROUP` |
 | Token for the journey service's watch list and aliases ([access.md](access.md)) | | `TAP_TOKEN` |
@@ -44,6 +46,8 @@ refuses a filter is logged at start:
 every partition itself, from the end, and commits nothing, so it leaves no
 trace in the cluster. This is the smallest grant and the right start for a
 QA or production cluster.
+
+**RabbitMQ:** configure, write and read on queues matching `^hopwake\.`, and read on each exchange in the rules file. RabbitMQ delivers only to queues, so the tap binds an exclusive, auto-deleted queue of its own to each exchange; with these rights it cannot publish, read the pipeline's queues or declare other queues. Its queue holds at most `TAP_RABBITMQ_QUEUE` messages (100,000), dropping its oldest past that, which never affects the pipeline's publishers.
 
 **Kafka, with a consumer group:** also `Read` on that group. Several taps
 in one group split the partitions between them.

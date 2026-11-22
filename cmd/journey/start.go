@@ -11,7 +11,7 @@ import (
 // a tap reports from it.
 type startHop struct {
 	Hop       string     `json:"hop"`
-	Kind      string     `json:"kind"`             // mqtt, kafka, kinesis, eventhub, group: a tap's; hook, device: marked from inside
+	Kind      string     `json:"kind"`             // mqtt, kafka, kinesis, eventhub, rabbitmq, group: a tap's; hook, device: marked from inside
 	Source    string     `json:"source,omitempty"` // the rules file's name for it
 	Optional  bool       `json:"optional,omitempty"`
 	LastSeen  *time.Time `json:"last_seen,omitempty"` // the newest reading seen there, ever

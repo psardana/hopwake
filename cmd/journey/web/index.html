@@ -494,7 +494,7 @@ function causeOf(d, c, routeName) {
 // instead of an empty fleet; once readings arrive, a note says what to do
 // next until someone watches a device or puts the note away.
 const DOCS = 'https://github.com/psardana/hopwake/blob/main/';
-const TAP_KINDS = new Set(['mqtt', 'kafka', 'kinesis', 'eventhub', 'group']);
+const TAP_KINDS = new Set(['mqtt', 'kafka', 'kinesis', 'eventhub', 'rabbitmq', 'group']);
 const firstRunKey = () => `hopwake-firstrun-${fleet ? fleet.tenant : ''}`;
 function firstRunDismissed() { try { return localStorage.getItem(firstRunKey()) === 'done'; } catch { return false; } }
 function dismissFirstRun() { try { localStorage.setItem(firstRunKey(), 'done'); } catch {} }

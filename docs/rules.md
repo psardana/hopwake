@@ -17,8 +17,8 @@ Each source is something a tap reads, or a hop a service marks itself. A source'
 | Field | Meaning |
 | --- | --- |
 | `name` | For people |
-| `kind` | `mqtt`, `kafka`, `kinesis`, `eventhub`, `hook`, `device` or `group` |
-| `match` | MQTT topic filter (`+`, `#`), Kafka topic, Kinesis stream name, a hook's or device hop's name, or a consumer group's ID |
+| `kind` | `mqtt`, `kafka`, `kinesis`, `eventhub`, `rabbitmq`, `hook`, `device` or `group` |
+| `match` | MQTT topic filter (`+`, `#`), Kafka topic, Kinesis stream name, RabbitMQ exchange, a hook's or device hop's name, or a consumer group's ID |
 | `topic` | Device sources: the MQTT topic filter the device marks arrive on. Group sources: the Kafka topic the group reads |
 | `device_from_topic` | MQTT and device sources: the topic with `{device}` in place of the device level |
 | `device_field` | Field holding the device (a dotted path such as `meta.serial` works) |
@@ -130,6 +130,24 @@ Where no hook fits, such as a Kafka Connect sink or a Flink job, a sink can stil
 
   The query gets the device (`$1`) and the sequence number (`$2`) and returns a row when the reading is there. The tap asks up to three times, five seconds apart; a reading still missing is refused at the sink with *committed, but the store has no row for it*, recorded at the hop `group:<id>#unwritten`, beside the group's hop the way a dead-letter topic is. A store the tap cannot ask is not held against the sink: the commit is believed, and the tap logs it once.
 - `reference/sinks` runs Kafka Connect's JDBC and S3 sinks and a Flink job; [the sinks guide](guides/sinks.md) follows one reading into all three.
+
+## RabbitMQ sources
+
+RabbitMQ hands a message only to queues, so the tap reads an exchange through a queue of its own, bound with the source's `binding`:
+
+```yaml
+  - name: readings the gateway published
+    kind: rabbitmq
+    match: telemetry          # the exchange
+    binding: plant.#          # the routing-key pattern; "#" (everything) if left out
+    device_field: device
+    seq_field: seq
+```
+
+- The tap's queue is exclusive to its connection, deleted when it goes, and named `hopwake.tap.<host>.<pid>.<n>`, so its user needs configure, write and read only on `^hopwake\.` and read on the exchanges it watches ([tap](tap.md)). The pipeline's own queues are never touched.
+- `device_from_key` takes the device from the routing key; `device_header`, `seq_from` and a dead letter's `reason_header` read the message's headers.
+- A queue that dead-letters to an exchange, or a service that refuses readings to one with the reason in a header, is followed as a `dead-letter` source on that exchange.
+- `reference/rabbitmq` runs a RabbitMQ pipeline; [the RabbitMQ guide](guides/rabbitmq.md) follows one reading through it.
 
 ## Kinesis sources
 

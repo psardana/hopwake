@@ -1,0 +1,49 @@
+# Hopwake rules for the RabbitMQ pipeline (reference/rabbitmq). The tap reads
+# each exchange through a queue of its own, bound with the source's binding.
+tenant: rabbitmq
+sources:
+  - name: readings the gateway published
+    kind: rabbitmq
+    match: telemetry
+    binding: plant.#
+    device_field: device
+    seq_field: seq
+  - name: readings the ingest worker passed on
+    kind: rabbitmq
+    match: readings
+    device_field: device
+    seq_field: seq
+  - name: readings the store refused
+    kind: rabbitmq
+    match: readings.rejected
+    device_field: device
+    seq_field: seq
+    role: dead-letter
+    rejects: hook:store.stored
+    reason_header: x-reason
+  - name: the store, after storing
+    kind: hook
+    match: store.stored
+  - name: the readings API, serving what was stored
+    kind: hook
+    match: api.served
+  - name: the dashboard, showing it
+    kind: hook
+    match: dashboard.served
+route:
+  - hop: rabbitmq:telemetry
+    label: Telemetry exchange
+  - hop: rabbitmq:readings
+    label: Readings exchange
+    via: ingest
+  - hop: hook:store.stored
+    label: Store
+    via: store
+  - hop: hook:api.served
+    label: Readings API
+    via: readings-api
+    optional: true
+  - hop: hook:dashboard.served
+    label: Dashboard
+    via: dashboard
+    optional: true

@@ -184,6 +184,25 @@ GUIDES = {
         notes=[("A", "dev-07: a required field left out; both Connect sinks send it to their dead letters"),
                ("B", "dev-08: a routing transform writes it to another table; the tap's store check finds no row")],
     ),
+    "rabbitmq": dict(
+        cols=6, title="RabbitMQ exchanges read through queues of the tap's own, with rights on hopwake.* only",
+        parts={
+            "devices": (0, 0, "device", "Gateway", "AMQP, JSON", []),
+            "tele": (1, 0, "flow", "Exchange", "telemetry", [(1, "tap")]),
+            "ingest": (2, 0, "svc", "ingest worker", "Go", []),
+            "readings": (3, 0, "flow", "Exchange", "readings", [(2, "tap")]),
+            "store": (4, 0, "svc", "store", "Go", [(3, "hook")]),
+            "db": (5, 0, "store", "readings-db", "latest reading", []),
+            "rejected": (4, 1, "flow", "Exchange", "readings.rejected", [("", "tap")]),
+            "api": (5, 1, "app", "readings API", "Go", [(4, "hook")], True),
+            "dash": (5, 2, "app", "dashboard", "Go", [(5, "hook")], True),
+        },
+        edges=[("devices", "tele"), ("tele", "ingest"), ("ingest", "readings"), ("readings", "store"), ("store", "db"),
+               ("store", "rejected"), ("db", "api"), ("api", "dash")],
+        faults={"ingest": ["A"], "store": ["B"]},
+        notes=[("A", "dev-03: the ingest worker drops its readings"),
+               ("B", "dev-04: reports 200 °C; the store refuses it, with the reason in a header")],
+    ),
     "aws": dict(
         cols=6, title="AWS IoT Core into Kinesis, read with a read-only certificate and role",
         parts={
@@ -358,7 +377,7 @@ def how(t):
     steps = [("Devices", ["sensors, edge", "gateways"], "hook", "marks"),
              ("Broker or ingest", ["MQTT, Sparkplug B,", "LoRaWAN, IoT Hub"], "tap", "read"),
              ("Bridge or rule", ["routes readings", "onward"], None, ""),
-             ("Stream", ["Kafka, Kinesis,", "Event Hubs"], "tap", "read"),
+             ("Stream", ["Kafka, RabbitMQ,", "Kinesis, Event Hubs"], "tap", "read"),
              ("Services", ["reshape, store,", "serve"], "hook", "hooks"),
              ("Sinks", ["Kafka Connect,", "Flink"], "tap", "commits read"),
              ("Apps and APIs", ["what people", "see"], "hook", "hooks")]

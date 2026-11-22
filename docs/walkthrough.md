@@ -47,7 +47,7 @@ Run `scripts/try.sh mqtt-kafka` ([the quickstart](../README.md#quickstart)): fif
 
 **Alerts** went to a stand-in webhook in this scenario: one message per cause, after a grace period, and a resolve when the device is back. [Alerts](alerts.md) covers Slack, Teams, e-mail and silences.
 
-Then follow one reading through all ten hops in the [MQTT and Kafka guide](guides/mqtt-kafka.md). The other guides show the same on [Sparkplug B](guides/sparkplug.md), [LoRaWAN](guides/lorawan.md), [edge gateways that store and forward](guides/edge.md), [Kafka Connect and Flink sinks](guides/sinks.md), a [Schema Registry](guides/registry.md), [AWS IoT Core](guides/aws.md) and [Azure IoT Hub](guides/azure.md).
+Then follow one reading through all ten hops in the [MQTT and Kafka guide](guides/mqtt-kafka.md). The other guides show the same on [Sparkplug B](guides/sparkplug.md), [LoRaWAN](guides/lorawan.md), [edge gateways that store and forward](guides/edge.md), [Kafka Connect and Flink sinks](guides/sinks.md), [RabbitMQ](guides/rabbitmq.md), a [Schema Registry](guides/registry.md), [AWS IoT Core](guides/aws.md) and [Azure IoT Hub](guides/azure.md).
 
 ## 4. Point it at your own pipeline (about 40 minutes)
 

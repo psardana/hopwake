@@ -508,7 +508,8 @@ func main() {
 		}
 	}
 
-	var mqttHops, kafkaHops, kinesisHops, eventHubHops []string
+	var mqttHops, kafkaHops, kinesisHops, eventHubHops, rabbitHops []string
+	var rabbitSources []rabbitSource
 	var mqttFilters, kafkaTopics, kinesisStreams []string
 	eventHubHop := ""
 	for _, s := range rules.Sources {
@@ -530,10 +531,17 @@ func main() {
 		case "eventhub":
 			eventHubHop = s.Match
 			eventHubHops = append(eventHubHops, s.HopName())
+		case "rabbitmq":
+			binding := s.Binding
+			if binding == "" {
+				binding = "#"
+			}
+			rabbitSources = append(rabbitSources, rabbitSource{exchange: s.Match, binding: binding})
+			rabbitHops = append(rabbitHops, s.HopName())
 		}
 	}
 
-	var mqttUp, kafkaUp, kinesisUp, eventHubUp, groupUp, trimLogged atomic.Bool
+	var mqttUp, kafkaUp, kinesisUp, eventHubUp, rabbitUp, groupUp, trimLogged atomic.Bool
 	mqttDown := map[string]bool{} // hops whose connection dropped during the interval
 	var downMu sync.Mutex
 	markDown := func(hops []string) {
@@ -766,6 +774,19 @@ func main() {
 		go kr.run(ctx)
 	}
 
+	// RabbitMQ exchanges, through queues of the tap's own. The URL holds the
+	// password, so it comes only from the environment.
+	rabbitURL := os.Getenv("TAP_RABBITMQ")
+	if len(rabbitSources) > 0 && rabbitURL != "" {
+		rr := &rabbitReader{url: rabbitURL, sources: rabbitSources, queueMax: int(envUint("TAP_RABBITMQ_QUEUE", 100000)), up: &rabbitUp,
+			observe: func(exchange string, body []byte, header func(string) string, key []byte, delay time.Duration) {
+				observe("rabbitmq", exchange, body, header, key, delay, nil)
+			}}
+		go rr.run(ctx)
+	} else if len(rabbitSources) > 0 {
+		log.Printf("the rules have rabbitmq sources but TAP_RABBITMQ is empty; they are not read")
+	}
+
 	// An event hub over AMQP, such as Azure IoT Hub's built-in endpoint. The
 	// connection string is a secret, so it comes only from the environment.
 	eventHubConn := os.Getenv("TAP_EVENTHUB")
@@ -853,6 +874,9 @@ func main() {
 			}
 			if groups != nil {
 				report(groupHops, &groupUp)
+			}
+			if rabbitURL != "" && len(rabbitHops) > 0 {
+				report(rabbitHops, &rabbitUp)
 			}
 		case <-logTick.C:
 			logTotals(hl)

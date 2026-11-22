@@ -1,0 +1,301 @@
+{
+  "scenario": "rabbitmq",
+  "captured_at": "2026-11-22T13:59:39Z",
+  "note": "the RabbitMQ scenario on one machine",
+  "tenant": "rabbitmq",
+  "time_precision": "0s",
+  "route": "all",
+  "journey": {
+    "id": "2c0c629b34483f148649eda37ff24849",
+    "device": "dev-01",
+    "seq": 124,
+    "hops": [
+      {
+        "hop": "rabbitmq:telemetry",
+        "label": "Telemetry exchange",
+        "op": "receive",
+        "at": "2026-11-22T13:59:36.553988556Z",
+        "payload": {
+          "device": "dev-01",
+          "humidity_percent": 40,
+          "seq": 124,
+          "site": "s1",
+          "temperature_c": 17.65,
+          "time": "2026-11-22T13:59:36.547847713Z"
+        }
+      },
+      {
+        "hop": "rabbitmq:readings",
+        "label": "Readings exchange",
+        "via": "ingest",
+        "op": "receive",
+        "at": "2026-11-22T13:59:36.556336351Z",
+        "payload": {
+          "device": "dev-01",
+          "humidity_percent": 40,
+          "seq": 124,
+          "site": "s1",
+          "temperature_c": 17.65,
+          "time": "2026-11-22T13:59:36.547847713Z"
+        }
+      },
+      {
+        "hop": "hook:store.stored",
+        "label": "Store",
+        "via": "store",
+        "op": "store",
+        "at": "2026-11-22T13:59:36.561639358Z",
+        "payload": {
+          "device": "dev-01",
+          "humidity_percent": 40,
+          "seq": 124,
+          "site": "s1",
+          "temperature_c": 17.65,
+          "time": "2026-11-22T13:59:36.547847713Z"
+        }
+      },
+      {
+        "hop": "hook:api.served",
+        "label": "Readings API",
+        "via": "readings-api",
+        "op": "serve",
+        "at": "2026-11-22T13:59:36.947424028Z",
+        "payload": {
+          "data": {
+            "device": "dev-01",
+            "humidity_percent": 40,
+            "seq": 124,
+            "site": "s1",
+            "temperature_c": 17.65,
+            "time": "2026-11-22T13:59:36.547847713Z"
+          },
+          "device": "dev-01",
+          "seq": 124,
+          "time": "2026-11-22T13:59:36.547847713Z"
+        }
+      },
+      {
+        "hop": "hook:dashboard.served",
+        "label": "Dashboard",
+        "via": "dashboard",
+        "op": "serve",
+        "at": "2026-11-22T13:59:36.947676987Z",
+        "payload": {
+          "device": "dev-01",
+          "time": "2026-11-22T13:59:36.547847713Z",
+          "values": {
+            "device": "dev-01",
+            "humidity_percent": 40,
+            "seq": 124,
+            "site": "s1",
+            "temperature_c": 17.65,
+            "time": "2026-11-22T13:59:36.547847713Z"
+          }
+        }
+      }
+    ]
+  },
+  "verdicts": [
+    {
+      "device": "dev-01",
+      "state": "ok",
+      "sentence": "dev-01: readings reach every hop, 6ms from first to last."
+    },
+    {
+      "device": "dev-03",
+      "state": "stopped",
+      "sentence": "dev-03: readings stop at ingest. 58 readings since 13:57:30 UTC reached rabbitmq:telemetry and never arrived at rabbitmq:readings."
+    },
+    {
+      "device": "dev-04",
+      "state": "stopped",
+      "sentence": "dev-04: the store rejected 59 readings since 13:57:28 UTC: temperature_c 200 is outside -40 to 85."
+    }
+  ],
+  "mappings": [
+    {
+      "from": "rabbitmq:telemetry",
+      "to": "rabbitmq:readings",
+      "via": "ingest",
+      "pairs": 103,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "device",
+          "expr": "device",
+          "kind": "equal"
+        },
+        {
+          "out": "humidity_percent",
+          "expr": "humidity_percent",
+          "kind": "equal"
+        },
+        {
+          "out": "seq",
+          "expr": "seq",
+          "kind": "equal"
+        },
+        {
+          "out": "site",
+          "expr": "site",
+          "kind": "equal"
+        },
+        {
+          "out": "temperature_c",
+          "expr": "temperature_c",
+          "kind": "equal"
+        },
+        {
+          "out": "time",
+          "expr": "time",
+          "kind": "equal"
+        }
+      ]
+    },
+    {
+      "from": "rabbitmq:readings",
+      "to": "hook:store.stored",
+      "via": "store",
+      "pairs": 102,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "device",
+          "expr": "device",
+          "kind": "equal"
+        },
+        {
+          "out": "humidity_percent",
+          "expr": "humidity_percent",
+          "kind": "equal"
+        },
+        {
+          "out": "seq",
+          "expr": "seq",
+          "kind": "equal"
+        },
+        {
+          "out": "site",
+          "expr": "site",
+          "kind": "equal"
+        },
+        {
+          "out": "temperature_c",
+          "expr": "temperature_c",
+          "kind": "equal"
+        },
+        {
+          "out": "time",
+          "expr": "time",
+          "kind": "equal"
+        }
+      ]
+    },
+    {
+      "from": "hook:store.stored",
+      "to": "hook:api.served",
+      "via": "readings-api",
+      "pairs": 104,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "data.device",
+          "expr": "device",
+          "kind": "equal"
+        },
+        {
+          "out": "data.humidity_percent",
+          "expr": "humidity_percent",
+          "kind": "equal"
+        },
+        {
+          "out": "data.seq",
+          "expr": "seq",
+          "kind": "equal"
+        },
+        {
+          "out": "data.site",
+          "expr": "site",
+          "kind": "equal"
+        },
+        {
+          "out": "data.temperature_c",
+          "expr": "temperature_c",
+          "kind": "equal"
+        },
+        {
+          "out": "data.time",
+          "expr": "time",
+          "kind": "equal"
+        },
+        {
+          "out": "device",
+          "expr": "device",
+          "kind": "equal"
+        },
+        {
+          "out": "seq",
+          "expr": "seq",
+          "kind": "equal"
+        },
+        {
+          "out": "time",
+          "expr": "time",
+          "kind": "equal"
+        }
+      ]
+    },
+    {
+      "from": "hook:api.served",
+      "to": "hook:dashboard.served",
+      "via": "dashboard",
+      "pairs": 104,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "device",
+          "expr": "device",
+          "kind": "equal"
+        },
+        {
+          "out": "time",
+          "expr": "time",
+          "kind": "equal"
+        },
+        {
+          "out": "values.device",
+          "expr": "data.device",
+          "kind": "equal"
+        },
+        {
+          "out": "values.humidity_percent",
+          "expr": "data.humidity_percent",
+          "kind": "equal"
+        },
+        {
+          "out": "values.seq",
+          "expr": "data.seq",
+          "kind": "equal"
+        },
+        {
+          "out": "values.site",
+          "expr": "data.site",
+          "kind": "equal"
+        },
+        {
+          "out": "values.temperature_c",
+          "expr": "data.temperature_c",
+          "kind": "equal"
+        },
+        {
+          "out": "values.time",
+          "expr": "data.time",
+          "kind": "equal"
+        }
+      ],
+      "dropped": [
+        "seq"
+      ]
+    }
+  ]
+}
