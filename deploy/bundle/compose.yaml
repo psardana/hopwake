@@ -127,6 +127,9 @@ services:
       HOPWAKE_ALERT_TEAMS_URL: ${HOPWAKE_ALERT_TEAMS_URL:-}
       HOPWAKE_SMTP_URL: ${HOPWAKE_SMTP_URL:-}
       HOPWAKE_RETENTION: ${HOPWAKE_RETENTION:-30d}
+      # Past this many devices the fleet lists only those with trouble and
+      # counts the rest (docs/sizing.md).
+      HOPWAKE_FLEET_LIST_MAX: ${HOPWAKE_FLEET_LIST_MAX:-20000}
       HOPWAKE_RAW_RETENTION: ${HOPWAKE_RAW_RETENTION:-1d}
       HOPWAKE_PAYLOAD_RETENTION: ${HOPWAKE_PAYLOAD_RETENTION:-24h}
     volumes:

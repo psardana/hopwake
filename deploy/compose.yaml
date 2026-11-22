@@ -182,6 +182,9 @@ services:
       # How long the store keeps hop events (and the longest window the view
       # offers), and the raw spans they are copied from.
       HOPWAKE_RETENTION: ${HOPWAKE_RETENTION:-30d}
+      # Past this many devices the fleet lists only those with trouble and
+      # counts the rest (docs/sizing.md).
+      HOPWAKE_FLEET_LIST_MAX: ${HOPWAKE_FLEET_LIST_MAX:-20000}
       HOPWAKE_RAW_RETENTION: ${HOPWAKE_RAW_RETENTION:-1d}
     volumes:
       - ${HOPWAKE_RULES:-../reference/journey-rules.yaml}:/etc/hopwake/journey-rules.yaml:ro
