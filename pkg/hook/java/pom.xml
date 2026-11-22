@@ -9,6 +9,26 @@
   <version>0.1.0-SNAPSHOT</version>
   <packaging>pom</packaging>
   <name>Hopwake hook for Java</name>
+  <description>Marks the readings a Java service stores or serves, for Hopwake, which follows each IoT device's readings across every hop of a pipeline.</description>
+  <url>https://github.com/psardana/hopwake</url>
+  <licenses>
+    <license>
+      <name>Apache License, Version 2.0</name>
+      <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+    </license>
+  </licenses>
+  <developers>
+    <developer>
+      <id>psardana</id>
+      <name>Piyush Sardana</name>
+      <url>https://github.com/psardana</url>
+    </developer>
+  </developers>
+  <scm>
+    <connection>scm:git:https://github.com/psardana/hopwake.git</connection>
+    <developerConnection>scm:git:https://github.com/psardana/hopwake.git</developerConnection>
+    <url>https://github.com/psardana/hopwake/tree/main/pkg/hook/java</url>
+  </scm>
 
   <modules>
     <module>hopwake-hook</module>
@@ -63,6 +83,52 @@
   </build>
 
   <profiles>
+    <!-- mvn -Prelease deploy: what Maven Central needs, sources, javadoc and
+         signatures, sent through the Central Portal (docs/releasing.md). The
+         conformance program is not published. -->
+    <profile>
+      <id>release</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-source-plugin</artifactId>
+            <version>3.3.1</version>
+            <executions>
+              <execution><id>attach-sources</id><goals><goal>jar-no-fork</goal></goals></execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-javadoc-plugin</artifactId>
+            <version>3.11.2</version>
+            <executions>
+              <execution><id>attach-javadocs</id><goals><goal>jar</goal></goals></execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-gpg-plugin</artifactId>
+            <version>3.2.7</version>
+            <executions>
+              <execution><id>sign-artifacts</id><phase>verify</phase><goals><goal>sign</goal></goals></execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.sonatype.central</groupId>
+            <artifactId>central-publishing-maven-plugin</artifactId>
+            <version>0.7.0</version>
+            <extensions>true</extensions>
+            <configuration>
+              <publishingServerId>central</publishingServerId>
+              <excludeArtifacts>
+                <artifact>conformance</artifact>
+              </excludeArtifacts>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
     <!-- mvn -Pboot4 verify: build and test the starter against Spring Boot 4 as well -->
     <profile>
       <id>boot4</id>

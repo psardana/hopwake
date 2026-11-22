@@ -6,18 +6,19 @@
 #   scripts/demo-phase-4.sh --no-pause  run straight through
 #   scripts/demo-phase-4.sh --stop      stop everything
 #
-# The mqtt-kafka scenario (scenarios/ems) is local to one machine and not part of
+# A private scenario, kept outside the repository ($HOPWAKE_PRIVATE_SCENARIO), is not part of
 # this repository. When it is there, step 4 runs it: the same path with a
 # service in each language and devices that mark through the C hook.
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
+PRIVATE=${HOPWAKE_PRIVATE_SCENARIO:-scenarios/private}
 QA=(docker compose -f reference/qa/compose.yaml)
 PAUSE=1
 for arg in "$@"; do
   case "$arg" in
     --no-pause) PAUSE=0 ;;
-    --stop) "${QA[@]}" --profile two-taps down -v; [ -x scenarios/ems/demo.sh ] && scenarios/ems/demo.sh --stop; exit 0 ;;
+    --stop) "${QA[@]}" --profile two-taps down -v; [ -x $PRIVATE/demo.sh ] && $PRIVATE/demo.sh --stop; exit 0 ;;
     *) echo "unknown option: $arg" >&2; exit 2 ;;
   esac
 done
@@ -44,9 +45,9 @@ step "3. A tap with read rights only, on a locked-down broker and cluster"
 STEP_SECONDS=${STEP_SECONDS:-30} scripts/qa-tap.sh --rights
 wait_key
 
-if [ -x scenarios/ems/demo.sh ]; then
+if [ -x $PRIVATE/demo.sh ]; then
   step "4. The mqtt-kafka measurement path, with a service in each language"
-  if [ "$PAUSE" = 1 ]; then scenarios/ems/demo.sh; else scenarios/ems/demo.sh --no-pause; fi
+  if [ "$PAUSE" = 1 ]; then $PRIVATE/demo.sh; else $PRIVATE/demo.sh --no-pause; fi
 else
   step "4. (The mqtt-kafka scenario is not on this machine; skipped.)"
 fi

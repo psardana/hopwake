@@ -8,7 +8,21 @@
     <RootNamespace>Hopwake</RootNamespace>
     <AssemblyName>Hopwake.Hook</AssemblyName>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <PackageId>Hopwake.Hook</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>Piyush Sardana</Authors>
+    <Description>Hopwake hook for .NET services: marks readings stored or served at hops no tap can watch.</Description>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/psardana/hopwake</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/psardana/hopwake</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>iot;opentelemetry;tracing;mqtt;kafka</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="Hopwake.Hook.Tests" />

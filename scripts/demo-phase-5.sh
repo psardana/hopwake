@@ -7,19 +7,20 @@
 #   scripts/demo-phase-5.sh --no-pause  run straight through (about 15 minutes)
 #   scripts/demo-phase-5.sh --stop      stop everything
 #
-# Steps 3 and 4 use the mqtt-kafka scenario (scenarios/ems), which is local to
+# Steps 3 and 4 use a private scenario kept outside the repository ($HOPWAKE_PRIVATE_SCENARIO), local to
 # one machine and not part of this repository; without it they are skipped.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+PRIVATE=${HOPWAKE_PRIVATE_SCENARIO:-scenarios/private}
 
 REG=(docker compose -f reference/registry/compose.yaml)
 HOP=(docker compose -f deploy/compose.yaml)
-SC=(docker compose -f scenarios/ems/compose.yaml)
+SC=(docker compose -f $PRIVATE/compose.yaml)
 PAUSE=1
 for arg in "$@"; do
   case "$arg" in
     --no-pause) PAUSE=0 ;;
-    --stop) "${HOP[@]}" down -v; "${REG[@]}" down -v; [ -f scenarios/ems/compose.yaml ] && "${SC[@]}" down -v; exit 0 ;;
+    --stop) "${HOP[@]}" down -v; "${REG[@]}" down -v; [ -f $PRIVATE/compose.yaml ] && "${SC[@]}" down -v; exit 0 ;;
     *) echo "unknown option: $arg" >&2; exit 2 ;;
   esac
 done
@@ -44,7 +45,7 @@ echo "Devices write Avro and Protobuf framed with schema IDs; the tap reads each
 echo "Confluent Schema Registry. Faults from 120 s: dev-03 dropped, dev-04 refused, dev-05 unknown schema,"
 echo "and every device moves to a new schema version."
 "${HOP[@]}" down -v --remove-orphans >/dev/null 2>&1
-[ -f scenarios/ems/compose.yaml ] && "${SC[@]}" down >/dev/null 2>&1
+[ -f $PRIVATE/compose.yaml ] && "${SC[@]}" down >/dev/null 2>&1
 "${REG[@]}" down -v --remove-orphans >/dev/null 2>&1
 "${REG[@]}" build --quiet >/dev/null 2>&1 || "${REG[@]}" build --quiet 2>&1 | grep -E '^(ERROR|Error)|failed to solve' || true
 "${REG[@]}" up -d --quiet-pull 2>&1 | grep -E '^(ERROR|Error)|failed to solve' || true
@@ -55,7 +56,7 @@ wait_for 300 "/api/devices/dev-03?route=avro" '"stopped_at":"store"'
 scripts/check-scenario.sh reference/registry/checks.env | sed -n '/^| Check/,$p'
 wait_key
 
-if [ -f scenarios/ems/compose.yaml ]; then
+if [ -f $PRIVATE/compose.yaml ]; then
   step "3. Device kinds, channels, and devices behind a gateway (mqtt-kafka scenario)"
   echo "Energy devices expect measurements, status and, once they have one, meter values; each"
   echo "meter is judged on its own behind its device. Faults from 150 s: meter routing lost,"
@@ -68,8 +69,8 @@ if [ -f scenarios/ems/compose.yaml ]; then
   # A package download can fail once; try the build again before starting.
   "${SC[@]}" build --quiet >/dev/null 2>&1 || "${SC[@]}" build --quiet 2>&1 | grep -E '^(ERROR|Error)|failed to solve' || true
   "${SC[@]}" up -d --quiet-pull 2>&1 | grep -E '^(ERROR|Error)|failed to solve' || true
-  HOPWAKE_ACCESS_FILE=../scenarios/ems/access.yaml HOPWAKE_RULES=../scenarios/ems/rules.yaml HOPWAKE_PROTOS=../scenarios/ems/protos HOPWAKE_PROFILES=../scenarios/ems/profiles \
-    HOPWAKE_FLEET=../scenarios/ems/fleet.txt HOPWAKE_NETWORK=hopwake-ems_default \
+  HOPWAKE_ACCESS_FILE=../$PRIVATE/access.yaml HOPWAKE_RULES=../$PRIVATE/rules.yaml HOPWAKE_PROTOS=../$PRIVATE/protos HOPWAKE_PROFILES=../$PRIVATE/profiles \
+    HOPWAKE_FLEET=../$PRIVATE/fleet.txt HOPWAKE_NETWORK=${HOPWAKE_PRIVATE_NETWORK:-hopwake-private_default} \
     "${HOP[@]}" up -d --build --quiet-pull 2>&1 | grep -E '^(ERROR|Error)|failed to solve' || true
   echo "Waiting for the faults to show…"
   wait_until 480 /api/fleet 'any(x.get("behind_silent") for x in d["devices"]) and any(x["device"] == "MTSN00000037" and x["state"] == "silent" for x in d["devices"])'
@@ -109,5 +110,5 @@ else
   step "3 and 4. (The mqtt-kafka scenario is not on this machine; skipped.)"
 fi
 
-bold "Done. The tap at mqtt-kafka fleet scale: scripts/qa-tap.sh --protobuf scenarios/ems/qa (about 10 minutes)."
+bold "Done. The tap at fleet scale: scripts/qa-tap.sh --protobuf $PRIVATE/qa (about 10 minutes)."
 bold "Stop everything with: scripts/demo-phase-5.sh --stop"

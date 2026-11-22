@@ -6,7 +6,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 
-/** Makes the {@link Hooks} bean. The Kafka marks are in {@link HopwakeKafkaAutoConfiguration}. */
+/** Makes the {@link Hooks} bean. The Kafka marks are in {@link dev.hopwake.hook.spring.kafka.HopwakeKafkaAutoConfiguration}. */
 @AutoConfiguration
 @EnableConfigurationProperties(HopwakeProperties.class)
 public class HopwakeAutoConfiguration {

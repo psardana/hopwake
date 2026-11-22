@@ -10,9 +10,10 @@
 # licence is accepted: run with ACCEPT_EULA=Y to include it. The real-cloud
 # runs (scripts/cloud-aws.sh, scripts/cloud-azure.sh) cost money and are not
 # part of the demo. Step 1 uses the mqtt-kafka scenario's Protobuf rig
-# (scenarios/ems/qa) when it is on this machine, else reference/qa/protobuf.
+# ($HOPWAKE_PRIVATE_SCENARIO/qa) when it is on this machine, else reference/qa/protobuf.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+PRIVATE=${HOPWAKE_PRIVATE_SCENARIO:-scenarios/private}
 
 HOP=(docker compose -f deploy/compose.yaml)
 PAUSE=1
@@ -48,7 +49,7 @@ scenario() {
 }
 
 RIG=reference/qa/protobuf
-[ -f scenarios/ems/qa/env ] && RIG=scenarios/ems/qa
+[ -f $PRIVATE/qa/env ] && RIG=$PRIVATE/qa
 
 step "1. The tap at fleet scale, over mutual TLS"
 echo "Devices and the tap sign in to the broker with their own certificates. The tap's may only read;"

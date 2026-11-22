@@ -47,16 +47,18 @@ It runs `check` again, then asks before each step that leaves the machine, and s
 
 ## The hooks
 
-Each registry needs its own account and its own packaging, so the hooks are published by hand, after the release. Not all of them are ready for that yet:
+Each registry needs its own account, so the hooks are published by hand, after the release. Each is packaged and checked; set the version to the release's first.
 
-| Hook | Registry | Ready | What is left |
-| --- | --- | --- | --- |
-| Go | none | yes | Go modules are fetched from the repository by its tag. |
-| Python | PyPI | almost | `pyproject.toml` is complete; `cd pkg/hook/python && uv build && uv publish`. |
-| .NET | NuGet | almost | `dotnet pack pkg/hook/dotnet -c Release`, then `dotnet nuget push` to nuget.org. |
-| Rust | crates.io | no | `Cargo.toml` says `publish = false`; add a license and repository, then `cargo publish`. |
-| Java and the Spring Boot starter | Maven Central | no | The POM needs a release profile (sources, javadoc, signing) and a version other than `0.1.0-SNAPSHOT`. |
-| Node, C | none yet | as source | `hopwake-hook.ts` and `hopwake_mark.{c,h}` are copied into a project; each README says how. |
+| Hook | Registry | Command |
+| --- | --- | --- |
+| Go | none | Go modules are fetched from the repository by its tag. |
+| Python | PyPI, `hopwake-hook` | `cd pkg/hook/python && uv build && uv publish` |
+| .NET | NuGet, `Hopwake.Hook` | `dotnet pack pkg/hook/dotnet/src/Hopwake.Hook -c Release`, then `dotnet nuget push` to nuget.org |
+| Rust | crates.io, `hopwake-hook` | `cd pkg/hook/rust && cargo publish` |
+| Java and the Spring Boot starter | Maven Central, `dev.hopwake:hopwake-hook` and `dev.hopwake:hopwake-spring-boot-starter` | `mvn -f pkg/hook/java/pom.xml versions:set -DnewVersion=<version>`, then `mvn -f pkg/hook/java/pom.xml -P release deploy` (signs with your GPG key, sends through the Central Portal) |
+| Node, C | none | Copied into a project as source (`hopwake-hook.ts`, `hopwake_mark.{c,h}`); each README says how. |
+
+**Maven Central's namespace.** `dev.hopwake` is proven by the domain `hopwake.dev`: register the namespace in the Central Portal, which gives a verification key, and add it as a TXT record on `hopwake.dev`. The `central` server in `~/.m2/settings.xml` holds the Portal's user token.
 
 ## After
 

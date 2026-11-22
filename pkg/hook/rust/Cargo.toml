@@ -2,8 +2,13 @@
 name = "hopwake-hook"
 version = "0.1.0"
 edition = "2021"
-publish = false
 description = "Hopwake hook for Rust services: marks readings stored or served at hops no tap can watch."
+license = "Apache-2.0"
+repository = "https://github.com/psardana/hopwake"
+homepage = "https://github.com/psardana/hopwake"
+readme = "README.md"
+keywords = ["iot", "opentelemetry", "tracing", "mqtt", "kafka"]
+categories = ["development-tools::debugging"]
 
 [lib]
 name = "hopwake_hook"
