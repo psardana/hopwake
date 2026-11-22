@@ -8,7 +8,7 @@ use std::process::exit;
 use std::thread::sleep;
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
-use hopwake_hook::{Config, Hook, Op, Payload};
+use hopwake_hook::{Config, Hook, MarkOptions, Op, Payload};
 
 fn fail(msg: &str) -> ! {
     eprintln!("conformance: {msg}");
@@ -60,6 +60,10 @@ fn main() {
         at,
         Payload::lazy(|| -> String { fail("the payload of a device not watched was built") }),
     );
+    // A reason goes only with a drop mark.
+    hook.mark_with(Op::Receive, "dev-00042", 1684, MarkOptions::new().reason("not sent"));
+    hook.mark_with(Op::Drop, "dev-00042", 1685, MarkOptions::new().reason("humidity_percent 140 is outside 0 to 100"));
+    hook.mark(Op::Route, "dev-00042", 1686);
     if !hook.flush() {
         fail("the queued marks were not sent in time");
     }

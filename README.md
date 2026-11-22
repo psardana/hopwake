@@ -24,8 +24,8 @@ Hopwake sits beside that pipeline and follows **each device's readings across ev
 | | Today | Next ([features and status](docs/roadmap.md)) |
 | --- | --- | --- |
 | **Devices** | MQTT 3.1.1 and 5, Sparkplug B edge nodes, LoRaWAN sensors through gateways and a network server (ChirpStack), devices behind a gateway, edge gateways that store and forward, devices that mark their own sends (C hook) | OPC UA gateways |
-| **Brokers and ingest** | Any MQTT broker, AWS IoT Core, Azure IoT Hub | HTTP and CoAP ingest |
-| **Streams** | Kafka, with or without a Confluent Schema Registry; RabbitMQ; Amazon Kinesis; Azure Event Hubs | NATS, Google Cloud Pub/Sub |
+| **Brokers and ingest** | Any MQTT broker, AWS IoT Core, Azure IoT Hub, HTTP and CoAP ingest services (with a hook) | |
+| **Streams** | Kafka, with or without a Confluent Schema Registry; RabbitMQ; NATS and JetStream; Google Cloud Pub/Sub; Amazon Kinesis; Azure Event Hubs | |
 | **Payloads** | JSON, Protobuf, Avro, Sparkplug B | |
 | **Services** | Hooks in Go, Java (with a Spring Boot starter), Python, .NET, Rust and Node; services' own OpenTelemetry spans; sinks with no place for a hook, such as Kafka Connect and Flink, by their consumer groups | |
 | **Runs on** | Docker Compose, Kubernetes (Helm), Azure; tried on real AWS and Azure pipelines | |
@@ -62,6 +62,9 @@ scripts/try.sh mqtt-kafka
 | `edge` | Edge gateways that keep readings while they cannot send | JSON, device marks | ~2 GB |
 | `sinks` | Kafka Connect's JDBC and S3 sinks and a Flink job, with no hooks | Connect's JSON | ~5 GB |
 | `rabbitmq` | RabbitMQ topic exchanges, an ingest worker, a store that refuses with a reason | JSON | ~2 GB |
+| `nats` | NATS subjects, a queue group, a JetStream stream, a store that refuses with a reason | JSON | ~2 GB |
+| `pubsub` | Google Cloud Pub/Sub on Google's emulator, a filtered subscription, a dead-letter topic | JSON | ~2 GB |
+| `http-coap` | Devices posting over HTTP and CoAP to an ingest service that marks each reading | JSON | ~2 GB |
 | `aws` | Shaped like AWS IoT Core into Kinesis (kinesis-mock), a function | JSON | ~2 GB |
 | `azure` | Shaped like Azure IoT Hub into Event Hubs (Microsoft's emulator, `ACCEPT_EULA=Y`) | JSON | ~3 GB |
 
@@ -89,10 +92,13 @@ Pick the guide closest to your pipeline. Each runs a scenario on your machine, o
 | [Edge store-and-forward](docs/guides/edge.md) | Gateways that keep readings while they cannot send, a central broker, a store, a readings API and a dashboard | your machine |
 | [Kafka Connect and Flink sinks](docs/guides/sinks.md) | Kafka, Kafka Connect's JDBC and S3 sinks, a Flink job | your machine |
 | [RabbitMQ](docs/guides/rabbitmq.md) | RabbitMQ topic exchanges, an ingest worker, a store, a readings API and a dashboard | your machine |
+| [NATS](docs/guides/nats.md) | NATS core subjects, a queue group, a JetStream stream, a store, a readings API and a dashboard | your machine |
+| [Google Cloud Pub/Sub](docs/guides/pubsub.md) | Pub/Sub topics, a filtered subscription, a dead-letter topic, a store, a readings API and a dashboard | your machine, on Google's emulator |
+| [HTTP and CoAP ingest](docs/guides/http-coap.md) | Devices posting over HTTP and CoAP, an ingest service, MQTT, a store, a readings API and a dashboard | your machine |
 | [AWS IoT Core](docs/guides/aws.md) | IoT Core, a rule into Kinesis, a function, a readings API and a dashboard | real AWS, a few cents |
 | [Azure IoT Hub](docs/guides/azure.md) | IoT Hub's built-in endpoint, a route into Event Hubs, a function, a readings API and a dashboard | real Azure, about a dollar |
 
-Coming next ([features and status](docs/roadmap.md)): NATS, Google Cloud Pub/Sub, OPC UA gateways, and HTTP and CoAP ingest, each with a guide of its own.
+Coming next ([features and status](docs/roadmap.md)): OPC UA gateways, with a guide of its own.
 
 ## Documentation
 

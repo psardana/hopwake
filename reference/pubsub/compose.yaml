@@ -1,0 +1,125 @@
+# A Google Cloud Pub/Sub pipeline, on Google's Pub/Sub emulator: devices'
+# gateway publishes readings to the topic telemetry, with the device, site and
+# device model as attributes; an ingest worker reads its subscription there,
+# filtered to the device models it knows, and publishes each reading to
+# readings; a store reads its subscription there and keeps each device's
+# latest reading; a reading it cannot store is retried, then dead-lettered by
+# Pub/Sub to readings-dead; a readings API serves the latest readings and a
+# dashboard shows them. Hopwake's tap reads the three topics through
+# subscriptions of its own.
+#
+#   docker compose -f reference/pubsub/compose.yaml up -d --build
+#   HOPWAKE_RULES=../reference/pubsub/rules.yaml HOPWAKE_FLEET=../reference/pubsub/fleet.txt \
+#     HOPWAKE_NETWORK=hopwake-pubsub_default TAP_PUBSUB_PROJECT=hopwake-local PUBSUB_EMULATOR_HOST=pubsub:8085 \
+#     docker compose -f deploy/compose.yaml up -d --build
+#
+# Faults, from FAULT_AFTER (default 120s) on:
+#   dev-06  is replaced by a new model, HX-1, which the ingest subscription's filter leaves out
+#   dev-08  reports a humidity of 140 %, which the store cannot store; Pub/Sub dead-letters it
+# The emulator needs no credentials; the password here is a throwaway value.
+name: hopwake-pubsub
+
+x-go: &go
+  restart: on-failure
+  # On the emulator by default. scripts/cloud-gcp.sh run points it at a real
+  # project instead: PUBSUB_EMULATOR_HOST empty, PUBSUB_PROJECT the project,
+  # GCP_CREDENTIALS the credentials file the workers sign in with.
+  environment: &ps
+    PUBSUB_EMULATOR_HOST: ${PUBSUB_EMULATOR_HOST-pubsub:8085}
+    PUBSUB_PROJECT: ${PUBSUB_PROJECT:-hopwake-local}
+    GOOGLE_APPLICATION_CREDENTIALS: ${GCP_CREDENTIALS:+/etc/gcp/credentials.json}
+  volumes: &gcp
+    - ${GCP_CREDENTIALS:-/dev/null}:/etc/gcp/credentials.json:ro
+
+services:
+  pubsub:
+    image: gcr.io/google.com/cloudsdktool/google-cloud-cli:591.0.0-emulators
+    command: ["gcloud", "beta", "emulators", "pubsub", "start", "--host-port=0.0.0.0:8085", "--project=hopwake-local"]
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8085"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # The topics and subscriptions, as the team's infrastructure code makes them.
+  setup:
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: pubsubapp}}
+    volumes: *gcp
+    environment:
+      <<: *ps
+      APP_ROLE: setup
+    depends_on:
+      pubsub: {condition: service_healthy}
+
+  devices:
+    <<: *go
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: pubsubsim}}
+    volumes: *gcp
+    environment:
+      <<: *ps
+      FAULT_AFTER: ${FAULT_AFTER:-120s}
+      NEW_MODEL_DEVICES: dev-06
+      WET_DEVICES: dev-08
+    depends_on:
+      setup: {condition: service_completed_successfully}
+
+  ingest:
+    <<: *go
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: pubsubapp}}
+    volumes: *gcp
+    environment:
+      <<: *ps
+      APP_ROLE: ingest
+    depends_on:
+      setup: {condition: service_completed_successfully}
+
+  store:
+    <<: *go
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: pubsubapp}}
+    volumes: *gcp
+    environment:
+      <<: *ps
+      APP_ROLE: store
+      STORE_DB: postgres://readings:readings@readings-db:5432/readings
+      HOPWAKE_TENANT: pubsub
+      HOPWAKE_OTLP_ENDPOINT: ${HOPWAKE_OTLP_ENDPOINT:-http://collector:4318}
+      HOPWAKE_TOKEN: ${HOPWAKE_HOOK_TOKEN:-hopwake-dev-tap}
+      HOPWAKE_API: ${HOPWAKE_API:-http://journey:8090}
+    depends_on:
+      setup: {condition: service_completed_successfully}
+      readings-db: {condition: service_healthy}
+
+  # What the store kept, served on.
+  readings-db:
+    image: postgres:17
+    environment: {POSTGRES_USER: readings, POSTGRES_PASSWORD: readings, POSTGRES_DB: readings}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U readings -d readings"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  readings-api:
+    restart: on-failure
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: readingsapi}}
+    environment: &served
+      API_DB: postgres://readings:readings@readings-db:5432/readings
+      HOPWAKE_TENANT: pubsub
+      HOPWAKE_OTLP_ENDPOINT: ${HOPWAKE_OTLP_ENDPOINT:-http://collector:4318}
+      HOPWAKE_TOKEN: ${HOPWAKE_HOOK_TOKEN:-hopwake-dev-tap}
+      HOPWAKE_API: ${HOPWAKE_API:-http://journey:8090}
+    depends_on:
+      readings-db: {condition: service_healthy}
+  dashboard:
+    restart: on-failure
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: dashboard}}
+    environment:
+      <<: *served
+      DASHBOARD_API: http://readings-api:8081
+    depends_on: [readings-api]
+  viewers:
+    restart: on-failure
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: viewers}}
+    environment:
+      VIEWERS_DASHBOARD: http://dashboard:8082
+      VIEWERS_DEVICES: dev-01,dev-02,dev-03,dev-05
+    depends_on: [dashboard]

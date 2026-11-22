@@ -1,6 +1,7 @@
-//! Hopwake hook for Rust services: lets a service say that it stored or
-//! served a reading, for hops no tap can watch from outside, such as a
-//! database write or an HTTP response.
+//! Hopwake hook for Rust services: lets a service say that it took in,
+//! stored, served, passed on or dropped a reading, for hops no tap can watch
+//! from outside, such as an ingest endpoint, a database write or an HTTP
+//! response.
 //!
 //! ```no_run
 //! use hopwake_hook::{Config, Hook, Op};
@@ -21,6 +22,15 @@
 //!     r#"{"device_id":"SN00000042","power_w":2000}"#);
 //! hook.mark_time_with_payload(Op::Store, "SN00000042", "telemetry.measurements.Measurement", at,
 //!     Payload::lazy(|| r#"{"power_w":2000}"#.to_string()));
+//! ```
+//!
+//! A drop mark can say why the reading was dropped:
+//!
+//! ```no_run
+//! # use hopwake_hook::{Config, Hook, MarkOptions, Op};
+//! # let hook = Hook::new(Config::from_env("hook:ingest.http")).unwrap();
+//! hook.mark_with(Op::Drop, "dev-00042", 1683,
+//!     MarkOptions::new().reason("humidity_percent 140 is outside 0 to 100"));
 //! ```
 //!
 //! Marks are hop events sent as OTLP/JSON spans to Hopwake's collector,
@@ -73,6 +83,15 @@ pub enum Op {
     Store,
     /// The service handed the reading to someone.
     Serve,
+    /// The service took the reading in, such as an ingest service that
+    /// accepted a device's request.
+    Receive,
+    /// The service passed the reading on, and where it went acknowledged it,
+    /// such as a worker whose publish a stream confirmed.
+    Route,
+    /// The service refused or lost the reading. Say why with
+    /// [`MarkOptions::reason`].
+    Drop,
 }
 
 impl Op {
@@ -80,6 +99,9 @@ impl Op {
         match self {
             Op::Store => "store",
             Op::Serve => "serve",
+            Op::Receive => "receive",
+            Op::Route => "route",
+            Op::Drop => "drop",
         }
     }
 }
@@ -241,6 +263,40 @@ impl fmt::Debug for Payload<'_> {
     }
 }
 
+/// What one mark carries besides the reading: a [`Payload`], and for a
+/// [`Op::Drop`] mark the reason the reading was dropped.
+///
+/// ```
+/// # use hopwake_hook::MarkOptions;
+/// let opts = MarkOptions::new().payload(r#"{"humidity_percent":140}"#).reason("humidity_percent 140 is outside 0 to 100");
+/// ```
+#[derive(Debug, Default)]
+pub struct MarkOptions<'a> {
+    payload: Option<Payload<'a>>,
+    reason: String,
+}
+
+impl<'a> MarkOptions<'a> {
+    /// No payload and no reason.
+    pub fn new() -> MarkOptions<'a> {
+        MarkOptions::default()
+    }
+
+    /// The reading's [`Payload`], sent only while the device is
+    /// [watched](Hook::watching).
+    pub fn payload(mut self, payload: impl Into<Payload<'a>>) -> MarkOptions<'a> {
+        self.payload = Some(payload.into());
+        self
+    }
+
+    /// Why the service dropped the reading. Sent only with an [`Op::Drop`]
+    /// mark, and only when not empty; marks of other ops ignore it.
+    pub fn reason(mut self, reason: impl Into<String>) -> MarkOptions<'a> {
+        self.reason = reason.into();
+        self
+    }
+}
+
 /// Sends marks for one hop. Share it between threads with an `Arc`.
 pub struct Hook {
     tenant: String,
@@ -288,35 +344,47 @@ impl Hook {
 
     /// Marks one reading with a sequence number, now.
     pub fn mark(&self, op: Op, device: &str, seq: u64) {
-        self.mark_boot_payload(op, device, "", seq, None);
+        self.mark_boot_with(op, device, "", seq, MarkOptions::new());
+    }
+
+    /// [`mark`](Hook::mark) with [`MarkOptions`]: a payload, and for a drop
+    /// mark its reason.
+    pub fn mark_with(&self, op: Op, device: &str, seq: u64, opts: MarkOptions<'_>) {
+        self.mark_boot_with(op, device, "", seq, opts);
     }
 
     /// [`mark`](Hook::mark) with the reading's [`Payload`], sent only while
     /// the device is [watched](Hook::watching).
     pub fn mark_with_payload<'a>(&self, op: Op, device: &str, seq: u64, payload: impl Into<Payload<'a>>) {
-        self.mark_boot_payload(op, device, "", seq, Some(payload.into()));
+        self.mark_boot_with(op, device, "", seq, MarkOptions::new().payload(payload));
     }
 
     /// [`mark`](Hook::mark) for sources with a boot counter or boot ID.
     pub fn mark_boot(&self, op: Op, device: &str, boot: &str, seq: u64) {
-        self.mark_boot_payload(op, device, boot, seq, None);
+        self.mark_boot_with(op, device, boot, seq, MarkOptions::new());
     }
 
     /// [`mark_boot`](Hook::mark_boot) with the reading's [`Payload`].
     pub fn mark_boot_with_payload<'a>(&self, op: Op, device: &str, boot: &str, seq: u64, payload: impl Into<Payload<'a>>) {
-        self.mark_boot_payload(op, device, boot, seq, Some(payload.into()));
+        self.mark_boot_with(op, device, boot, seq, MarkOptions::new().payload(payload));
     }
 
-    fn mark_boot_payload(&self, op: Op, device: &str, boot: &str, seq: u64, payload: Option<Payload<'_>>) {
+    /// [`mark_boot`](Hook::mark_boot) with [`MarkOptions`].
+    pub fn mark_boot_with(&self, op: Op, device: &str, boot: &str, seq: u64, opts: MarkOptions<'_>) {
         let id = journey_id(&self.tenant, device, seq, boot);
-        self.record(op, id, device, seq, "", "", payload);
+        self.record(op, id, device, seq, "", "", opts);
     }
 
     /// Marks a reading that has no sequence number: it is known by its
     /// device, message type and the time the device gave it, exactly as a
     /// tap finds it.
     pub fn mark_time(&self, op: Op, device: &str, message_type: &str, at: SystemTime) {
-        self.record_time(op, device, "", message_type, at, None);
+        self.record_time(op, device, "", message_type, at, MarkOptions::new());
+    }
+
+    /// [`mark_time`](Hook::mark_time) with [`MarkOptions`].
+    pub fn mark_time_with(&self, op: Op, device: &str, message_type: &str, at: SystemTime, opts: MarkOptions<'_>) {
+        self.record_time(op, device, "", message_type, at, opts);
     }
 
     /// [`mark_time`](Hook::mark_time) with the reading's [`Payload`].
@@ -328,7 +396,7 @@ impl Hook {
         at: SystemTime,
         payload: impl Into<Payload<'a>>,
     ) {
-        self.record_time(op, device, "", message_type, at, Some(payload.into()));
+        self.record_time(op, device, "", message_type, at, MarkOptions::new().payload(payload));
     }
 
     /// [`mark_time`](Hook::mark_time) at a hop that knows both the device
@@ -343,7 +411,7 @@ impl Hook {
         message_type: &str,
         at: SystemTime,
     ) {
-        self.record_time(op, device, &format_alias(alias_kind, alias_value), message_type, at, None);
+        self.record_time(op, device, &format_alias(alias_kind, alias_value), message_type, at, MarkOptions::new());
     }
 
     /// [`mark_time_teach`](Hook::mark_time_teach) with the reading's [`Payload`].
@@ -359,7 +427,22 @@ impl Hook {
         payload: impl Into<Payload<'a>>,
     ) {
         let alias = format_alias(alias_kind, alias_value);
-        self.record_time(op, device, &alias, message_type, at, Some(payload.into()));
+        self.record_time(op, device, &alias, message_type, at, MarkOptions::new().payload(payload));
+    }
+
+    /// [`mark_time_teach`](Hook::mark_time_teach) with [`MarkOptions`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn mark_time_teach_with(
+        &self,
+        op: Op,
+        device: &str,
+        alias_kind: &str,
+        alias_value: &str,
+        message_type: &str,
+        at: SystemTime,
+        opts: MarkOptions<'_>,
+    ) {
+        self.record_time(op, device, &format_alias(alias_kind, alias_value), message_type, at, opts);
     }
 
     /// [`mark_time`](Hook::mark_time) for a hop that knows the device only
@@ -373,7 +456,7 @@ impl Hook {
         message_type: &str,
         at: SystemTime,
     ) -> Result<(), UnknownAlias> {
-        self.mark_time_alias_payload(op, alias_kind, alias_value, message_type, at, None)
+        self.mark_time_alias_with(op, alias_kind, alias_value, message_type, at, MarkOptions::new())
     }
 
     /// [`mark_time_alias`](Hook::mark_time_alias) with the reading's
@@ -388,20 +471,22 @@ impl Hook {
         at: SystemTime,
         payload: impl Into<Payload<'a>>,
     ) -> Result<(), UnknownAlias> {
-        self.mark_time_alias_payload(op, alias_kind, alias_value, message_type, at, Some(payload.into()))
+        self.mark_time_alias_with(op, alias_kind, alias_value, message_type, at, MarkOptions::new().payload(payload))
     }
 
-    fn mark_time_alias_payload(
+    /// [`mark_time_alias`](Hook::mark_time_alias) with [`MarkOptions`]. For
+    /// an unknown alias the payload is not built.
+    pub fn mark_time_alias_with(
         &self,
         op: Op,
         alias_kind: &str,
         alias_value: &str,
         message_type: &str,
         at: SystemTime,
-        payload: Option<Payload<'_>>,
+        opts: MarkOptions<'_>,
     ) -> Result<(), UnknownAlias> {
         let device = self.aliases.as_ref().and_then(|a| a.device(alias_kind, alias_value)).ok_or(UnknownAlias)?;
-        self.record_time(op, &device, &format_alias(alias_kind, alias_value), message_type, at, payload);
+        self.record_time(op, &device, &format_alias(alias_kind, alias_value), message_type, at, opts);
         Ok(())
     }
 
@@ -418,10 +503,10 @@ impl Hook {
         self.sender.flush(FLUSH_BOUND)
     }
 
-    fn record_time(&self, op: Op, device: &str, alias: &str, message_type: &str, at: SystemTime, payload: Option<Payload<'_>>) {
+    fn record_time(&self, op: Op, device: &str, alias: &str, message_type: &str, at: SystemTime, opts: MarkOptions<'_>) {
         let formatted = format_time(at, self.precision);
         let id = time_journey_id(&self.tenant, device, message_type, &formatted);
-        self.record(op, id, device, 0, message_type, alias, payload);
+        self.record(op, id, device, 0, message_type, alias, opts);
     }
 
     // The prepared payload to send with a mark of the device, if any. The
@@ -441,12 +526,12 @@ impl Hook {
         seq: u64,
         message_type: &str,
         alias: &str,
-        payload: Option<Payload<'_>>,
+        opts: MarkOptions<'_>,
     ) {
         if !self.first_serve(op, &id) || !self.sender.has_room() {
             return;
         }
-        let sample = self.sample(device, payload);
+        let sample = self.sample(device, opts.payload);
         let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0).to_string();
         let s = |k: &str, v: &str| json!({"key": k, "value": {"stringValue": v}});
         let i = |k: &str, v: i64| json!({"key": k, "value": {"intValue": v.to_string()}});
@@ -469,6 +554,9 @@ impl Hook {
         }
         if !alias.is_empty() {
             attrs.push(s("hopwake.device.alias", alias));
+        }
+        if op == Op::Drop && !opts.reason.is_empty() {
+            attrs.push(s("hopwake.reason", &opts.reason));
         }
         if let Some(p) = &sample {
             attrs.push(s("hopwake.payload", p));

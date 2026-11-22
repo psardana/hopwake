@@ -253,11 +253,10 @@ func main() {
 		}
 	}
 
-	observe := func(kind, topic string, payload []byte, header func(string) string, recordKey []byte, delay time.Duration, at *recordAt) {
-		src, ok := rules.Source(kind, topic)
-		if !ok {
-			return
-		}
+	// observeFrom reads one message of a source: topic is where it was
+	// published (an MQTT topic, a NATS subject, a Kafka topic...).
+	observeFrom := func(src journey.Source, topic string, payload []byte, header func(string) string, recordKey []byte, delay time.Duration, at *recordAt) {
+		kind := src.Kind
 		if src.Aggregate() {
 			var raw string
 			if header != nil {
@@ -304,7 +303,7 @@ func main() {
 				body, sh = r.JSON, r.Shape
 			}
 		}
-		rule, _ := rules.Rule(kind, topic)
+		rule := rules.RuleOf(src)
 		if src.AsType != "" {
 			msgType = src.AsType
 		}
@@ -434,6 +433,11 @@ func main() {
 				if r := strings.TrimSpace(header(src.ReasonHeader)); r != "" {
 					reason = r
 				}
+			} else if header != nil && src.Kind == "pubsub" {
+				// Pub/Sub says no reason, only how often it tried and where.
+				if n := header("CloudPubSubDeadLetterSourceDeliveryCount"); n != "" {
+					reason = fmt.Sprintf("Pub/Sub gave up after %s deliveries to %s", n, header("CloudPubSubDeadLetterSourceSubscription"))
+				}
 			}
 		}
 		ctr.add(src.HopName(), key.Device, op != hop.OpReceive)
@@ -468,6 +472,12 @@ func main() {
 			SchemaRef:   schemaRef,
 		})
 		hl.saw(src.HopName(), delay, err == nil)
+	}
+
+	observe := func(kind, topic string, payload []byte, header func(string) string, recordKey []byte, delay time.Duration, at *recordAt) {
+		if src, ok := rules.Source(kind, topic); ok {
+			observeFrom(src, topic, payload, header, recordKey, delay, at)
+		}
 	}
 
 	// Device marks: what a device says it did, on its own MQTT topic. The
@@ -508,8 +518,10 @@ func main() {
 		}
 	}
 
-	var mqttHops, kafkaHops, kinesisHops, eventHubHops, rabbitHops []string
+	var mqttHops, kafkaHops, kinesisHops, eventHubHops, rabbitHops, natsHops []string
 	var rabbitSources []rabbitSource
+	var natsCore, natsStreams, pubsubSources []journey.Source
+	var pubsubHops []string
 	var mqttFilters, kafkaTopics, kinesisStreams []string
 	eventHubHop := ""
 	for _, s := range rules.Sources {
@@ -538,10 +550,19 @@ func main() {
 			}
 			rabbitSources = append(rabbitSources, rabbitSource{exchange: s.Match, binding: binding})
 			rabbitHops = append(rabbitHops, s.HopName())
+		case "nats":
+			natsCore = append(natsCore, s)
+			natsHops = append(natsHops, s.HopName())
+		case "jetstream":
+			natsStreams = append(natsStreams, s)
+			natsHops = append(natsHops, s.HopName())
+		case "pubsub":
+			pubsubSources = append(pubsubSources, s)
+			pubsubHops = append(pubsubHops, s.HopName())
 		}
 	}
 
-	var mqttUp, kafkaUp, kinesisUp, eventHubUp, rabbitUp, groupUp, trimLogged atomic.Bool
+	var mqttUp, kafkaUp, kinesisUp, eventHubUp, rabbitUp, natsUp, pubsubUp, groupUp, trimLogged atomic.Bool
 	mqttDown := map[string]bool{} // hops whose connection dropped during the interval
 	var downMu sync.Mutex
 	markDown := func(hops []string) {
@@ -787,6 +808,40 @@ func main() {
 		log.Printf("the rules have rabbitmq sources but TAP_RABBITMQ is empty; they are not read")
 	}
 
+	// NATS subjects and JetStream streams. The URL may hold the password, so
+	// it comes only from the environment; TAP_NATS_CREDS names a credentials
+	// file instead.
+	natsURL := os.Getenv("TAP_NATS")
+	if len(natsHops) > 0 && natsURL != "" {
+		nr := &natsReader{url: natsURL, creds: os.Getenv("TAP_NATS_CREDS"), name: env("TAP_NATS_NAME", "hopwake-tap"),
+			core: natsCore, streams: natsStreams, pending: int(envUint("TAP_NATS_PENDING", 100000)), up: &natsUp,
+			observe: func(src journey.Source, subject string, body []byte, header func(string) string, delay time.Duration) {
+				observeFrom(src, subject, body, header, nil, delay, nil)
+			},
+			missed: func(hop string, n int) {
+				for range n {
+					hl.miss(hop)
+				}
+			}}
+		go nr.run(ctx)
+	} else if len(natsHops) > 0 {
+		log.Printf("the rules have nats or jetstream sources but TAP_NATS is empty; they are not read")
+	}
+
+	// Google Cloud Pub/Sub topics, through subscriptions of the tap's own.
+	// Credentials come the usual Google Cloud way; PUBSUB_EMULATOR_HOST
+	// points it at the emulator.
+	pubsubProject := os.Getenv("TAP_PUBSUB_PROJECT")
+	if len(pubsubSources) > 0 && pubsubProject != "" {
+		pr := &pubsubReader{project: pubsubProject, name: env("TAP_PUBSUB_NAME", "hopwake-tap"), sources: pubsubSources, up: &pubsubUp,
+			observe: func(src journey.Source, body []byte, header func(string) string, key []byte, delay time.Duration) {
+				observeFrom(src, src.Match, body, header, key, delay, nil)
+			}}
+		go pr.run(ctx)
+	} else if len(pubsubSources) > 0 {
+		log.Printf("the rules have pubsub sources but TAP_PUBSUB_PROJECT is empty; they are not read")
+	}
+
 	// An event hub over AMQP, such as Azure IoT Hub's built-in endpoint. The
 	// connection string is a secret, so it comes only from the environment.
 	eventHubConn := os.Getenv("TAP_EVENTHUB")
@@ -877,6 +932,12 @@ func main() {
 			}
 			if rabbitURL != "" && len(rabbitHops) > 0 {
 				report(rabbitHops, &rabbitUp)
+			}
+			if natsURL != "" && len(natsHops) > 0 {
+				report(natsHops, &natsUp)
+			}
+			if pubsubProject != "" && len(pubsubHops) > 0 {
+				report(pubsubHops, &pubsubUp)
 			}
 		case <-logTick.C:
 			logTotals(hl)

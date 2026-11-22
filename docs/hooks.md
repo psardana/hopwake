@@ -1,8 +1,9 @@
 # Hooks
 
 A tap watches MQTT and Kafka from the outside. Some hops cannot be watched
-that way: a service writing a reading to a database, an API serving it, an
-dashboard API passing it on. At those hops the service marks the reading itself
+that way: an HTTP or CoAP endpoint that devices post readings to, a service
+writing a reading to a database, an API serving it, a dashboard API passing
+it on. At those hops the service marks the reading itself
 with a **hook**.
 
 A hook sends the same hop events a tap does, keyed by the same journey ID, so
@@ -32,14 +33,22 @@ hook.mark(store, device, seq)                     # readings with a sequence num
 hook.markTime(store, device, messageType, time)   # readings known by type and time
 hook.markTimeTeach(store, device, "assetId", "100042", messageType, time)
 hook.markTimeAlias(serve, "assetId", "100042", messageType, time)
+hook.mark(drop, device, seq, reason: "humidity_percent 140 is outside 0 to 100")
 hook.close()
 ```
 
 - `hop` must match a hook source in the rules file: `hook:` and its `match`.
-- `op` is `store` (the service kept the reading) or `serve` (it handed the
-  reading to someone). Hooks that mark Kafka records themselves, such as the
-  Spring Boot starter, also use `receive` (a service handled a record it
-  consumed) and `route` (a record it sent was acknowledged).
+- `op` is one of:
+  - `store`: the service kept the reading;
+  - `serve`: it handed the reading to someone;
+  - `receive`: it took the reading in, such as an ingest service accepting a
+    device's request. Kafka marks use it too, for a record a service consumed;
+  - `route`: it passed the reading on, and where it went acknowledged it,
+    such as a worker whose publish a stream confirmed, or a Kafka record sent;
+  - `drop`: it refused or lost the reading, with a reason.
+- A `drop` mark takes an optional reason: why the reading stopped here, such
+  as `humidity_percent 140 is outside 0 to 100`. Hopwake shows it on the
+  journey. Marks of other ops never carry a reason, even when given one.
 - `markBoot` is `mark` for sources with a boot counter.
 - `markTime` is for readings without a sequence number. They are known by
   device, message type and the time the device gave them, exactly as a tap
@@ -231,12 +240,13 @@ Attributes:
 | `hopwake.seq` | sequence number as an integer; 0 for time marks. OTLP integers are signed 64-bit, so a sequence number of 2^63 or more arrives negative; the journey ID always uses the full unsigned value |
 | `hopwake.journey.id` | the journey ID again |
 | `hopwake.hop` | hop |
-| `hopwake.op` | `store` or `serve`; `receive` or `route` for Kafka marks |
+| `hopwake.op` | `store`, `serve`, `receive`, `route` or `drop` |
 | `hopwake.correlation` | `derived` |
 | `messaging.system` | `hook` |
 | `hopwake.message.type` | time marks only: the message type, when not empty |
 | `hopwake.device.alias` | teach and alias marks only: `kind:value` |
 | `hopwake.payload` | watched devices only, when the mark was given a payload: the prepared payload |
+| `hopwake.reason` | drop marks only, when a reason is given: why |
 
 `hopwake.payload.bytes` (0) and `messaging.destination.name` (empty) may be
 sent; they are ignored for hooks.
@@ -251,7 +261,7 @@ sent; they are ignored for hooks.
 - **Served once.** A `serve` mark is sent only the first time for a journey
   ID, however often the reading is asked for. The hook remembers up to
   100,000 served journey IDs, then forgets them all and starts again.
-  `store` marks are always sent.
+  Marks of every other op are always sent.
 - **Close** sends what is queued, waiting at most a few seconds.
 
 ## Checking a hook
@@ -267,7 +277,8 @@ Two checks, both run by `scripts/check-hooks.sh`:
    hook's conformance program with `HOPWAKE_OTLP_ENDPOINT`, `HOPWAKE_API`,
    `HOPWAKE_TIME_PRECISION=1s`, `HOPWAKE_TENANT=conformance` and
    `HOPWAKE_HOP=hook:conformance.check` set, then compares the spans that
-   arrived with the script below. Anything missing, extra or different fails.
+   arrived with the script below. Anything missing, extra or different fails,
+   as does `hopwake.reason` on any mark but step 11's.
    Its capture list watches `SN00000042` and redacts `owner.email` and
    `readings.gps`.
 
@@ -294,11 +305,16 @@ Each hook has a small program that does exactly this, with service name
    - `markTime(store, "SN00000043", same type, that time, payload)`, the
      payload given as a function where the hook takes one, which must not be
      called: sent without a payload.
-10. Hooks that mark aggregated outputs (Go, Java, Python so far; `hookcheck
+10. `mark(receive, "dev-00042", 1684)` with the reason `not sent`: sent
+    without `hopwake.reason`
+11. `mark(drop, "dev-00042", 1685)` with the reason
+    `humidity_percent 140 is outside 0 to 100`: sent with it as `hopwake.reason`
+12. `mark(route, "dev-00042", 1686)`
+13. Hooks that mark aggregated outputs (Go, Java, Python so far; `hookcheck
    -windows`): `markWindow(op "delta", key "100042", 2026-11-18T00:00:00Z to
    2026-11-19T00:00:00Z, input hop "hook:series.stored", 276 inputs, devices
    ["assetId:100042"], output {"total_kwh":4.2})`
-11. `close()`
+14. `close()`
 
 ## Device marks
 

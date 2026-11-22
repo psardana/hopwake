@@ -1,7 +1,7 @@
 # Node hook
 
-Marks readings at hops no tap can watch from outside: a service storing a
-reading, an API serving it. The hook follows the contract in
+Marks readings at hops no tap can watch from outside: an endpoint taking a
+reading in, a service storing it, an API serving it. The hook follows the contract in
 [docs/hooks.md](../../../docs/hooks.md).
 
 `hopwake-hook.ts` is one file with no dependencies. Copy it into a service,
@@ -24,11 +24,21 @@ if (!hook.markTimeAlias('serve', 'assetId', '100042', messageType, time)) {
   // Hopwake has not learned this asset ID yet; nothing was marked.
 }
 
+ingest.mark('receive', device, seq);                    // an ingest service took the reading in
+ingest.mark('drop', device, seq, { reason: 'humidity_percent 140 is outside 0 to 100' });
+
 await hook.close(); // sends what is queued, waiting at most 5 seconds
 ```
 
 `time` is a `Date`, or a `bigint` of nanoseconds since the Unix epoch when
 the reading's time is finer than a millisecond.
+
+The ops are `store`, `serve`, `receive` (the service took the reading in,
+such as an ingest endpoint accepting a device's request), `route` (it passed
+the reading on and where it went acknowledged it) and `drop` (it refused or
+lost the reading). The last argument of every mark may be `{ payload, reason }`
+instead of a payload; the reason is sent only with a `drop` mark, and only
+when not empty.
 
 ### Payload samples
 

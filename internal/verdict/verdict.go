@@ -196,6 +196,25 @@ func Judge(device string, route []string, holds map[string]time.Duration, journe
 	v.Missing = run
 	v.Since = &since
 	if stop < 0 {
+		// Readings the first hop refused itself, such as an ingest service
+		// marking a request it turned away: stopped there, with its reason.
+		reasons := map[string]int{}
+		for _, j := range settled[:run] {
+			if j.Reason != "" && j.RejectedAt == route[0] {
+				v.Rejected++
+				reasons[j.Reason]++
+			}
+		}
+		if v.Rejected > 0 {
+			for r, n := range reasons {
+				if n > reasons[v.Reason] || (n == reasons[v.Reason] && r < v.Reason) {
+					v.Reason = r
+				}
+			}
+			v.NotReached = route[0]
+			v.Sentence = v.stopSentence(device, "")
+			return v
+		}
 		v.Sentence = fmt.Sprintf("%s: readings seen, but at no hop of the route.", device)
 		// Readings that could not be read are not known as any message
 		// type, so they follow no route: say where and why.

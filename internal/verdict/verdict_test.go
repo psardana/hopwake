@@ -176,6 +176,26 @@ func TestRejectionsNameTheReason(t *testing.T) {
 	}
 }
 
+func TestTheFirstHopRefusesWithItsReason(t *testing.T) {
+	// An ingest service's hook marks the readings it turned away as dropped,
+	// at the route's first hop: stopped there, with the service's reason.
+	now := time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC)
+	route := []string{"hook:ingest.accepted", "mqtt:readings/+", "hook:store.stored"}
+	var ev []Event
+	for i := 0; i < 5; i++ {
+		at := now.Add(-time.Duration(30+i*2) * time.Second)
+		ev = append(ev, Event{JourneyID: fmt.Sprintf("j%d", i), Hop: "hook:ingest.accepted", At: at, Op: "drop", Reason: "401: the device's token has expired"})
+	}
+	v := Decide("dev-03", route, Assemble(ev, time.Minute), now, 15*time.Second, nil)
+	if v.State != Stopped || v.Rejected != 5 || v.NotReached != "hook:ingest.accepted" || v.StoppedAfter != "" {
+		t.Fatalf("%+v", v)
+	}
+	v.At("dev-03", "ingest")
+	if want := "dev-03: the ingest rejected 5 readings since"; !strings.Contains(v.Sentence, want) || !strings.HasSuffix(v.Sentence, ": 401: the device's token has expired.") {
+		t.Fatalf("sentence %q", v.Sentence)
+	}
+}
+
 func TestUnreadableReadingsExplainTheStop(t *testing.T) {
 	now := time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC)
 	route := []string{"mqtt", "raw", "stored"}

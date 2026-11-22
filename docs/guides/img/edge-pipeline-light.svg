@@ -25,10 +25,10 @@
 <text x="316.0" y="113" text-anchor="middle" font-size="12" fill="#59636e">keep 100 readings</text>
 <circle cx="240.33333333333334" cy="63" r="11" fill="#0969da"/>
 <text x="240.33333333333334" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">1</text>
-<circle cx="391.6666666666667" cy="63" r="11" fill="#fff1f0" stroke="#cf222e" stroke-width="1.5"/>
-<text x="391.6666666666667" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#cf222e">A</text>
 <circle cx="367.6666666666667" cy="63" r="11" fill="#fff1f0" stroke="#cf222e" stroke-width="1.5"/>
-<text x="367.6666666666667" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#cf222e">B</text>
+<text x="367.6666666666667" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#cf222e">A</text>
+<circle cx="391.6666666666667" cy="63" r="11" fill="#fff1f0" stroke="#cf222e" stroke-width="1.5"/>
+<text x="391.6666666666667" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#cf222e">B</text>
 <rect x="427.6666666666667" y="64" width="155.33333333333334" height="64" rx="4" fill="#f6f8fa" stroke="#8c959f" stroke-width="1.25"/>
 <path d="M427.6666666666667 72H583.0" stroke="#8c959f" stroke-width="1"/>
 <text x="505.33333333333337" y="94" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2328">Central broker</text>

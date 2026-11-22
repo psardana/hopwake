@@ -38,6 +38,14 @@ import (
 const (
 	Store = hop.OpStore
 	Serve = hop.OpServe
+	// Receive: the service took the reading in, such as an ingest service
+	// that accepted a device's request.
+	Receive = hop.OpReceive
+	// Route: the service passed the reading on, and where it went
+	// acknowledged it, such as a worker whose publish a stream confirmed.
+	Route = hop.OpRoute
+	// Drop: the service refused or lost the reading; say why with WithReason.
+	Drop = hop.OpDrop
 )
 
 // Config says where marks go and what they are called.
@@ -138,6 +146,25 @@ type Option func(*markOpts)
 
 type markOpts struct {
 	payload func() []byte
+	reason  string
+}
+
+// WithReason says why the service dropped the reading (a Drop mark), such as
+// "humidity_percent 140 is outside 0 to 100". Hopwake shows it as the reason
+// the reading stopped at this hop.
+func WithReason(reason string) Option {
+	return func(o *markOpts) { o.reason = reason }
+}
+
+func reasonOf(op hop.Op, opts []Option) string {
+	if op != hop.OpDrop {
+		return ""
+	}
+	var o markOpts
+	for _, f := range opts {
+		f(&o)
+	}
+	return o.reason
 }
 
 // WithPayload hands the hook the reading as the service holds it at this
@@ -193,6 +220,7 @@ func (h *Hook) MarkBoot(ctx context.Context, op hop.Op, device, boot string, seq
 		Correlation: hop.Derived,
 		At:          time.Now(),
 		Payload:     h.sample(device, opts),
+		Reason:      reasonOf(op, opts),
 	})
 }
 
@@ -244,6 +272,7 @@ func (h *Hook) markTime(ctx context.Context, op hop.Op, device, aliasOf, message
 		MessageType: messageType,
 		Alias:       aliasOf,
 		Payload:     h.sample(device, opts),
+		Reason:      reasonOf(op, opts),
 	})
 }
 

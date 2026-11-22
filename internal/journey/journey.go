@@ -107,6 +107,10 @@ func FromTraceparent(v string) (string, bool) {
 // example "plant/+/{device}/telemetry"; leave it empty when the device is in
 // the payload. DeviceField and SeqField are top-level JSON field names.
 //
+// On a NATS or JetStream source (Subject), TopicPattern is a NATS subject
+// pattern instead: tokens separated by dots, * for one token and > for the
+// rest, for example "telemetry.*.{device}".
+//
 // Field names may be dotted paths into the payload, with [n] for an array
 // element ("meterValue[0].timestamp"). Where the payload does not carry them,
 // DeviceHeader, SeqFrom and BootFrom name a Kafka header or MQTT 5 user
@@ -116,6 +120,7 @@ func FromTraceparent(v string) (string, bool) {
 type Rule struct {
 	Tenant        string
 	TopicPattern  string
+	Subject       bool // TopicPattern is a NATS subject pattern
 	DeviceField   string
 	SeqField      string
 	BootField     string // optional: a boot counter or boot ID in the payload
@@ -172,7 +177,7 @@ func (r Rule) Extract(topic string, payload []byte) (Key, error) {
 func (r Rule) ExtractMeta(topic string, payload []byte, m Meta) (Key, error) {
 	k := Key{Tenant: r.Tenant, Type: m.Type}
 	if r.TopicPattern != "" {
-		d, ok := deviceFromTopic(r.TopicPattern, topic)
+		d, ok := r.fromTopic(topic)
 		if !ok {
 			return Key{}, ErrNoMatch
 		}
@@ -215,7 +220,7 @@ func (r Rule) Paths() []string {
 func (r Rule) ExtractFields(topic string, fields map[string]any, m Meta) (Key, error) {
 	k := Key{Tenant: r.Tenant, Type: m.Type}
 	if r.TopicPattern != "" {
-		d, ok := deviceFromTopic(r.TopicPattern, topic)
+		d, ok := r.fromTopic(topic)
 		if !ok {
 			return Key{}, ErrNoMatch
 		}
@@ -311,7 +316,7 @@ func (r Rule) Device(topic string, m Meta) (string, error) {
 	d := ""
 	switch {
 	case r.TopicPattern != "":
-		d, _ = deviceFromTopic(r.TopicPattern, topic)
+		d, _ = r.fromTopic(topic)
 	case r.DeviceHeader != "":
 		d = m.header(r.DeviceHeader)
 	case r.DeviceFromKey:
@@ -408,6 +413,14 @@ func unix(n float64) time.Time {
 	return time.Unix(sec, int64((n-float64(sec))*1e9))
 }
 
+// fromTopic finds the device in a message's MQTT topic or NATS subject.
+func (r Rule) fromTopic(topic string) (string, bool) {
+	if r.Subject {
+		return deviceFromSubject(r.TopicPattern, topic)
+	}
+	return deviceFromTopic(r.TopicPattern, topic)
+}
+
 func deviceFromTopic(pattern, topic string) (string, bool) {
 	p := strings.Split(pattern, "/")
 	t := strings.Split(topic, "/")
@@ -418,13 +431,31 @@ func deviceFromTopic(pattern, topic string) (string, bool) {
 		}
 		p, t = p[:n-1], t[:n-1]
 	}
+	return deviceFromLevels(p, t, "+")
+}
+
+// deviceFromSubject is deviceFromTopic for a NATS subject: tokens separated
+// by dots, * for one token, and > for one or more at the end.
+func deviceFromSubject(pattern, subject string) (string, bool) {
+	p := strings.Split(pattern, ".")
+	t := strings.Split(subject, ".")
+	if n := len(p); n > 0 && p[n-1] == ">" {
+		if len(t) < n {
+			return "", false
+		}
+		p, t = p[:n-1], t[:n-1]
+	}
+	return deviceFromLevels(p, t, "*")
+}
+
+func deviceFromLevels(p, t []string, one string) (string, bool) {
 	if len(p) != len(t) {
 		return "", false
 	}
 	device := ""
 	for i := range p {
 		switch p[i] {
-		case "+":
+		case one:
 		case "{device}":
 			device = t[i]
 		default:

@@ -70,6 +70,11 @@ try
         Console.Error.WriteLine("conformance: the payload of SN00000043, not watched, was built");
         return 1;
     }
+
+    // A reason goes only with a drop mark.
+    hook.Mark(HopOp.Receive, "dev-00042", 1684, reason: "not sent");
+    hook.Mark(HopOp.Drop, "dev-00042", 1685, reason: "humidity_percent 140 is outside 0 to 100");
+    hook.Mark(HopOp.Route, "dev-00042", 1686);
 }
 catch (Exception e)
 {

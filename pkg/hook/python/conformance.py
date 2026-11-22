@@ -11,7 +11,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from hopwake_hook import SERVE, STORE, Hook  # noqa: E402
+from hopwake_hook import DROP, RECEIVE, ROUTE, SERVE, STORE, Hook  # noqa: E402
 
 
 def fail(msg: str) -> None:
@@ -66,7 +66,11 @@ def main() -> None:
     h.mark_time(STORE, "SN00000043", typ, sample_at, payload=build)
     if built:
         fail("the payload of SN00000043, not watched, was built")
-    day =dt.datetime(2026, 11, 18, tzinfo=dt.timezone.utc)
+    # A reason goes only with a drop mark.
+    h.mark(RECEIVE, "dev-00042", 1684, reason="not sent")
+    h.mark(DROP, "dev-00042", 1685, reason="humidity_percent 140 is outside 0 to 100")
+    h.mark(ROUTE, "dev-00042", 1686)
+    day = dt.datetime(2026, 11, 18, tzinfo=dt.timezone.utc)
     h.mark_window("delta", "100042", day, day + dt.timedelta(days=1), input_hop="hook:series.stored",
                   inputs=276, devices=["assetId:100042"], output='{"total_kwh":4.2}')
     if not h.close():

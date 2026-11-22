@@ -40,4 +40,8 @@ const sampledAt = new Date('2026-11-18T10:00:01.250Z');
 const payload = '{"device_id":"SN00000042","owner":{"email":"ops@example.org","site":"north"},"readings":[{"gps":"52.5,13.4","w":1200},{"gps":"52.6,13.5","w":800}],"power_w":2000}';
 h.markTime('store', 'SN00000042', typ, sampledAt, payload);
 h.markTime('store', 'SN00000043', typ, sampledAt, () => fail('the payload of a device nobody watches was built'));
+// A reason goes only with a drop mark.
+h.mark('receive', 'dev-00042', 1684, { reason: 'not sent' });
+h.mark('drop', 'dev-00042', 1685, { reason: 'humidity_percent 140 is outside 0 to 100' });
+h.mark('route', 'dev-00042', 1686);
 await h.close();

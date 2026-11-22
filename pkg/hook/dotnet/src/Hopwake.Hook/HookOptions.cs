@@ -10,6 +10,24 @@ public enum HopOp
 
     /// <summary>The service handed the reading to someone.</summary>
     Serve,
+
+    /// <summary>
+    /// The service took the reading in, such as an ingest service that
+    /// accepted a device's request.
+    /// </summary>
+    Receive,
+
+    /// <summary>
+    /// The service passed the reading on, and where it went acknowledged it,
+    /// such as a worker whose publish a stream confirmed.
+    /// </summary>
+    Route,
+
+    /// <summary>
+    /// The service refused or lost the reading. Say why with the
+    /// <c>reason</c> argument of a mark.
+    /// </summary>
+    Drop,
 }
 
 /// <summary>

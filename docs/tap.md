@@ -27,6 +27,13 @@ that on a broker and cluster that are locked down.
 | Records per Kafka partition kept for consumer-group hops (default 200,000, about 27 MB a partition); a group further behind is counted as the tap's own misses, never as the sink's losses | `-group-keep` | `TAP_GROUP_KEEP` |
 | RabbitMQ AMQP URL for `rabbitmq` sources, with the tap's user and password (`amqps://` for TLS) | | `TAP_RABBITMQ` |
 | Messages the tap's own RabbitMQ queue may hold before the broker drops its oldest (default 100,000) | | `TAP_RABBITMQ_QUEUE` |
+| NATS URL for `nats` and `jetstream` sources, with the tap's user and password if it signs in that way (`tls://` for TLS) | | `TAP_NATS` |
+| NATS credentials file (a user JWT and its NKey seed), where the tap signs in with one | | `TAP_NATS_CREDS` |
+| Name of the tap's consumer on each JetStream stream it reads (default `hopwake-tap`; give each tap its own) | | `TAP_NATS_NAME` |
+| Messages a core NATS subscription may hold before NATS drops them, counted as the tap's own misses (default 100,000) | | `TAP_NATS_PENDING` |
+| Google Cloud project of the `pubsub` sources' topics; credentials come the usual Google Cloud way (`GOOGLE_APPLICATION_CREDENTIALS`, or the workload's own identity) | | `TAP_PUBSUB_PROJECT` |
+| Prefix of the subscriptions the tap makes, `<name>.<topic>` (default `hopwake-tap`; give each tap its own) | | `TAP_PUBSUB_NAME` |
+| The Pub/Sub emulator, for local runs | | `PUBSUB_EMULATOR_HOST` |
 | Event hub over AMQP for an `eventhub` source (Azure IoT Hub's built-in endpoint): its connection string with `EntityPath` | | `TAP_EVENTHUB` |
 | Consumer group on that event hub | | `TAP_EVENTHUB_GROUP` |
 | Token for the journey service's watch list and aliases ([access.md](access.md)) | | `TAP_TOKEN` |
@@ -48,6 +55,20 @@ trace in the cluster. This is the smallest grant and the right start for a
 QA or production cluster.
 
 **RabbitMQ:** configure, write and read on queues matching `^hopwake\.`, and read on each exchange in the rules file. RabbitMQ delivers only to queues, so the tap binds an exclusive, auto-deleted queue of its own to each exchange; with these rights it cannot publish, read the pipeline's queues or declare other queues. Its queue holds at most `TAP_RABBITMQ_QUEUE` messages (100,000), dropping its oldest past that, which never affects the pipeline's publishers.
+
+**NATS:** subscribe on the subjects of the `nats` sources and on `_INBOX_hopwake.>`, the tap's own reply prefix. Give it no subscribe right on subjects that JetStream publishers write to: its subscription there would slow their errors ([rules](rules.md#nats-sources)). For each `jetstream` source, publish on the consumer API for the tap's own consumer on that stream, and nothing else:
+
+```
+$JS.API.CONSUMER.CREATE.<stream>.hopwake-tap
+$JS.API.CONSUMER.CREATE.<stream>.hopwake-tap.>
+$JS.API.CONSUMER.DELETE.<stream>.hopwake-tap
+$JS.API.CONSUMER.INFO.<stream>.hopwake-tap
+$JS.API.CONSUMER.MSG.NEXT.<stream>.hopwake-tap
+```
+
+With these it cannot publish to the pipeline's subjects, pull from the pipeline's consumers or change them. Its consumer acks nothing, keeps its state in memory, and is removed by the server two minutes after the tap goes. `reference/nats/nats.conf` grants exactly these rights.
+
+**Pub/Sub:** where the tap makes its own subscriptions, `pubsub.subscriptions.create` on the project, `pubsub.topics.attachSubscription` on each topic it reads, and `pubsub.subscriptions.get` and `pubsub.subscriptions.consume` on its subscriptions. A custom role with those four permissions does it; `roles/pubsub.subscriber` on the topics covers all but `create`. Where the subscriptions are made for it (`subscription` in the rules file), `roles/pubsub.subscriber` on those subscriptions is all it needs. It never publishes, and never reads the pipeline's subscriptions.
 
 **Kafka, with a consumer group:** also `Read` on that group. Several taps
 in one group split the partitions between them.

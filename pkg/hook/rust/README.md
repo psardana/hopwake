@@ -1,7 +1,8 @@
 # hopwake-hook for Rust
 
-Marks readings at hops no tap can watch from outside: a service writing a
-reading to a database, an API serving it, a proxy passing it on. Each mark
+Marks readings at hops no tap can watch from outside: an ingest endpoint
+taking a reading in, a service writing it to a database, an API serving it,
+a proxy passing it on. Each mark
 is sent to Hopwake as a hop event, keyed by the same journey ID a tap
 derives. The contract every hook follows is in [docs/hooks.md](../../../docs/hooks.md).
 
@@ -34,6 +35,21 @@ if hook.mark_time_alias(Op::Serve, "assetId", "100042", "telemetry.measurements.
     // Hopwake has not learned this alias yet; nothing was sent.
 }
 hook.flush(); // dropping the hook flushes too
+```
+
+The ops are `Op::Store`, `Op::Serve`, `Op::Receive` (the service took the
+reading in, such as an ingest endpoint accepting a device's request),
+`Op::Route` (it passed the reading on and where it went acknowledged it) and
+`Op::Drop` (it refused or lost the reading). Every mark has a `*_with` twin
+taking `MarkOptions`: a payload, and a reason sent only with an `Op::Drop`
+mark, and only when not empty:
+
+```rust
+use hopwake_hook::MarkOptions;
+
+ingest.mark(Op::Receive, "dev-00042", 1684);
+ingest.mark_with(Op::Drop, "dev-00042", 1685,
+    MarkOptions::new().reason("humidity_percent 140 is outside 0 to 100"));
 ```
 
 `Hook` is `Send + Sync`; share it between threads with an `Arc`.

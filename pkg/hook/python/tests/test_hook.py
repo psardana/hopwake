@@ -12,7 +12,7 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import hopwake_hook  # noqa: E402
-from hopwake_hook import SERVE, STORE, Hook, journey_id, time_journey_id  # noqa: E402
+from hopwake_hook import DROP, RECEIVE, ROUTE, SERVE, STORE, Hook, journey_id, time_journey_id  # noqa: E402
 from hopwake_hook import hook as hookmod  # noqa: E402
 from hopwake_hook.kafka import header  # noqa: E402
 
@@ -210,6 +210,40 @@ class HookTest(unittest.TestCase):
                 h.mark_time(SERVE, "d", TYPE, AT)
         ops = sorted(s["attrs"]["hopwake.op"] for s in c.spans())
         self.assertEqual(ops, ["serve", "serve", "store", "store", "store"])
+
+    def test_receive_and_drop(self):
+        c = self.collector()
+        with Hook(tenant="t", hop="h", endpoint=c.url) as h:
+            h.mark(RECEIVE, "d", 1, reason="not sent: receive")
+            h.mark(DROP, "d", 2, reason="humidity_percent 140 is outside 0 to 100")
+            h.mark(DROP, "d", 3)
+            h.mark_boot(DROP, "d", "7", 4, reason="boot")
+            h.mark_time(DROP, "d", TYPE, AT, reason="time")
+            h.mark_time_teach(DROP, "d", "assetId", "1", TYPE, AT, reason="teach")
+            h.mark_time(STORE, "d", TYPE, AT, reason="not sent: store")
+            h.mark(SERVE, "d", 1, reason="not sent: serve")
+            h.mark(ROUTE, "d", 9, reason="not sent: route")
+        got = {(s["attrs"]["hopwake.op"], s["attrs"]["hopwake.seq"], s["attrs"].get("hopwake.device.alias")): s["attrs"].get("hopwake.reason")
+               for s in c.spans()}
+        self.assertEqual(got, {
+            ("receive", "1", None): None,
+            ("drop", "2", None): "humidity_percent 140 is outside 0 to 100",
+            ("drop", "3", None): None,
+            ("drop", "4", None): "boot",
+            ("drop", "0", None): "time",
+            ("drop", "0", "assetId:1"): "teach",
+            ("store", "0", None): None,
+            ("serve", "1", None): None,
+            ("route", "9", None): None,
+        })
+
+    def test_unknown_op_is_dropped(self):
+        c = self.collector()
+        with Hook(tenant="t", hop="h", endpoint=c.url) as h:
+            with self.assertLogs("hopwake_hook", "WARNING"):
+                h.mark("lose", "d", 1)
+            self.assertEqual(h.accepted, 0)
+        self.assertEqual(c.spans(), [])
 
     def test_served_memory_is_bounded(self):
         h = Hook(tenant="t", hop="h", endpoint=unused_port_url())

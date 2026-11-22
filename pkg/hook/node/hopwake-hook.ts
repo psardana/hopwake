@@ -1,5 +1,5 @@
-// Hopwake hook for Node services: lets a service say that it stored or
-// served readings, for hops no tap can watch from outside.
+// Hopwake hook for Node services: lets a service say that it took in, stored,
+// served, passed on or dropped readings, for hops no tap can watch from outside.
 //
 //   const served = new Hook({ tenant: 'reference', hop: 'hook:api.served' });
 //   served.mark('serve', 'dev-00042', 1683);
@@ -14,12 +14,24 @@
 // While someone watches a device in Hopwake, a mark can carry what the
 // service holds of the reading (a payload sample): pass its JSON as the last
 // argument, or a function that returns it, built only for watched devices.
+// A drop mark can say why the reading was dropped:
+//
+//   ingest.mark('drop', 'dev-00042', 1683, { reason: 'humidity_percent 140 is outside 0 to 100' });
 //
 // The contract every hook follows is in docs/hooks.md. This file has no
 // dependencies, so it can be copied into a service as it is.
 import { createHash, randomBytes } from 'node:crypto';
 
-export type Op = 'store' | 'serve';
+/**
+ * What happened to a reading: the service kept it (store), handed it to
+ * someone (serve), took it in, such as an ingest service accepting a device's
+ * request (receive), passed it on and had it acknowledged where it went, such
+ * as a worker whose publish a stream confirmed (route), or refused or lost it
+ * (drop).
+ */
+export type Op = 'store' | 'serve' | 'receive' | 'route' | 'drop';
+
+const OPS: ReadonlySet<string> = new Set<Op>(['store', 'serve', 'receive', 'route', 'drop']);
 
 export interface HookConfig {
   tenant?: string; // default $HOPWAKE_TENANT; required
@@ -53,6 +65,20 @@ export const REDACTED = '\u2039redacted\u203a'; // ‹redacted›
  * function returning it that is called only when the device is watched.
  */
 export type Payload = string | (() => string);
+
+/** What one mark may carry besides the reading's identity. */
+export interface MarkOptions {
+  payload?: Payload; // a payload sample, as the payload argument
+  // Why the service dropped the reading. Sent only with a drop mark, and
+  // only when not empty.
+  reason?: string;
+}
+
+// The last argument of a mark: a payload, or options with a payload and a reason.
+function optionsOf(arg: Payload | MarkOptions | undefined): MarkOptions {
+  if (arg === undefined || typeof arg === 'string' || typeof arg === 'function') return { payload: arg };
+  return arg;
+}
 
 function field(s: string): Buffer {
   const b = Buffer.from(s, 'utf8');
@@ -310,28 +336,29 @@ export class Hook {
 
   /**
    * Marks one reading with a sequence number. Every mark takes an optional
-   * payload sample, sent only while the device is watched.
+   * last argument: a payload sample, sent only while the device is watched,
+   * or MarkOptions with a payload and, for a drop mark, its reason.
    */
-  mark(op: Op, device: string, seq: number | bigint, payload?: Payload): void {
-    this.seqMark(op, device, '', seq, payload);
+  mark(op: Op, device: string, seq: number | bigint, payload?: Payload | MarkOptions): void {
+    this.seqMark(op, device, '', seq, optionsOf(payload));
   }
 
   /** mark for sources with a boot counter. */
-  markBoot(op: Op, device: string, boot: string, seq: number | bigint, payload?: Payload): void {
-    this.seqMark(op, device, boot, seq, payload);
+  markBoot(op: Op, device: string, boot: string, seq: number | bigint, payload?: Payload | MarkOptions): void {
+    this.seqMark(op, device, boot, seq, optionsOf(payload));
   }
 
   /** Marks a reading known by its device, message type and the time the device gave it. */
-  markTime(op: Op, device: string, messageType: string, at: Date | bigint, payload?: Payload): void {
-    this.timeMark(op, device, '', messageType, at, payload);
+  markTime(op: Op, device: string, messageType: string, at: Date | bigint, payload?: Payload | MarkOptions): void {
+    this.timeMark(op, device, '', messageType, at, optionsOf(payload));
   }
 
   /**
    * markTime at a hop that knows both the device and another name it goes by
    * further down, such as an asset ID. Hopwake learns the pair from it.
    */
-  markTimeTeach(op: Op, device: string, aliasKind: string, aliasValue: string, messageType: string, at: Date | bigint, payload?: Payload): void {
-    this.timeMark(op, device, formatAlias(aliasKind, aliasValue), messageType, at, payload);
+  markTimeTeach(op: Op, device: string, aliasKind: string, aliasValue: string, messageType: string, at: Date | bigint, payload?: Payload | MarkOptions): void {
+    this.timeMark(op, device, formatAlias(aliasKind, aliasValue), messageType, at, optionsOf(payload));
   }
 
   /**
@@ -339,11 +366,11 @@ export class Hook {
    * and marks nothing, when Hopwake has not learned the alias yet. The
    * payload is sent when the device the alias resolves to is watched.
    */
-  markTimeAlias(op: Op, aliasKind: string, aliasValue: string, messageType: string, at: Date | bigint, payload?: Payload): boolean {
+  markTimeAlias(op: Op, aliasKind: string, aliasValue: string, messageType: string, at: Date | bigint, payload?: Payload | MarkOptions): boolean {
     const alias = formatAlias(aliasKind, aliasValue);
     const device = this.pairs.get(alias);
     if (device === undefined) return false;
-    this.timeMark(op, device, alias, messageType, at, payload);
+    this.timeMark(op, device, alias, messageType, at, optionsOf(payload));
     return true;
   }
 
@@ -376,21 +403,23 @@ export class Hook {
     await this.flush();
   }
 
-  private seqMark(op: Op, device: string, boot: string, seq: number | bigint, payload: Payload | undefined): void {
+  private seqMark(op: Op, device: string, boot: string, seq: number | bigint, opts: MarkOptions): void {
     try {
+      if (!OPS.has(op)) return; // not an op a hook can mark
       const id = journeyId(this.tenant, device, seq, boot);
       if (!this.firstServe(op, id)) return;
-      this.push(op, id, device, BigInt.asIntN(64, BigInt(seq)).toString(), '', '', payload);
+      this.push(op, id, device, BigInt.asIntN(64, BigInt(seq)).toString(), '', '', opts);
     } catch {
       // A sequence number that is not one: the mark is dropped.
     }
   }
 
-  private timeMark(op: Op, device: string, alias: string, messageType: string, at: Date | bigint, payload: Payload | undefined): void {
+  private timeMark(op: Op, device: string, alias: string, messageType: string, at: Date | bigint, opts: MarkOptions): void {
     try {
+      if (!OPS.has(op)) return; // not an op a hook can mark
       const id = timeJourneyId(this.tenant, device, messageType, at, this.precisionNs);
       if (!this.firstServe(op, id)) return;
-      this.push(op, id, device, '0', messageType, alias, payload);
+      this.push(op, id, device, '0', messageType, alias, opts);
     } catch {
       // A time that is not one: the mark is dropped.
     }
@@ -416,7 +445,7 @@ export class Hook {
     return true;
   }
 
-  private push(op: Op, id: string, device: string, seq: string, messageType: string, alias: string, payload: Payload | undefined): void {
+  private push(op: Op, id: string, device: string, seq: string, messageType: string, alias: string, opts: MarkOptions): void {
     if (this.closed || this.queue.length >= this.maxQueue) return; // Hopwake is away; drop rather than grow
     const now = (BigInt(Date.now()) * 1_000_000n).toString();
     const s = (key: string, v: string): Attr => ({ key, value: { stringValue: v } });
@@ -434,7 +463,8 @@ export class Hook {
     ];
     if (messageType !== '') attributes.push(s('hopwake.message.type', messageType));
     if (alias !== '') attributes.push(s('hopwake.device.alias', alias));
-    const sample = this.sample(device, payload);
+    if (op === 'drop' && typeof opts.reason === 'string' && opts.reason !== '') attributes.push(s('hopwake.reason', opts.reason));
+    const sample = this.sample(device, opts.payload);
     if (sample !== null) attributes.push(s('hopwake.payload', sample));
     this.queue.push({
       traceId: id,

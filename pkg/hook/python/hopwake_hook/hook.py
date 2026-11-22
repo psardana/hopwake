@@ -14,8 +14,12 @@ from typing import Callable, Dict, List, Optional, Union
 
 from .journey import Time, format_alias, format_time, journey_id, parse_duration, time_journey_id, unix_nanos
 
-STORE = "store"
-SERVE = "serve"
+STORE = "store"  # the service kept the reading
+SERVE = "serve"  # it handed the reading to someone
+RECEIVE = "receive"  # it took the reading in, such as an ingest service accepting a device's request
+ROUTE = "route"  # it passed the reading on, and where it went acknowledged it
+DROP = "drop"  # it refused or lost the reading; say why with reason=
+_OPS = (STORE, SERVE, RECEIVE, ROUTE, DROP)
 
 _log = logging.getLogger("hopwake_hook")
 
@@ -205,11 +209,12 @@ class Hook:
 
     # -- marks
 
-    def mark(self, op: str, device: str, seq: int, *, payload: Payload = None) -> None:
-        """Marks a reading known by its sequence number."""
-        self.mark_boot(op, device, "", seq, payload=payload)
+    def mark(self, op: str, device: str, seq: int, *, payload: Payload = None, reason: str = "") -> None:
+        """Marks a reading known by its sequence number. reason says why a
+        DROP mark dropped the reading; marks of other ops ignore it."""
+        self.mark_boot(op, device, "", seq, payload=payload, reason=reason)
 
-    def mark_boot(self, op: str, device: str, boot: str, seq: int, *, payload: Payload = None) -> None:
+    def mark_boot(self, op: str, device: str, boot: str, seq: int, *, payload: Payload = None, reason: str = "") -> None:
         """mark for sources with a boot counter."""
         try:
             seq = int(seq)
@@ -219,20 +224,39 @@ class Hook:
         except Exception as e:
             _log.warning("hopwake hook: mark dropped: %s", e)
             return
-        self._record(op, id_, device, seq, "", "", payload)
+        self._record(op, id_, device, seq, "", "", payload, reason)
 
-    def mark_time(self, op: str, device: str, message_type: str, at: Time, *, payload: Payload = None) -> None:
+    def mark_time(
+        self, op: str, device: str, message_type: str, at: Time, *, payload: Payload = None, reason: str = ""
+    ) -> None:
         """Marks a reading known by device, message type and its own time."""
-        self._mark_time(op, device, "", message_type, at, payload)
+        self._mark_time(op, device, "", message_type, at, payload, reason)
 
     def mark_time_teach(
-        self, op: str, device: str, alias_kind: str, alias_value: str, message_type: str, at: Time, *, payload: Payload = None
+        self,
+        op: str,
+        device: str,
+        alias_kind: str,
+        alias_value: str,
+        message_type: str,
+        at: Time,
+        *,
+        payload: Payload = None,
+        reason: str = "",
     ) -> None:
         """mark_time at a hop that knows both the device and an alias of it."""
-        self._mark_time(op, device, format_alias(alias_kind, alias_value), message_type, at, payload)
+        self._mark_time(op, device, format_alias(alias_kind, alias_value), message_type, at, payload, reason)
 
     def mark_time_alias(
-        self, op: str, alias_kind: str, alias_value: str, message_type: str, at: Time, *, payload: Payload = None
+        self,
+        op: str,
+        alias_kind: str,
+        alias_value: str,
+        message_type: str,
+        at: Time,
+        *,
+        payload: Payload = None,
+        reason: str = "",
     ) -> bool:
         """mark_time for a hop that knows the device only by an alias. Returns
         False, and sends nothing, when the alias is not known (yet). A payload
@@ -242,9 +266,9 @@ class Hook:
         device = self._aliases.device(alias_kind, alias_value)
         if device is None:
             return False
-        return self._mark_time(op, device, format_alias(alias_kind, alias_value), message_type, at, payload)
+        return self._mark_time(op, device, format_alias(alias_kind, alias_value), message_type, at, payload, reason)
 
-    def _mark_time(self, op, device, alias, message_type, at, payload=None) -> bool:
+    def _mark_time(self, op, device, alias, message_type, at, payload=None, reason="") -> bool:
         try:
             message_type = message_type or ""
             t = format_time(unix_nanos(at), self.time_precision_ns)
@@ -252,7 +276,7 @@ class Hook:
         except Exception as e:
             _log.warning("hopwake hook: mark dropped: %s", e)
             return False
-        self._record(op, id_, device, 0, message_type, alias, payload)
+        self._record(op, id_, device, 0, message_type, alias, payload, reason)
         return True
 
     # -- payload samples
@@ -289,9 +313,9 @@ class Hook:
             self._served.add(id_)
             return True
 
-    def _record(self, op, id_, device, seq, message_type, alias, payload: Payload = None) -> None:
-        if op not in (STORE, SERVE):
-            _log.warning("hopwake hook: mark dropped: op %r is neither store nor serve", op)
+    def _record(self, op, id_, device, seq, message_type, alias, payload: Payload = None, reason: str = "") -> None:
+        if op not in _OPS:
+            _log.warning("hopwake hook: mark dropped: op %r is not one of %s", op, ", ".join(_OPS))
             return
         if self._closed or not self._first_serve(op, id_):
             return
@@ -312,6 +336,8 @@ class Hook:
             attrs.append(_s("hopwake.message.type", message_type))
         if alias:
             attrs.append(_s("hopwake.device.alias", alias))
+        if op == DROP and reason:
+            attrs.append(_s("hopwake.reason", str(reason)))
         sample = self._sample(device, payload)
         if sample is not None:
             attrs.append(_s("hopwake.payload", sample))

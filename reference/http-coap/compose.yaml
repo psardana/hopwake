@@ -1,0 +1,94 @@
+# An HTTP and CoAP pipeline: dev-01 to dev-05 post readings over HTTP with a
+# bearer token, dev-06 to dev-10 over CoAP; an ingest service takes them,
+# marks each with the Hopwake hook (accepted, or refused with why) and
+# forwards what it accepts to an MQTT broker on readings/<device>; a store
+# keeps each device's latest reading; a readings API serves it and a
+# dashboard shows it. Hopwake's tap reads readings/+; nothing of Hopwake's is
+# in the devices' requests.
+#
+#   docker compose -f reference/http-coap/compose.yaml up -d --build
+#   HOPWAKE_RULES=../reference/http-coap/rules.yaml HOPWAKE_FLEET=../reference/http-coap/fleet.txt \
+#     HOPWAKE_NETWORK=hopwake-http-coap_default TAP_BROKER=tcp://mosquitto:1883 \
+#     docker compose -f deploy/compose.yaml up -d --build
+#
+# Faults, from FAULT_AFTER (default 120s) on:
+#   dev-03  sends last year's token; the ingest service refuses it with 401
+#   dev-08  adds a diagnostics block; its CoAP payloads are over the 512-byte limit (4.13)
+# The tokens and passwords here are throwaway values for this local scenario.
+name: hopwake-http-coap
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0.20
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  ingest:
+    restart: on-failure
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: ingestsvc}}
+    environment:
+      INGEST_BROKER: tcp://mosquitto:1883
+      HOPWAKE_TENANT: http-coap
+      HOPWAKE_OTLP_ENDPOINT: ${HOPWAKE_OTLP_ENDPOINT:-http://collector:4318}
+      HOPWAKE_TOKEN: ${HOPWAKE_HOOK_TOKEN:-hopwake-dev-tap}
+      HOPWAKE_API: ${HOPWAKE_API:-http://journey:8090}
+    depends_on: [mosquitto]
+
+  devices:
+    restart: on-failure
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: ingestsim}}
+    environment:
+      FAULT_AFTER: ${FAULT_AFTER:-120s}
+      EXPIRED_DEVICES: dev-03
+      CHATTY_DEVICES: dev-08
+    depends_on: [ingest]
+
+  store:
+    restart: on-failure
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: sitestore}}
+    environment:
+      STORE_BROKER: tcp://mosquitto:1883
+      STORE_TOPIC: readings/+
+      STORE_DB: postgres://readings:readings@readings-db:5432/readings
+      HOPWAKE_TENANT: http-coap
+      HOPWAKE_OTLP_ENDPOINT: ${HOPWAKE_OTLP_ENDPOINT:-http://collector:4318}
+      HOPWAKE_TOKEN: ${HOPWAKE_HOOK_TOKEN:-hopwake-dev-tap}
+      HOPWAKE_API: ${HOPWAKE_API:-http://journey:8090}
+    depends_on:
+      readings-db: {condition: service_healthy}
+      mosquitto: {condition: service_started}
+
+  # What the store kept, served on.
+  readings-db:
+    image: postgres:17
+    environment: {POSTGRES_USER: readings, POSTGRES_PASSWORD: readings, POSTGRES_DB: readings}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U readings -d readings"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  readings-api:
+    restart: on-failure
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: readingsapi}}
+    environment: &served
+      API_DB: postgres://readings:readings@readings-db:5432/readings
+      HOPWAKE_TENANT: http-coap
+      HOPWAKE_OTLP_ENDPOINT: ${HOPWAKE_OTLP_ENDPOINT:-http://collector:4318}
+      HOPWAKE_TOKEN: ${HOPWAKE_HOOK_TOKEN:-hopwake-dev-tap}
+      HOPWAKE_API: ${HOPWAKE_API:-http://journey:8090}
+    depends_on:
+      readings-db: {condition: service_healthy}
+  dashboard:
+    restart: on-failure
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: dashboard}}
+    environment:
+      <<: *served
+      DASHBOARD_API: http://readings-api:8081
+    depends_on: [readings-api]
+  viewers:
+    restart: on-failure
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: viewers}}
+    environment:
+      VIEWERS_DASHBOARD: http://dashboard:8082
+      VIEWERS_DEVICES: dev-01,dev-02,dev-06,dev-07
+    depends_on: [dashboard]

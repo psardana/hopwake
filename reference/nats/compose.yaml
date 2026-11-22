@@ -1,0 +1,108 @@
+# A NATS pipeline: devices' gateway publishes readings to core subjects
+# telemetry.<site>.<device>; two ingest workers share them in a queue group,
+# check each reading and publish it with JetStream to readings.<site>.<device>,
+# where the stream READINGS keeps the sites it takes; a store reads the stream
+# through its durable consumer, keeps each device's latest reading and refuses
+# implausible ones to rejected.readings.<device> with the reason in a header;
+# a readings API serves the latest readings and a dashboard shows them.
+# Hopwake's tap subscribes to the telemetry and refusal subjects and reads the
+# stream through a consumer of its own, as a user that may do only that
+# (nats.conf); the ingest workers mark what they published with the Go hook.
+#
+#   docker compose -f reference/nats/compose.yaml up -d --build
+#   HOPWAKE_RULES=../reference/nats/rules.yaml HOPWAKE_FLEET=../reference/nats/fleet.txt \
+#     HOPWAKE_NETWORK=hopwake-nats_default TAP_NATS=nats://hopwake-tap:hopwake-tap@nats:4222 \
+#     docker compose -f deploy/compose.yaml up -d --build
+#
+# Faults, from FAULT_AFTER (default 120s) on:
+#   dev-05  is moved to site s4, which no stream takes: the workers' publishes fail
+#   dev-07  reports a humidity of 140 %, which the store refuses with a reason
+# The passwords here are throwaway values for this local scenario.
+name: hopwake-nats
+
+x-go: &go
+  restart: on-failure
+
+services:
+  nats:
+    image: nats:2.15.1-alpine
+    command: ["-c", "/etc/nats/nats.conf"]
+    volumes: ["./nats.conf:/etc/nats/nats.conf:ro"]
+    ports: ["8222:8222"]  # the monitoring endpoint
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8222/healthz"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  devices:
+    <<: *go
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: natssim}}
+    environment:
+      FAULT_AFTER: ${FAULT_AFTER:-120s}
+      MOVED_DEVICES: dev-05
+      WET_DEVICES: dev-07
+    depends_on:
+      nats: {condition: service_healthy}
+
+  ingest:
+    <<: *go
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: natsapp}}
+    scale: 2
+    environment:
+      APP_ROLE: ingest
+      HOPWAKE_TENANT: nats
+      HOPWAKE_OTLP_ENDPOINT: ${HOPWAKE_OTLP_ENDPOINT:-http://collector:4318}
+      HOPWAKE_TOKEN: ${HOPWAKE_HOOK_TOKEN:-hopwake-dev-tap}
+      HOPWAKE_API: ${HOPWAKE_API:-http://journey:8090}
+    depends_on:
+      nats: {condition: service_healthy}
+
+  store:
+    <<: *go
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: natsapp}}
+    environment:
+      APP_ROLE: store
+      STORE_DB: postgres://readings:readings@readings-db:5432/readings
+      HOPWAKE_TENANT: nats
+      HOPWAKE_OTLP_ENDPOINT: ${HOPWAKE_OTLP_ENDPOINT:-http://collector:4318}
+      HOPWAKE_TOKEN: ${HOPWAKE_HOOK_TOKEN:-hopwake-dev-tap}
+      HOPWAKE_API: ${HOPWAKE_API:-http://journey:8090}
+    depends_on:
+      nats: {condition: service_healthy}
+      readings-db: {condition: service_healthy}
+
+  # What the store kept, served on.
+  readings-db:
+    image: postgres:17
+    environment: {POSTGRES_USER: readings, POSTGRES_PASSWORD: readings, POSTGRES_DB: readings}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U readings -d readings"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  readings-api:
+    restart: on-failure
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: readingsapi}}
+    environment: &served
+      API_DB: postgres://readings:readings@readings-db:5432/readings
+      HOPWAKE_TENANT: nats
+      HOPWAKE_OTLP_ENDPOINT: ${HOPWAKE_OTLP_ENDPOINT:-http://collector:4318}
+      HOPWAKE_TOKEN: ${HOPWAKE_HOOK_TOKEN:-hopwake-dev-tap}
+      HOPWAKE_API: ${HOPWAKE_API:-http://journey:8090}
+    depends_on:
+      readings-db: {condition: service_healthy}
+  dashboard:
+    restart: on-failure
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: dashboard}}
+    environment:
+      <<: *served
+      DASHBOARD_API: http://readings-api:8081
+    depends_on: [readings-api]
+  viewers:
+    restart: on-failure
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: viewers}}
+    environment:
+      VIEWERS_DASHBOARD: http://dashboard:8082
+      VIEWERS_DEVICES: dev-01,dev-02,dev-03,dev-06
+    depends_on: [dashboard]

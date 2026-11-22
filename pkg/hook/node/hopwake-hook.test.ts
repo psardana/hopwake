@@ -171,6 +171,42 @@ test('a reading is marked served once, stored always', async () => {
   assert.deepEqual(hw.got.map((g) => g.attrs['hopwake.op']), ['serve', 'serve', 'serve', 'store', 'store']);
 });
 
+test('receive and drop marks; a reason goes only with a drop', async () => {
+  const hw = await hopwake([{ kind: 'assetId', value: '100042', device: 'SN00000042' }], watchList('SN00000042'));
+  const h = hookFor(hw.url, { timePrecision: '1s' });
+  await until(() => h.watching('SN00000042') && h.markTimeAlias('store', 'assetId', '100042', typ, at));
+  h.mark('receive', 'dev-00042', 1, { reason: 'not sent: receive' });
+  h.mark('drop', 'dev-00042', 2, { reason: 'humidity_percent 140 is outside 0 to 100' });
+  h.mark('drop', 'dev-00042', 3);
+  h.mark('drop', 'dev-00042', 4, { reason: '' });
+  h.markBoot('drop', 'dev-00042', '7', 5, { reason: 'boot' });
+  h.markTime('drop', 'SN00000042', typ, at, { reason: 'time', payload: sample });
+  h.markTimeTeach('drop', 'SN00000042', 'assetId', '100042', typ, at, { reason: 'teach' });
+  assert.ok(h.markTimeAlias('drop', 'assetId', '100042', typ, at, { reason: 'alias' }));
+  h.mark('store', 'dev-00042', 6, { reason: 'not sent: store' });
+  h.mark('serve', 'dev-00042', 7, { reason: 'not sent: serve', payload: sample });
+  h.mark('route', 'dev-00042', 9, { reason: 'not sent: route' });
+  (h as any).mark('lose', 'dev-00042', 8); // not an op: dropped
+  await h.close();
+  await hw.close();
+  hw.got.shift(); // the store mark that waited for the lists
+  const got = hw.got.map((g) => [g.attrs['hopwake.op'], g.attrs['hopwake.seq'], g.attrs['hopwake.device.alias'] ?? '', g.attrs['hopwake.reason'] ?? null]);
+  assert.deepEqual(got, [
+    ['receive', '1', '', null],
+    ['drop', '2', '', 'humidity_percent 140 is outside 0 to 100'],
+    ['drop', '3', '', null],
+    ['drop', '4', '', null],
+    ['drop', '5', '', 'boot'],
+    ['drop', '0', '', 'time'],
+    ['drop', '0', 'assetId:100042', 'teach'],
+    ['drop', '0', 'assetId:100042', 'alias'],
+    ['store', '6', '', null],
+    ['serve', '7', '', null],
+    ['route', '9', '', null],
+  ]);
+  assert.deepEqual(JSON.parse(hw.got[5].attrs['hopwake.payload']), sampleRedacted); // options carry the payload too
+});
+
 test('time, teach and alias marks', async () => {
   const hw = await hopwake([{ kind: 'assetId', value: '100042', device: 'SN00000042' }]);
   const h = hookFor(hw.url, { timePrecision: '1s' });

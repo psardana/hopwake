@@ -395,7 +395,9 @@ const colorOf = name => { const rs = allRoutes(), i = rs.findIndex(r => r.name =
 const chName = name => name ? title(name) : 'Readings';
 // A hop's name in plain words, from the rules file's label, else shortened.
 const labelOf = (h, r) => (r && r.labels && r.labels[h]) || (fleet && allRoutes().map(x => (x.labels || {})[h]).find(Boolean)) || hopShort(h);
-const lower = s => s && !/^[A-Z0-9]{2,}$/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
+// Lower-cases the first letter, unless the first word has another capital
+// (READINGS stream, MQTT broker, IoT Hub).
+const lower = s => s && !/^.\S*[A-Z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
 // A hop in a sentence: "the measurements topic", but "MQTT".
 const theHop = (h, r) => { const x = labelOf(h, r); return /^[A-Z0-9]{2,}$/.test(x) ? x : `the ${lower(x)}`; };
 
@@ -483,6 +485,7 @@ function causeOf(d, c, routeName) {
   if (c.state === 'held') { const a = c.stopped_after, n = r.hops[r.hops.indexOf(a) + 1]; return { key: `${c.route}|held:${a}|${c.stopped_at || ''}`, mark: 'wait', t: c.stopped_at ? `Held at the ${c.stopped_at}` : `Held at ${theHop(a, r)}`, why: `They reach ${theHop(a, r)} and wait there, not yet at ${theHop(n, r)}; not lost while the hop may keep them` }; }
   if (c.broken) return { key: `${c.route}|broken:${c.broken}|${c.broken_reason || ''}`, mark: 'cross', t: `Can't be read at ${theHop(c.broken, r)}`, why: c.broken_reason || 'They break the declared schema' };
   const after = c.stopped_after, i = r.hops.indexOf(after), next = i >= 0 ? r.hops[i + 1] : '';
+  if (c.rejected && !after) return { key: `${c.route}|rej:|${c.stopped_at || ''}`, mark: 'cut', t: c.stopped_at ? `Rejected by the ${c.stopped_at}` : `Rejected at ${theHop(r.hops[0], r)}`, why: `The first hop refuses them itself` };
   if (c.rejected) return { key: `${c.route}|rej:${after}|${c.stopped_at || ''}`, mark: 'cut', t: c.stopped_at ? `Rejected by the ${c.stopped_at}` : `Rejected after ${theHop(after, r)}`, why: `They reach ${theHop(after, r)}; the next service refuses them` };
   if (c.stopped_at) return { key: `${c.route}|at:${after}|${c.stopped_at}`, mark: 'cut', t: `Lost at the ${c.stopped_at}`, why: `They reach ${theHop(after, r)}, never ${theHop(next, r)}` };
   if (after) return { key: `${c.route}|after:${after}`, mark: 'cut', t: after === r.hops[0] && hopKind(after) === 'device' ? 'Never reach the broker' : `Stop after ${theHop(after, r)}`, why: next ? `Never at ${theHop(next, r)}` : '' };
@@ -571,20 +574,21 @@ function renderFleet() {
   const aggInputs = new Map(); for (const w of (windowsNow && windowsNow.windows) || []) if (w.input_hop) aggInputs.set(w.input_hop, w.key && w.op ? w.op : 'outputs');
   const pipeline = routes.map(r => {
     const on = (multi ? perChannel : rows).filter(x => x.c.route === r.name);
-    const stopAt = {}, brokenAt = {}, rejAt = {}, heldAt = {};
+    const stopAt = {}, brokenAt = {}, rejAt = {}, heldAt = {}, refusedAt = {};
     let silent = 0, nowhere = 0, held = 0;
     for (const { c } of on) {
       if (c.state === 'silent') silent++;
       else if (c.state === 'held') { held++; heldAt[c.stopped_after] = (heldAt[c.stopped_after] || 0) + 1; }
       else if (c.broken) brokenAt[c.broken] = (brokenAt[c.broken] || 0) + 1;
       else if (c.stopped_after) { stopAt[c.stopped_after] = (stopAt[c.stopped_after] || 0) + 1; if (c.rejected) rejAt[c.stopped_after] = (rejAt[c.stopped_after] || 0) + 1; }
+      else if (c.rejected) refusedAt[r.hops[0]] = (refusedAt[r.hops[0]] || 0) + 1; // the first hop refuses them itself
       else nowhere++;
     }
     const devOn = seen.filter(d => chOf(d).some(c => c.route === r.name)).length;
     const opt = new Set(r.optional || []), via = r.via || {};
     const hops = r.hops.map((h, i) => {
       const nx = r.hops[i + 1], cut = !!(stopAt[h] || (nx && brokenAt[h]));
-      const notes = [brokenAt[h] ? `${brokenAt[h]} can't be read` : '', stopAt[h] ? (rejAt[h] === stopAt[h] ? `${stopAt[h]} rejected next` : `${stopAt[h]} ${stopAt[h] === 1 ? 'stops' : 'stop'} here`) : '', heldAt[h] ? `${heldAt[h]} held here` : ''].filter(Boolean).join(' · ');
+      const notes = [brokenAt[h] ? `${brokenAt[h]} can't be read` : '', stopAt[h] ? (rejAt[h] === stopAt[h] ? `${stopAt[h]} rejected next` : `${stopAt[h]} ${stopAt[h] === 1 ? 'stops' : 'stop'} here`) : '', heldAt[h] ? `${heldAt[h]} held here` : '', refusedAt[h] ? `${refusedAt[h]} refused here` : ''].filter(Boolean).join(' · ');
       const name = labelOf(h, r), sel = hopFilter && hopFilter.route === r.name && hopFilter.hop === h;
       return { h, name, id: idOf(h, name), mark: brokenAt[h] ? 'cross' : opt.has(h) ? 'opt' : '', meta: notes, metaBad: !!notes, sel,
         svc: nx ? via[nx] || '' : '', svcHref: nx && via[nx] ? `#/mappings?r=${encodeURIComponent(r.name)}&e=${encodeURIComponent(nx)}` : '',
@@ -717,7 +721,7 @@ async function renderDevice(device, wantRoute) {
   // Readings that break the schema at the last hop they reach, and that the
   // service after it then never passes on: the break is the likely cause.
   const breakCause = v.state === 'stopped' && v.stopped_at && v.not_reached && !v.rejected && broken && broken.hop === v.stopped_after;
-  const drawStop = stopIdx >= 0 ? stopIdx : schemaStop ? route.indexOf(broken.hop) : -1;
+  const drawStop = stopIdx >= 0 ? stopIdx : schemaStop ? route.indexOf(broken.hop) : v.state === 'stopped' && v.rejected && v.not_reached === route[0] ? 0 : -1;
   if (selHop === null) selHop = drawStop >= 0 ? drawStop : lastRequired;
   const sentence = waiting ? `${tapText(waiting)}; no verdict until it catches up.`
     : schemaStop ? `${broken.invalid} readings at ${t(broken.hop)} could not be read. Readings since ${time(v.since)} reach no hop after it.`
@@ -758,6 +762,7 @@ async function renderDevice(device, wantRoute) {
   const quietSince = chNow && chNow.state === 'silent' && v.state !== 'silent' && chNow.last ? `Since ${time(chNow.last)} nothing at all has arrived on this channel.` : '';
   const advice = waiting ? 'Hopwake could not see one of the hops this depends on. The verdict comes back once the tap catches up.'
     : breakCause ? `What writes to ${t(broken.hop)}: its readings do not fit their schema. The ${v.stopped_at} after it receives them and passes none on; once the writer is fixed, readings should reach ${t(v.not_reached)} again.`
+    : v.state === 'stopped' && v.not_reached && !v.stopped_after ? `The ${v.stopped_at || 'service that marks ' + t(v.not_reached)}${v.since ? `, from ${hm(v.since)} on` : ''}: it refuses these readings itself${v.reason ? `: ${v.reason}` : ''}.`
     : v.state === 'stopped' && v.not_reached ? `${v.stopped_at ? `The ${v.stopped_at}, which carries readings from ${t(v.stopped_after)} to ${t(v.not_reached)}${v.since ? `, from ${hm(v.since)} on` : ''}.` : `Whatever sits between ${t(v.stopped_after)} and ${t(v.not_reached)}.`}`
     : schemaStop ? `What writes to ${t(broken.hop)}: its readings name a schema that does not fit them or that the schema source does not have.`
     : v.state === 'silent' && fd.behind_silent ? `Its gateway ${d.parent}, which is silent too: readings from this device reach Hopwake only through it.`

@@ -34,10 +34,10 @@
 <text x="600.0" y="133" text-anchor="middle" font-size="12" fill="#9198a1">Kafka Connect</text>
 <circle cx="505.4" cy="83" r="11" fill="#e3964a"/>
 <text x="505.4" y="87" text-anchor="middle" font-size="12" font-weight="700" fill="#0d1117">2</text>
-<circle cx="694.5999999999999" cy="83" r="11" fill="#3a1717" stroke="#f85149" stroke-width="1.5"/>
-<text x="694.5999999999999" y="87" text-anchor="middle" font-size="12" font-weight="700" fill="#f85149">A</text>
 <circle cx="670.5999999999999" cy="83" r="11" fill="#3a1717" stroke="#f85149" stroke-width="1.5"/>
-<text x="670.5999999999999" y="87" text-anchor="middle" font-size="12" font-weight="700" fill="#f85149">B</text>
+<text x="670.5999999999999" y="87" text-anchor="middle" font-size="12" font-weight="700" fill="#f85149">A</text>
+<circle cx="694.5999999999999" cy="83" r="11" fill="#3a1717" stroke="#f85149" stroke-width="1.5"/>
+<text x="694.5999999999999" y="87" text-anchor="middle" font-size="12" font-weight="700" fill="#f85149">B</text>
 <rect x="503.4" y="208" width="193.2" height="64" rx="10" fill="#0d1117" stroke="#6e7681" stroke-width="1.25"/>
 <text x="600.0" y="238" text-anchor="middle" font-size="14.5" font-weight="600" fill="#e6edf3">S3 sink</text>
 <text x="600.0" y="257" text-anchor="middle" font-size="12" fill="#9198a1">Kafka Connect</text>

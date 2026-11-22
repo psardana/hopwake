@@ -22,7 +22,16 @@ stored.markTimeTeach(Op.STORE, serial, "assetId", "100042", "telemetry.measureme
 
 // a later hop that only knows the asset ID; false while Hopwake has not learned it
 served.markTimeAlias(Op.SERVE, "assetId", "100042", "telemetry.measurements.Measurement", measuredAt);
+
+// an ingest endpoint that took a reading in, and one it refused, with the reason
+ingest.mark(Op.RECEIVE, "dev-00042", 1684);
+ingest.mark(Op.DROP, Reading.seq("dev-00042", 1685).reason("humidity_percent 140 is outside 0 to 100"));
 ```
+
+The ops are `STORE`, `SERVE`, `RECEIVE` (the service took the reading in, such as an ingest
+endpoint accepting a device's request), `ROUTE` (it passed the reading on and where it went
+acknowledged it) and `DROP` (it refused or lost the reading). Give a reason with
+`Reading.reason(...)`; only a `DROP` mark sends it, and only when it is not empty.
 
 Marks are queued and sent once a second from a daemon thread. A mark never blocks or throws;
 when Hopwake cannot be reached, marks are dropped and counted (`dropped()`). Close the hook on

@@ -69,10 +69,13 @@ const (
 	sampleWant    = `{"device_id":"SN00000042","owner":{"email":"‹redacted›","site":"north"},"readings":[{"gps":"‹redacted›","w":1200},{"gps":"‹redacted›","w":800}],"power_w":2000}`
 )
 
-// window is the conformance script's step 10, for hooks that mark aggregated
+// dropReason is the reason step 11 gives its drop mark.
+const dropReason = "humidity_percent 140 is outside 0 to 100"
+
+// window is the conformance script's step 13, for hooks that mark aggregated
 // outputs (-windows).
 func window() expected {
-	return expected{what: "10 mark window delta 100042, 276 readings from assetId:100042", window: true, attrs: map[string]string{
+	return expected{what: "13 mark window delta 100042, 276 readings from assetId:100042", window: true, attrs: map[string]string{
 		"hopwake.schema":              "window/v1",
 		"hopwake.tenant":              tenant,
 		"hopwake.hop":                 hopName,
@@ -122,6 +125,9 @@ func script() []expected {
 		{what: "7 mark serve by alias assetId 100042", attrs: with(common(timeID, "SN00000042", "serve", "0"), "hopwake.message.type", msgType, "hopwake.device.alias", "assetId:100042")},
 		{what: "9 mark store SN00000042 with its payload, watched: sent redacted", attrs: with(common(sampleID("SN00000042"), "SN00000042", "store", "0"), "hopwake.message.type", msgType, "hopwake.payload", sampleWant)},
 		{what: "9 mark store SN00000043 with a payload, not watched: no payload", attrs: with(common(sampleID("SN00000043"), "SN00000043", "store", "0"), "hopwake.message.type", msgType)},
+		{what: "10 mark receive dev-00042 seq 1684 (a reason given is not sent)", attrs: common(journey.ID(tenant, "dev-00042", 1684), "dev-00042", "receive", "1684")},
+		{what: "11 mark drop dev-00042 seq 1685 with its reason", attrs: with(common(journey.ID(tenant, "dev-00042", 1685), "dev-00042", "drop", "1685"), "hopwake.reason", dropReason)},
+		{what: "12 mark route dev-00042 seq 1686", attrs: common(journey.ID(tenant, "dev-00042", 1686), "dev-00042", "route", "1686")},
 	}
 }
 
@@ -136,7 +142,7 @@ func main() {
 	wait := flag.Duration("wait", 4*time.Second, "how long to wait for spans after the program exits")
 	timeout := flag.Duration("timeout", 90*time.Second, "how long the program may run")
 	service := flag.String("service", "", "the service.name the program must use; empty accepts any")
-	windows := flag.Bool("windows", false, "the hook marks aggregated outputs too (step 10 of the script)")
+	windows := flag.Bool("windows", false, "the hook marks aggregated outputs too (step 13 of the script)")
 	flag.Parse()
 	if flag.NArg() == 0 {
 		log.Fatal("usage: hookcheck [flags] -- command [args...]")
@@ -309,7 +315,7 @@ func check(s span, w expected, started time.Time, service string) string {
 			problems = append(problems, fmt.Sprintf("%s = %q, want %q", k, g, w.attrs[k]))
 		}
 	}
-	for _, k := range []string{"hopwake.message.type", "hopwake.device.alias", "hopwake.payload"} {
+	for _, k := range []string{"hopwake.message.type", "hopwake.device.alias", "hopwake.payload", "hopwake.reason"} {
 		if _, want := w.attrs[k]; !want && s.Attrs[k] != "" {
 			problems = append(problems, k+" set where it should not be")
 		}

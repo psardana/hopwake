@@ -1,0 +1,56 @@
+# Hopwake rules for the NATS pipeline (reference/nats). The tap subscribes to
+# core subjects that are published to without waiting for an answer, and reads
+# the stream READINGS through a consumer of its own, which shows what was
+# kept. The ingest workers mark what they published, or why they could not.
+tenant: nats
+sources:
+  - name: readings the gateway published
+    kind: nats
+    match: telemetry.>
+    device_from_topic: telemetry.*.{device}
+    seq_field: seq
+  - name: the ingest workers, after the stream confirmed what they published
+    kind: hook
+    match: ingest.published
+  - name: readings the stream kept
+    kind: jetstream
+    match: READINGS
+    device_field: device
+    seq_field: seq
+  - name: readings the store refused
+    kind: nats
+    match: rejected.readings.>
+    device_field: device
+    seq_field: seq
+    role: dead-letter
+    rejects: hook:store.stored
+    reason_header: Reason
+  - name: the store, after storing
+    kind: hook
+    match: store.stored
+  - name: the readings API, serving what was stored
+    kind: hook
+    match: api.served
+  - name: the dashboard, showing it
+    kind: hook
+    match: dashboard.served
+route:
+  - hop: nats:telemetry.>
+    label: Telemetry subjects
+  - hop: hook:ingest.published
+    label: Ingest workers
+    via: ingest
+  - hop: jetstream:READINGS
+    label: READINGS stream
+    via: stream
+  - hop: hook:store.stored
+    label: Store
+    via: store
+  - hop: hook:api.served
+    label: Readings API
+    via: readings-api
+    optional: true
+  - hop: hook:dashboard.served
+    label: Dashboard
+    via: dashboard
+    optional: true

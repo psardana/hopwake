@@ -25,10 +25,10 @@
 <rect x="49.0" y="64" width="108.0" height="64" rx="10" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
 <text x="103.0" y="94" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2328">Sensor</text>
 <text x="103.0" y="113" text-anchor="middle" font-size="10.5" fill="#59636e">MQTT 3.1.1, JSON</text>
-<circle cx="155.0" cy="63" r="11" fill="#fff1f0" stroke="#cf222e" stroke-width="1.5"/>
-<text x="155.0" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#cf222e">D</text>
 <circle cx="131.0" cy="63" r="11" fill="#fff1f0" stroke="#cf222e" stroke-width="1.5"/>
-<text x="131.0" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#cf222e">E</text>
+<text x="131.0" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#cf222e">D</text>
+<circle cx="155.0" cy="63" r="11" fill="#fff1f0" stroke="#cf222e" stroke-width="1.5"/>
+<text x="155.0" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#cf222e">E</text>
 <rect x="191.0" y="64" width="108.0" height="64" rx="4" fill="#f6f8fa" stroke="#8c959f" stroke-width="1.25"/>
 <path d="M191.0 72H299.0" stroke="#8c959f" stroke-width="1"/>
 <text x="245.0" y="94" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2328">Broker</text>
@@ -51,10 +51,10 @@
 <text x="671.0" y="113" text-anchor="middle" font-size="12" fill="#59636e">Python</text>
 <circle cx="619.0" cy="63" r="11" fill="#6e7781"/>
 <text x="619.0" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">3</text>
-<circle cx="723.0" cy="63" r="11" fill="#fff1f0" stroke="#cf222e" stroke-width="1.5"/>
-<text x="723.0" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#cf222e">B</text>
 <circle cx="699.0" cy="63" r="11" fill="#fff1f0" stroke="#cf222e" stroke-width="1.5"/>
-<text x="699.0" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#cf222e">C</text>
+<text x="699.0" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#cf222e">B</text>
+<circle cx="723.0" cy="63" r="11" fill="#fff1f0" stroke="#cf222e" stroke-width="1.5"/>
+<text x="723.0" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#cf222e">C</text>
 <rect x="759.0" y="64" width="108.0" height="64" rx="4" fill="#f6f8fa" stroke="#8c959f" stroke-width="1.25"/>
 <path d="M759.0 72H867.0" stroke="#8c959f" stroke-width="1"/>
 <text x="813.0" y="94" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2328">Kafka</text>

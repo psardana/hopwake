@@ -8,7 +8,8 @@ import java.util.function.Supplier;
  * Which reading a mark is about, in one of the ways Hopwake can know it: by sequence number, by
  * message type and time, by type and time while teaching an alias, or by an alias alone. A reading
  * may also carry its payload as the service holds it at this hop, sent only while someone watches
- * the device (see {@link #payload(Supplier)}).
+ * the device (see {@link #payload(Supplier)}), and, for a dropped reading, why it was dropped (see
+ * {@link #reason(String)}).
  */
 public final class Reading {
     enum Kind { SEQ, TIME, TEACH, ALIAS }
@@ -22,13 +23,14 @@ public final class Reading {
     final String aliasKind;
     final String aliasValue;
     final Supplier<String> payload; // null: none
+    final String reason; // "": none
 
     private Reading(Kind kind, String device, String boot, long seq, String type, Instant time, String aliasKind, String aliasValue) {
-        this(kind, device, boot, seq, type, time, aliasKind, aliasValue, null);
+        this(kind, device, boot, seq, type, time, aliasKind, aliasValue, null, "");
     }
 
     private Reading(Kind kind, String device, String boot, long seq, String type, Instant time, String aliasKind, String aliasValue,
-                    Supplier<String> payload) {
+                    Supplier<String> payload, String reason) {
         this.kind = kind;
         this.device = device;
         this.boot = boot;
@@ -38,6 +40,7 @@ public final class Reading {
         this.aliasKind = aliasKind;
         this.aliasValue = aliasValue;
         this.payload = payload;
+        this.reason = reason;
     }
 
     /** A reading with a sequence number. */
@@ -65,7 +68,7 @@ public final class Reading {
         if (kind != Kind.TIME) {
             throw new IllegalStateException("only a reading known by type and time can teach an alias");
         }
-        return new Reading(Kind.TEACH, device, "", 0, type, time, Objects.requireNonNull(aliasKind), Objects.requireNonNull(aliasValue), payload);
+        return new Reading(Kind.TEACH, device, "", 0, type, time, Objects.requireNonNull(aliasKind), Objects.requireNonNull(aliasValue), payload, reason);
     }
 
     /**
@@ -84,7 +87,16 @@ public final class Reading {
      * and so is a null it returns.
      */
     public Reading payload(Supplier<String> json) {
-        return new Reading(kind, device, boot, seq, type, time, aliasKind, aliasValue, json);
+        return new Reading(kind, device, boot, seq, type, time, aliasKind, aliasValue, json, reason);
+    }
+
+    /**
+     * This reading with the reason the service dropped it, such as {@code "humidity_percent 140 is
+     * outside 0 to 100"}. It is sent only with an {@link Op#DROP} mark, and only when not empty; marks
+     * of other ops ignore it. Null means none.
+     */
+    public Reading reason(String reason) {
+        return new Reading(kind, device, boot, seq, type, time, aliasKind, aliasValue, payload, reason == null ? "" : reason);
     }
 
     @Override

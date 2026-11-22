@@ -6,10 +6,18 @@ public enum Op {
     STORE("store"),
     /** The service handed the reading to someone, for example in an API response. */
     SERVE("serve"),
-    /** The service took the reading in, for example from a Kafka topic. */
+    /**
+     * The service took the reading in, for example an ingest service that accepted a device's
+     * request, or a consumer of a Kafka topic.
+     */
     RECEIVE("receive"),
-    /** The service passed the reading on, for example to another topic. */
-    ROUTE("route");
+    /**
+     * The service passed the reading on, and where it went acknowledged it, for example a worker
+     * whose publish a stream confirmed, or a record sent to another topic.
+     */
+    ROUTE("route"),
+    /** The service refused or lost the reading; say why with {@link Reading#reason(String)}. */
+    DROP("drop");
 
     private final String wire;
 

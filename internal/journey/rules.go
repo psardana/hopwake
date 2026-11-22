@@ -373,6 +373,10 @@ type Verify struct {
 	Query       string `yaml:"query"`
 }
 
+// DroppedHop is where the last sightings keep a hook's drop marks (a reading
+// the service refused or lost), apart from the readings it took: hop#dropped.
+func DroppedHop(hop string) string { return hop + "#dropped" }
+
 // UnwrittenHop is where the tap records readings a group committed past that
 // its store does not have (verify): beside the group's hop, the way a
 // dead-letter topic is, so they never count as having reached it.
@@ -383,6 +387,11 @@ func UnwrittenHop(groupHop string) string { return groupHop + "#unwritten" }
 // source that checks its store.
 func (c *Config) Rejecting() map[string]string {
 	out := map[string]string{}
+	for _, s := range c.Sources {
+		if s.Kind == "hook" {
+			out[DroppedHop(s.HopName())] = s.HopName()
+		}
+	}
 	for _, dl := range c.DeadLetters() {
 		out[dl.HopName()] = dl.Rejects
 	}
@@ -426,8 +435,8 @@ func (s Source) Taught(body []byte) string {
 // Source is one kind of message a tap reads.
 type Source struct {
 	Name            string `yaml:"name"`
-	Kind            string `yaml:"kind"`  // "mqtt", "kafka", "kinesis", "eventhub", "rabbitmq", "hook", "device" or "group"
-	Match           string `yaml:"match"` // MQTT topic filter, Kafka topic name, Kinesis stream, the event hub's name in the hop (eventhub), or the name of a hook or device hop
+	Kind            string `yaml:"kind"`  // "mqtt", "kafka", "kinesis", "eventhub", "rabbitmq", "nats", "jetstream", "pubsub", "hook", "device" or "group"
+	Match           string `yaml:"match"` // MQTT topic filter, Kafka topic name, Kinesis stream, the event hub's name in the hop (eventhub), RabbitMQ exchange, NATS subject (nats), JetStream stream (jetstream), Pub/Sub topic ID (pubsub), or the name of a hook or device hop
 	Topic           string `yaml:"topic"` // device sources: the MQTT topic filter device marks arrive on; group sources: the Kafka topic the group reads
 	DeviceFromTopic string `yaml:"device_from_topic"`
 	DeviceField     string `yaml:"device_field"`
@@ -493,6 +502,13 @@ type Source struct {
 	// own queue is bound to the exchange (match) with: "#" (every message)
 	// unless set, or a pattern such as "plant.*.telemetry".
 	Binding string `yaml:"binding"`
+	// Subject, on a jetstream source, is the subject filter the tap reads the
+	// stream (match) with: all the stream's subjects unless set.
+	Subject string `yaml:"subject"`
+	// Subscription, on a pubsub source, is a subscription made for the tap
+	// to read the topic (match) through; unless set, the tap makes one of its
+	// own.
+	Subscription string `yaml:"subscription"`
 	// Verify, on a group source, checks a sink's store before believing its
 	// commit: a reading the group committed past counts as written only once
 	// the query finds it.
@@ -615,9 +631,21 @@ func (c *Config) check() error {
 	for i, s := range c.Sources {
 		where := fmt.Sprintf("source %d (%s)", i+1, s.Name)
 		switch s.Kind {
-		case "mqtt", "kafka", "kinesis", "eventhub", "rabbitmq", "hook", "device", "group":
+		case "mqtt", "kafka", "kinesis", "eventhub", "rabbitmq", "nats", "jetstream", "pubsub", "hook", "device", "group":
 		default:
-			return fmt.Errorf("%s: kind must be mqtt, kafka, kinesis, eventhub, rabbitmq, hook, device or group, not %q", where, s.Kind)
+			return fmt.Errorf("%s: kind must be mqtt, kafka, kinesis, eventhub, rabbitmq, nats, jetstream, pubsub, hook, device or group, not %q", where, s.Kind)
+		}
+		if s.Subscription != "" && s.Kind != "pubsub" {
+			return fmt.Errorf("%s: subscription is for pubsub sources", where)
+		}
+		if s.Subject != "" && s.Kind != "jetstream" {
+			return fmt.Errorf("%s: subject is for jetstream sources", where)
+		}
+		if s.Kind == "nats" && !validSubject(s.Match) {
+			return fmt.Errorf("%s: match %q is not a NATS subject (tokens separated by dots, * for one token, > for the rest)", where, s.Match)
+		}
+		if s.Kind == "jetstream" && (strings.ContainsAny(s.Match, ".*> ") || (s.Subject != "" && !validSubject(s.Subject))) {
+			return fmt.Errorf("%s: a jetstream source's match is the stream's name, and subject a NATS subject filter", where)
 		}
 		if s.Binding != "" && s.Kind != "rabbitmq" {
 			return fmt.Errorf("%s: binding is for rabbitmq sources", where)
@@ -728,11 +756,11 @@ func (c *Config) check() error {
 		if devices != 1 {
 			return fmt.Errorf("%s: set exactly one of device_from_topic, device_field, device_header and device_from_key", where)
 		}
-		if s.DeviceFromKey && s.Kind != "kafka" && s.Kind != "kinesis" && s.Kind != "rabbitmq" {
-			return fmt.Errorf("%s: device_from_key only applies to kafka, kinesis and rabbitmq sources (the record key, the partition key, or the routing key)", where)
+		if s.DeviceFromKey && s.Kind != "kafka" && s.Kind != "kinesis" && s.Kind != "rabbitmq" && s.Kind != "pubsub" {
+			return fmt.Errorf("%s: device_from_key only applies to kafka, kinesis, rabbitmq and pubsub sources (the record key, the partition key, the routing key, or the ordering key)", where)
 		}
-		if s.TraceparentFrom != "" && s.Kind != "kafka" && s.Kind != "mqtt" {
-			return fmt.Errorf("%s: traceparent_from reads a Kafka header or an MQTT 5 user property; %s records carry neither", where, s.Kind)
+		if s.TraceparentFrom != "" && s.Kind != "kafka" && s.Kind != "mqtt" && s.Kind != "nats" && s.Kind != "jetstream" && s.Kind != "pubsub" {
+			return fmt.Errorf("%s: traceparent_from reads a Kafka or NATS header, a Pub/Sub attribute or an MQTT 5 user property; %s records carry none", where, s.Kind)
 		}
 		if s.Kind == "kinesis" && (s.DeviceHeader != "" || s.SeqFrom != "" || s.BootFrom != "" || s.TypeFrom != "" || (s.Proto != nil && s.Proto.TypeFrom != "")) {
 			return fmt.Errorf("%s: Kinesis records carry no headers; take the device from the partition key or a field", where)
@@ -763,8 +791,8 @@ func (c *Config) check() error {
 			return fmt.Errorf("%s: format must be json, protobuf, registry, sparkplug or lorawan, not %q", where, s.Format)
 		}
 		if s.DeviceFromTopic != "" {
-			if s.Kind != "mqtt" {
-				return fmt.Errorf("%s: device_from_topic only applies to mqtt sources", where)
+			if s.Kind != "mqtt" && s.Kind != "nats" && s.Kind != "jetstream" {
+				return fmt.Errorf("%s: device_from_topic only applies to mqtt sources and NATS subjects (nats, jetstream)", where)
 			}
 			if strings.Count(s.DeviceFromTopic, "{device}") != 1 {
 				return fmt.Errorf("%s: device_from_topic must contain {device} once", where)
@@ -794,8 +822,8 @@ func (c *Config) check() error {
 				return fmt.Errorf("%s: rejects and reason_header need role: dead-letter", where)
 			}
 		case "dead-letter":
-			if s.Kind != "kafka" && s.Kind != "rabbitmq" && s.ReasonHeader != "" {
-				return fmt.Errorf("%s: reason_header only applies to kafka and rabbitmq sources", where)
+			if s.Kind != "kafka" && s.Kind != "rabbitmq" && s.Kind != "nats" && s.Kind != "jetstream" && s.Kind != "pubsub" && s.ReasonHeader != "" {
+				return fmt.Errorf("%s: reason_header only applies to kafka, rabbitmq, nats, jetstream and pubsub sources", where)
 			}
 		default:
 			return fmt.Errorf("%s: role must be empty, dead-letter or aggregate, not %q", where, s.Role)
@@ -887,7 +915,8 @@ func (c *Config) Source(kind, topic string) (Source, bool) {
 		if s.Kind != kind {
 			continue
 		}
-		if (kind == "mqtt" && topicMatches(s.Match, topic)) || ((kind == "kafka" || kind == "kinesis" || kind == "eventhub" || kind == "rabbitmq") && s.Match == topic) {
+		if (kind == "mqtt" && topicMatches(s.Match, topic)) || (kind == "nats" && subjectMatches(s.Match, topic)) ||
+			((kind == "kafka" || kind == "kinesis" || kind == "eventhub" || kind == "rabbitmq" || kind == "jetstream" || kind == "pubsub") && s.Match == topic) {
 			return s, true
 		}
 	}
@@ -925,8 +954,10 @@ func checkSteps(where string, steps []Step, known map[string]bool) error {
 	seen := map[string]bool{}
 	for i, st := range steps {
 		h := st.Hop
-		if i == 0 && (st.Via != "" || len(st.Mapping) > 0) {
-			return fmt.Errorf("%s: the first hop %q has nothing before it, so it cannot have via or mapping", where, h)
+		// A first hop has nothing before it. Only a hook there may name a
+		// via: the service that marks it, which can refuse readings itself.
+		if i == 0 && (len(st.Mapping) > 0 || (st.Via != "" && !strings.HasPrefix(h, "hook:"))) {
+			return fmt.Errorf("%s: the first hop %q has nothing before it, so it cannot have via or mapping (via only when a hook marks it)", where, h)
 		}
 		// Optional hops come first (hops only some devices report) or last
 		// (hops that happen on demand), around at least one required hop.
@@ -960,9 +991,45 @@ func (c *Config) Rule(kind, topic string) (Rule, bool) {
 	if !ok {
 		return Rule{}, false
 	}
-	return Rule{Tenant: c.Tenant, TopicPattern: s.DeviceFromTopic, DeviceField: s.DeviceField, SeqField: s.SeqField, BootField: s.BootField,
+	return c.RuleOf(s), true
+}
+
+// RuleOf returns a source's extraction rule.
+func (c *Config) RuleOf(s Source) Rule {
+	return Rule{Tenant: c.Tenant, TopicPattern: s.DeviceFromTopic, Subject: s.Kind == "nats" || s.Kind == "jetstream", DeviceField: s.DeviceField, SeqField: s.SeqField, BootField: s.BootField,
 		DeviceHeader: s.DeviceHeader, DeviceFromKey: s.DeviceFromKey, SeqFrom: s.SeqFrom, BootFrom: s.BootFrom, TimeField: s.TimeField,
-		TimePrecision: c.TimePrecision}, true
+		TimePrecision: c.TimePrecision}
+}
+
+// subjectMatches applies NATS subject rules: * matches one token, > one or
+// more at the end.
+func subjectMatches(filter, subject string) bool {
+	f := strings.Split(filter, ".")
+	t := strings.Split(subject, ".")
+	for i, part := range f {
+		if part == ">" {
+			return len(t) > i
+		}
+		if i >= len(t) || (part != "*" && part != t[i]) {
+			return false
+		}
+	}
+	return len(f) == len(t)
+}
+
+// validSubject reports whether s is a NATS subject or subject filter: no
+// empty token, no spaces, and > only as the last token.
+func validSubject(s string) bool {
+	if s == "" || strings.ContainsAny(s, " \t") {
+		return false
+	}
+	toks := strings.Split(s, ".")
+	for i, t := range toks {
+		if t == "" || (strings.ContainsAny(t, "*>") && len(t) > 1) || (t == ">" && i != len(toks)-1) {
+			return false
+		}
+	}
+	return true
 }
 
 // topicMatches applies MQTT filter rules: + matches one level, # the rest.

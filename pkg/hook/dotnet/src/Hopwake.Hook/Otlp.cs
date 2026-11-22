@@ -1,3 +1,4 @@
+using System;
 using System.Buffers;
 using System.Collections.Generic;
 using System.Globalization;
@@ -15,7 +16,8 @@ internal readonly record struct Mark(
     HopOp Op,
     string? MessageType,
     string? Alias,
-    string? Payload = null);
+    string? Payload = null,
+    string? Reason = null);
 
 /// <summary>Writes marks as an OTLP/JSON trace export: hex IDs, 64-bit integers as strings.</summary>
 internal static class Otlp
@@ -58,7 +60,7 @@ internal static class Otlp
                 Int(w, "hopwake.seq", unchecked((long)m.Seq)); // an OTLP int is signed 64-bit, as in the Go hook
                 Str(w, "hopwake.journey.id", m.JourneyId);
                 Str(w, "hopwake.hop", hop);
-                Str(w, "hopwake.op", m.Op == HopOp.Serve ? "serve" : "store");
+                Str(w, "hopwake.op", Wire(m.Op));
                 Str(w, "hopwake.correlation", "derived");
                 Int(w, "hopwake.payload.bytes", 0);
                 Str(w, "messaging.system", "hook");
@@ -70,6 +72,10 @@ internal static class Otlp
                 if (!string.IsNullOrEmpty(m.Alias))
                 {
                     Str(w, "hopwake.device.alias", m.Alias);
+                }
+                if (m.Op == HopOp.Drop && !string.IsNullOrEmpty(m.Reason))
+                {
+                    Str(w, "hopwake.reason", m.Reason);
                 }
                 if (m.Payload is not null)
                 {
@@ -87,6 +93,17 @@ internal static class Otlp
         }
         return buf.WrittenSpan.ToArray();
     }
+
+    /// <summary>The op as it travels on hop events.</summary>
+    internal static string Wire(HopOp op) => op switch
+    {
+        HopOp.Store => "store",
+        HopOp.Serve => "serve",
+        HopOp.Receive => "receive",
+        HopOp.Route => "route",
+        HopOp.Drop => "drop",
+        _ => throw new ArgumentOutOfRangeException(nameof(op)),
+    };
 
     private static void Str(Utf8JsonWriter w, string key, string value)
     {

@@ -14,10 +14,14 @@ namespace Hopwake;
 
 /// <summary>
 /// Marks readings at one hop, for hops no tap can watch from outside, such as
-/// a database write or an HTTP response:
+/// an ingest endpoint, a database write or an HTTP response:
 /// <code>
 /// await using var hook = new Hook(new HookOptions { Tenant = "reference", Hop = "hook:recorder.stored" });
 /// hook.Mark(HopOp.Store, device, seq);
+/// </code>
+/// A drop mark can say why the reading was dropped:
+/// <code>
+/// ingest.Mark(HopOp.Drop, device, seq, reason: "humidity_percent 140 is outside 0 to 100");
 /// </code>
 /// Marks are queued and sent in the background as OTLP/JSON spans. When
 /// Hopwake is not running they are dropped quietly: a hook never slows or
@@ -125,6 +129,18 @@ public sealed class Hook : IDisposable, IAsyncDisposable
     /// </summary>
     public void Mark(HopOp op, string device, ulong seq, Func<string?>? payload) => MarkBoot(op, device, "", seq, payload);
 
+    /// <summary>
+    /// <see cref="Mark(HopOp, string, ulong, string)"/> with the reason the
+    /// service dropped the reading. The reason is sent only with a
+    /// <see cref="HopOp.Drop"/> mark, and only when not empty.
+    /// </summary>
+    public void Mark(HopOp op, string device, ulong seq, string? payload = null, string? reason = null) =>
+        MarkBoot(op, device, "", seq, Given(payload), reason);
+
+    /// <summary><see cref="Mark(HopOp, string, ulong, string, string)"/> with a payload built only when the device is watched.</summary>
+    public void Mark(HopOp op, string device, ulong seq, Func<string?>? payload, string? reason) =>
+        MarkBoot(op, device, "", seq, payload, reason);
+
     /// <summary><see cref="Mark(HopOp, string, ulong)"/> for sources with a boot counter or boot ID.</summary>
     public void MarkBoot(HopOp op, string device, string boot, ulong seq) => MarkBoot(op, device, boot, seq, (Func<string?>?)null);
 
@@ -133,7 +149,15 @@ public sealed class Hook : IDisposable, IAsyncDisposable
         MarkBoot(op, device, boot, seq, Given(payload));
 
     /// <summary><see cref="MarkBoot(HopOp, string, string, ulong)"/> with a payload built only when the device is watched.</summary>
-    public void MarkBoot(HopOp op, string device, string boot, ulong seq, Func<string?>? payload)
+    public void MarkBoot(HopOp op, string device, string boot, ulong seq, Func<string?>? payload) =>
+        MarkBoot(op, device, boot, seq, payload, null);
+
+    /// <summary><see cref="MarkBoot(HopOp, string, string, ulong, string)"/> with a reason, as <see cref="Mark(HopOp, string, ulong, string, string)"/>.</summary>
+    public void MarkBoot(HopOp op, string device, string boot, ulong seq, string? payload = null, string? reason = null) =>
+        MarkBoot(op, device, boot, seq, Given(payload), reason);
+
+    /// <summary><see cref="MarkBoot(HopOp, string, string, ulong, string, string)"/> with a payload built only when the device is watched.</summary>
+    public void MarkBoot(HopOp op, string device, string boot, ulong seq, Func<string?>? payload, string? reason)
     {
         try
         {
@@ -141,7 +165,7 @@ public sealed class Hook : IDisposable, IAsyncDisposable
             {
                 return;
             }
-            Enqueue(op, JourneyId.Seq(_tenant, device, seq, boot ?? ""), device, seq, null, null, payload);
+            Enqueue(op, JourneyId.Seq(_tenant, device, seq, boot ?? ""), device, seq, null, null, payload, reason);
         }
         catch (Exception)
         {
@@ -164,6 +188,14 @@ public sealed class Hook : IDisposable, IAsyncDisposable
     public void MarkTime(HopOp op, string device, string messageType, DateTimeOffset at, Func<string?>? payload) =>
         MarkTimeCore(op, device, null, messageType, at, payload);
 
+    /// <summary><see cref="MarkTime(HopOp, string, string, DateTimeOffset, string)"/> with a reason, as <see cref="Mark(HopOp, string, ulong, string, string)"/>.</summary>
+    public void MarkTime(HopOp op, string device, string messageType, DateTimeOffset at, string? payload = null, string? reason = null) =>
+        MarkTimeCore(op, device, null, messageType, at, Given(payload), reason);
+
+    /// <summary><see cref="MarkTime(HopOp, string, string, DateTimeOffset, string, string)"/> with a payload built only when the device is watched.</summary>
+    public void MarkTime(HopOp op, string device, string messageType, DateTimeOffset at, Func<string?>? payload, string? reason) =>
+        MarkTimeCore(op, device, null, messageType, at, payload, reason);
+
     /// <summary>
     /// <see cref="MarkTime"/> at a hop that knows both the device and another
     /// name it goes by further down, such as an asset ID. Hopwake learns the pair.
@@ -176,11 +208,21 @@ public sealed class Hook : IDisposable, IAsyncDisposable
         MarkTimeTeach(op, device, aliasKind, aliasValue, messageType, at, Given(payload));
 
     /// <summary><see cref="MarkTimeTeach(HopOp, string, string, string, string, DateTimeOffset)"/> with a payload built only when the device is watched.</summary>
-    public void MarkTimeTeach(HopOp op, string device, string aliasKind, string aliasValue, string messageType, DateTimeOffset at, Func<string?>? payload)
+    public void MarkTimeTeach(HopOp op, string device, string aliasKind, string aliasValue, string messageType, DateTimeOffset at, Func<string?>? payload) =>
+        MarkTimeTeach(op, device, aliasKind, aliasValue, messageType, at, payload, null);
+
+    /// <summary><see cref="MarkTimeTeach(HopOp, string, string, string, string, DateTimeOffset, string)"/> with a reason, as <see cref="Mark(HopOp, string, ulong, string, string)"/>.</summary>
+    public void MarkTimeTeach(HopOp op, string device, string aliasKind, string aliasValue, string messageType, DateTimeOffset at,
+        string? payload = null, string? reason = null) =>
+        MarkTimeTeach(op, device, aliasKind, aliasValue, messageType, at, Given(payload), reason);
+
+    /// <summary><see cref="MarkTimeTeach(HopOp, string, string, string, string, DateTimeOffset, string, string)"/> with a payload built only when the device is watched.</summary>
+    public void MarkTimeTeach(HopOp op, string device, string aliasKind, string aliasValue, string messageType, DateTimeOffset at,
+        Func<string?>? payload, string? reason)
     {
         try
         {
-            MarkTimeCore(op, device, Alias.Format(aliasKind, aliasValue), messageType, at, payload);
+            MarkTimeCore(op, device, Alias.Format(aliasKind, aliasValue), messageType, at, payload, reason);
         }
         catch (Exception)
         {
@@ -206,7 +248,17 @@ public sealed class Hook : IDisposable, IAsyncDisposable
     /// <see cref="MarkTimeAlias(HopOp, string, string, string, DateTimeOffset)"/> with a payload built only when
     /// the device the alias resolves to is watched.
     /// </summary>
-    public bool MarkTimeAlias(HopOp op, string aliasKind, string aliasValue, string messageType, DateTimeOffset at, Func<string?>? payload)
+    public bool MarkTimeAlias(HopOp op, string aliasKind, string aliasValue, string messageType, DateTimeOffset at, Func<string?>? payload) =>
+        MarkTimeAlias(op, aliasKind, aliasValue, messageType, at, payload, null);
+
+    /// <summary><see cref="MarkTimeAlias(HopOp, string, string, string, DateTimeOffset, string)"/> with a reason, as <see cref="Mark(HopOp, string, ulong, string, string)"/>.</summary>
+    public bool MarkTimeAlias(HopOp op, string aliasKind, string aliasValue, string messageType, DateTimeOffset at,
+        string? payload = null, string? reason = null) =>
+        MarkTimeAlias(op, aliasKind, aliasValue, messageType, at, Given(payload), reason);
+
+    /// <summary><see cref="MarkTimeAlias(HopOp, string, string, string, DateTimeOffset, string, string)"/> with a payload built only when the device the alias resolves to is watched.</summary>
+    public bool MarkTimeAlias(HopOp op, string aliasKind, string aliasValue, string messageType, DateTimeOffset at,
+        Func<string?>? payload, string? reason)
     {
         try
         {
@@ -215,7 +267,7 @@ public sealed class Hook : IDisposable, IAsyncDisposable
             {
                 return false;
             }
-            MarkTimeCore(op, device, alias, messageType, at, payload);
+            MarkTimeCore(op, device, alias, messageType, at, payload, reason);
             return true;
         }
         catch (Exception)
@@ -281,7 +333,8 @@ public sealed class Hook : IDisposable, IAsyncDisposable
     /// <inheritdoc cref="DisposeAsync"/>
     public void Dispose() => Task.Run(() => DisposeAsync().AsTask()).GetAwaiter().GetResult();
 
-    private void MarkTimeCore(HopOp op, string device, string? alias, string messageType, DateTimeOffset at, Func<string?>? payload)
+    private void MarkTimeCore(HopOp op, string device, string? alias, string messageType, DateTimeOffset at, Func<string?>? payload,
+        string? reason = null)
     {
         try
         {
@@ -291,7 +344,7 @@ public sealed class Hook : IDisposable, IAsyncDisposable
             }
             messageType ??= "";
             var id = JourneyId.Time(_tenant, device, messageType, HopTime.Format(at, _precision));
-            Enqueue(op, id, device, 0, messageType, alias, payload);
+            Enqueue(op, id, device, 0, messageType, alias, payload, reason);
         }
         catch (Exception)
         {
@@ -299,13 +352,19 @@ public sealed class Hook : IDisposable, IAsyncDisposable
         }
     }
 
-    private void Enqueue(HopOp op, string journeyId, string device, ulong seq, string? messageType, string? alias, Func<string?>? payload)
+    private void Enqueue(HopOp op, string journeyId, string device, ulong seq, string? messageType, string? alias, Func<string?>? payload,
+        string? reason)
     {
+        if (!Enum.IsDefined(op))
+        {
+            return; // not an op a hook can mark
+        }
         if (op == HopOp.Serve && !_served.First(journeyId))
         {
             return;
         }
-        _queue.Writer.TryWrite(new Mark(journeyId, NewSpanId(), NowUnixNanos(), device, seq, op, messageType, alias, Sample(device, payload)));
+        var why = op == HopOp.Drop && !string.IsNullOrEmpty(reason) ? reason : null;
+        _queue.Writer.TryWrite(new Mark(journeyId, NewSpanId(), NowUnixNanos(), device, seq, op, messageType, alias, Sample(device, payload), why));
     }
 
     // The payload to send with a mark of the device: only while it is

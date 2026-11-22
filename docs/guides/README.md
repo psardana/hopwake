@@ -14,10 +14,13 @@ The values, verdicts, alerts and screenshots in each guide come from a real run 
 | [Edge store-and-forward](edge.md) | Edge gateways that keep readings while they cannot send, a central broker, a store, a readings API and a dashboard | Gateways that say what they did with each reading; readings held at a gateway, then late, apart from readings it dropped | 15 min |
 | [Kafka Connect and Flink sinks](sinks.md) | Kafka, Kafka Connect's JDBC sink to Postgres and S3 sink to object storage, a Flink SQL job | Sinks followed by their consumer groups, one channel per sink, a reading two sinks refuse with Connect's own reason | 15 min |
 | [RabbitMQ](rabbitmq.md) | RabbitMQ topic exchanges, an ingest worker, a store, a readings API and a dashboard | The tap's own queue and the few rights it takes, a binding that picks messages, a refusal exchange with a reason header | 15 min |
+| [NATS](nats.md) | NATS core subjects, a queue group of ingest workers, a JetStream stream, a store, a readings API and a dashboard | A consumer of the tap's own on the stream with rights on its name only, subjects the tap must not read, a worker's hook that says why no stream took a reading | 15 min |
+| [Google Cloud Pub/Sub](pubsub.md) | Pub/Sub topics on Google's emulator, an ingest worker on a filtered subscription, a store whose subscription dead-letters, a readings API and a dashboard | The tap's own subscription per topic, a filter that leaves a device out without an error, dead letters told by how often Pub/Sub tried | 15 min |
+| [HTTP and CoAP ingest](http-coap.md) | Devices posting over HTTP and CoAP to an ingest service, MQTT, a store, a readings API and a dashboard | A first hop marked by the ingest service's hook, readings refused with the service's own reason (401, 4.13) | 15 min |
 | [AWS IoT Core](aws.md) | IoT Core rules into Kinesis, a function, a readings API and a dashboard, run on real AWS | A tap with a read-only certificate and role, a rule whose SQL drops a device, a function that drops another | 30 min, a few cents |
 | [Azure IoT Hub](azure.md) | IoT Hub's built-in endpoint and a route into Event Hubs, a function, a readings API and a dashboard, run on real Azure | A tap reading the built-in endpoint with a read-only policy, devices told apart by the hub's own identity, a route that drops a device, a function that drops another | 30 min, about a dollar |
 
-Coming next ([features and status](../roadmap.md)): NATS, Google Cloud Pub/Sub, OPC UA gateways, and HTTP and CoAP ingest, each with a guide of its own.
+Coming next ([features and status](../roadmap.md)): OPC UA gateways, with a guide of its own.
 
 New to Hopwake? The [walkthrough](../walkthrough.md) takes you from a first look to your own pipeline. Of the guides, start with **MQTT and Kafka**: it covers the most.
 

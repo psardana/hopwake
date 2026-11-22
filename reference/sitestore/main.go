@@ -4,6 +4,10 @@
 // the Hopwake hook (hook:store.stored) by the sensor and its sequence number.
 // A reading a gateway kept and sent late is stored like any other; gateways
 // send what they kept before anything newer.
+//
+// The HTTP and CoAP pipeline (reference/http-coap) runs it too, on what its
+// ingest service forwards (STORE_TOPIC readings/+), where the device is named
+// "device" rather than "sensor".
 package main
 
 import (
@@ -25,13 +29,14 @@ import (
 
 type reading struct {
 	Sensor string    `json:"sensor"`
+	Device string    `json:"device"`
 	Seq    uint64    `json:"seq"`
 	Time   time.Time `json:"time"`
 }
 
 func main() {
 	broker := flag.String("broker", env("STORE_BROKER", "tcp://mosquitto:1883"), "the central MQTT broker")
-	topic := flag.String("topic", "sites/+/up", "what the gateways forward")
+	topic := flag.String("topic", env("STORE_TOPIC", "sites/+/up"), "what the gateways forward")
 	dsn := flag.String("db", env("STORE_DB", "postgres://localhost:5432/readings"), "Postgres for the latest readings")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -53,7 +58,13 @@ func main() {
 		SetOnConnectHandler(func(c mqtt.Client) {
 			c.Subscribe(*topic, 1, func(_ mqtt.Client, m mqtt.Message) {
 				var r reading
-				if json.Unmarshal(m.Payload(), &r) != nil || r.Sensor == "" {
+				if json.Unmarshal(m.Payload(), &r) != nil {
+					return
+				}
+				if r.Sensor == "" {
+					r.Sensor = r.Device
+				}
+				if r.Sensor == "" {
 					return
 				}
 				if err := db.Put(ctx, latest.Reading{Device: r.Sensor, Seq: r.Seq, Time: r.Time, Data: m.Payload()}); err != nil {

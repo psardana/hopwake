@@ -63,6 +63,50 @@ public class HookTests
     }
 
     [Fact]
+    public async Task AReasonGoesOnlyWithADrop()
+    {
+        using var rx = new Receiver("""[{"kind":"assetId","value":"100042","device":"SN00000042"}]""");
+        await using var hook = NewHook(rx.Url, rx.Url);
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (!hook.MarkTimeAlias(HopOp.Drop, "assetId", "100042", "m", At, reason: "alias"))
+        {
+            Assert.True(DateTime.UtcNow < deadline, "the alias list never arrived");
+            await Task.Delay(20);
+        }
+        hook.Mark(HopOp.Receive, "dev-1", 1, reason: "not sent: receive");
+        hook.Mark(HopOp.Drop, "dev-1", 2, reason: "humidity_percent 140 is outside 0 to 100");
+        hook.Mark(HopOp.Drop, "dev-1", 3);
+        hook.Mark(HopOp.Drop, "dev-1", 4, reason: "");
+        hook.MarkBoot(HopOp.Drop, "dev-1", "7", 5, reason: "boot");
+        hook.MarkTime(HopOp.Drop, "SN00000042", "m", At, reason: "time");
+        hook.MarkTimeTeach(HopOp.Drop, "SN00000042", "assetId", "100042", "m", At, () => "{}", "teach");
+        hook.Mark(HopOp.Store, "dev-1", 6, reason: "not sent: store");
+        hook.Mark(HopOp.Serve, "dev-1", 7, "{}", "not sent: serve");
+        hook.Mark(HopOp.Route, "dev-1", 9, reason: "not sent: route");
+        hook.Mark((HopOp)99, "dev-1", 10); // not an op: dropped
+        await hook.FlushAsync();
+
+        var got = rx.Spans.Select(s => string.Join(" ",
+            s.Attrs["hopwake.op"], s.Attrs["hopwake.seq"],
+            s.Attrs.TryGetValue("hopwake.device.alias", out var a) ? a : "-",
+            s.Attrs.TryGetValue("hopwake.reason", out var r) ? r : "(none)")).ToList();
+        Assert.Equal(new[]
+        {
+            "drop int:0 assetId:100042 alias",
+            "receive int:1 - (none)",
+            "drop int:2 - humidity_percent 140 is outside 0 to 100",
+            "drop int:3 - (none)",
+            "drop int:4 - (none)",
+            "drop int:5 - boot",
+            "drop int:0 - time",
+            "drop int:0 assetId:100042 teach",
+            "store int:6 - (none)",
+            "serve int:7 - (none)",
+            "route int:9 - (none)",
+        }, got);
+    }
+
+    [Fact]
     public async Task ServeIsSentOnlyOnce()
     {
         using var rx = new Receiver();

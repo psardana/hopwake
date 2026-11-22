@@ -14,7 +14,7 @@ cd "$(dirname "$0")/.."
 
 API=http://localhost:8090
 TOKEN=hopwake-dev-checks
-PIPELINES="mqtt-kafka plant registry sparkplug lorawan edge sinks rabbitmq aws azure"
+PIPELINES="mqtt-kafka plant registry sparkplug lorawan edge sinks rabbitmq nats pubsub http-coap aws azure"
 
 describe() {
   case $1 in
@@ -26,6 +26,9 @@ describe() {
     edge)       echo "Edge gateways that keep readings while they cannot send (~2 GB)" ;;
     sinks)      echo "Kafka Connect's JDBC and S3 sinks and a Flink job, no hooks (~5 GB)" ;;
     rabbitmq)   echo "RabbitMQ topic exchanges, an ingest worker and a store that refuses with a reason (~2 GB)" ;;
+    nats)       echo "NATS subjects, a queue group, a JetStream stream and a store that refuses with a reason (~2 GB)" ;;
+    pubsub)     echo "Google Cloud Pub/Sub (Google's emulator), a filtered subscription and a dead-letter topic (~2 GB)" ;;
+    http-coap)  echo "Devices posting over HTTP and CoAP to an ingest service that marks and forwards each reading (~2 GB)" ;;
     aws)        echo "Shaped like AWS IoT Core into Kinesis (kinesis-mock), a function (~2 GB)" ;;
     azure)      echo "Shaped like Azure IoT Hub into Event Hubs (the Event Hubs emulator), a function (~3 GB)" ;;
     *) return 1 ;;
@@ -46,7 +49,8 @@ stop_all() {
   docker compose -f reference/compose.yaml down -v >/dev/null 2>&1 || true
   local q
   for q in $PIPELINES; do
-    [ -f "reference/$q/compose.yaml" ] && docker compose -f "reference/$q/compose.yaml" down -v >/dev/null 2>&1 || true
+    # The azure compose file will not load without ACCEPT_EULA; stopping runs no emulator.
+    [ -f "reference/$q/compose.yaml" ] && ACCEPT_EULA=Y docker compose -f "reference/$q/compose.yaml" down -v >/dev/null 2>&1 || true
   done
 }
 
@@ -121,6 +125,8 @@ case $p in
       extra=(HOPWAKE_VERIFY_POSTGRES=postgres://hopwake_read:hopwake-read@warehouse-db:5432/warehouse)
     fi
     [ "$p" = rabbitmq ] && extra=(TAP_RABBITMQ=amqp://hopwake-tap:hopwake-tap@rabbitmq:5672/)
+    [ "$p" = nats ] && extra=(TAP_NATS=nats://hopwake-tap:hopwake-tap@nats:4222)
+    [ "$p" = pubsub ] && extra=(TAP_PUBSUB_PROJECT=hopwake-local PUBSUB_EMULATOR_HOST=pubsub:8085)
     quiet env "${hook_env[@]}" FAULT_AFTER=60s docker compose -f "reference/$p/compose.yaml" up -d --build
     # shellcheck disable=SC2046
     hopwake $(rules_for "$p") ${extra[@]+"${extra[@]}"} ;;
@@ -128,7 +134,14 @@ esac
 started=$SECONDS
 
 printf 'Waiting for Hopwake'
-until curl -sf -o /dev/null -H "Authorization: Bearer $TOKEN" "$API/api/fleet"; do printf .; sleep 3; done
+until curl -sf -o /dev/null -H "Authorization: Bearer $TOKEN" "$API/api/fleet"; do
+  for c in journey tap; do
+    if [ "$(docker inspect -f '{{.State.Status}}' "hopwake-$c-1" 2>/dev/null)" = exited ]; then
+      echo; echo "Hopwake's $c stopped:" >&2; docker logs --tail 5 "hopwake-$c-1" >&2; exit 1
+    fi
+  done
+  printf .; sleep 3
+done
 echo
 left=$(( fault + 45 - (SECONDS - started) ))
 if [ "$left" -gt 0 ]; then echo "The faults begin a minute in; looking again in ${left}s…"; sleep "$left"; fi

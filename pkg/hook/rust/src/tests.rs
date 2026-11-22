@@ -169,6 +169,66 @@ fn served_once_on_the_wire() {
 }
 
 #[test]
+fn a_reason_goes_only_with_a_drop() {
+    let srv = Server::start();
+    srv.watch(&["owner.email"], &[("SN00000042", 3600)]);
+    let mut c = config(&srv.base);
+    c.aliases = Some(srv.base.clone());
+    let hook = Hook::new(c).unwrap();
+    let at = SystemTime::UNIX_EPOCH + Duration::new(1_794_996_000, 750_000_000);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !hook.watching("SN00000042")
+        || hook.mark_time_alias_with(Op::Drop, "assetId", "100042", "m", at, MarkOptions::new().reason("alias")).is_err()
+    {
+        assert!(Instant::now() < deadline, "the lists never arrived");
+        thread::sleep(Duration::from_millis(20));
+    }
+    hook.mark_with(Op::Receive, "dev-1", 1, MarkOptions::new().reason("not sent: receive"));
+    hook.mark_with(Op::Drop, "dev-1", 2, MarkOptions::new().reason("humidity_percent 140 is outside 0 to 100"));
+    hook.mark(Op::Drop, "dev-1", 3);
+    hook.mark_with(Op::Drop, "dev-1", 4, MarkOptions::new().reason(""));
+    hook.mark_boot_with(Op::Drop, "dev-1", "7", 5, MarkOptions::new().reason("boot"));
+    hook.mark_time_with(Op::Drop, "SN00000042", "m", at, MarkOptions::new().reason("time").payload(r#"{"owner":{"email":"x"}}"#));
+    hook.mark_time_teach_with(Op::Drop, "SN00000042", "assetId", "100042", "m", at, MarkOptions::new().reason("teach"));
+    hook.mark_with(Op::Store, "dev-1", 6, MarkOptions::new().reason("not sent: store"));
+    hook.mark_with(Op::Serve, "dev-1", 7, MarkOptions::new().reason("not sent: serve"));
+    hook.mark_with(Op::Route, "dev-1", 9, MarkOptions::new().reason("not sent: route"));
+    assert!(hook.flush());
+    let spans = srv.spans();
+    let got: Vec<String> = spans
+        .iter()
+        .map(|s| {
+            let text = |k: &str| attr(s, k)["stringValue"].as_str().map(str::to_string);
+            format!(
+                "{} {} {} {}",
+                text("hopwake.op").unwrap(),
+                attr(s, "hopwake.seq")["intValue"].as_str().unwrap(),
+                text("hopwake.device.alias").unwrap_or("-".into()),
+                text("hopwake.reason").unwrap_or("(none)".into()),
+            )
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            "drop 0 assetId:100042 alias",
+            "receive 1 - (none)",
+            "drop 2 - humidity_percent 140 is outside 0 to 100",
+            "drop 3 - (none)",
+            "drop 4 - (none)",
+            "drop 5 - boot",
+            "drop 0 - time",
+            "drop 0 assetId:100042 teach",
+            "store 6 - (none)",
+            "serve 7 - (none)",
+            "route 9 - (none)",
+        ]
+    );
+    // The options carry the payload too.
+    assert_eq!(attr(&spans[6], "hopwake.payload")["stringValue"], format!(r#"{{"owner":{{"email":"{REDACTED}"}}}}"#));
+}
+
+#[test]
 fn served_ids_are_bounded() {
     let hook = Hook::new(config("http://127.0.0.1:1")).unwrap();
     assert!(hook.first_serve(Op::Serve, "first"));

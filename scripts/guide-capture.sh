@@ -213,6 +213,65 @@ case $scenario in
     note="the RabbitMQ scenario on one machine"
     alerts="" also="" precision=0s
     stop() { docker compose -f deploy/compose.yaml down -v; docker compose -f "$compose" down -v; } ;;
+  nats)
+    compose=reference/nats/compose.yaml
+    # 120 s in, dev-05 moves to site s4, which the stream does not take, and
+    # dev-07 reports a humidity of 140 %, which the store refuses with a reason.
+    HOPWAKE_OTLP_ENDPOINT=http://collector:4318 HOPWAKE_API=http://journey:8090 FAULT_AFTER=120s \
+      docker compose -f "$compose" up -d --build
+    HOPWAKE_RULES=../reference/nats/rules.yaml HOPWAKE_FLEET=../reference/nats/fleet.txt \
+    TAP_NATS=nats://hopwake-tap:hopwake-tap@nats:4222 \
+    HOPWAKE_NETWORK=hopwake-nats_default docker compose -f deploy/compose.yaml up -d --build
+    started=$SECONDS
+    device=dev-01 stopped=dev-05
+    wait_for "Hopwake" curl -sf -o /dev/null -H "Authorization: Bearer $token" "$api/api/fleet"
+    curl -s -o /dev/null -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+      -d '{"minutes":120,"note":"guide capture"}' "$api/api/devices/dev-02/watch"
+    past_faults 170
+    wait_for "the planted faults" sh -c "[ \"\$(\"$0\" --state dev-05)\" = stopped ] && [ \"\$(\"$0\" --state dev-07)\" = stopped ]"
+    sleep 30
+    note="the NATS scenario on one machine"
+    alerts="" also="" precision=0s
+    stop() { docker compose -f deploy/compose.yaml down -v; docker compose -f "$compose" down -v; } ;;
+  pubsub)
+    compose=reference/pubsub/compose.yaml
+    # 120 s in, dev-06 becomes a model the ingest subscription's filter leaves
+    # out, and dev-08 reports a humidity of 140 %, which Pub/Sub dead-letters.
+    HOPWAKE_OTLP_ENDPOINT=http://collector:4318 HOPWAKE_API=http://journey:8090 FAULT_AFTER=120s \
+      docker compose -f "$compose" up -d --build
+    HOPWAKE_RULES=../reference/pubsub/rules.yaml HOPWAKE_FLEET=../reference/pubsub/fleet.txt \
+    TAP_PUBSUB_PROJECT=hopwake-local PUBSUB_EMULATOR_HOST=pubsub:8085 \
+    HOPWAKE_NETWORK=hopwake-pubsub_default docker compose -f deploy/compose.yaml up -d --build
+    started=$SECONDS
+    device=dev-01 stopped=dev-06
+    wait_for "Hopwake" curl -sf -o /dev/null -H "Authorization: Bearer $token" "$api/api/fleet"
+    curl -s -o /dev/null -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+      -d '{"minutes":120,"note":"guide capture"}' "$api/api/devices/dev-02/watch"
+    past_faults 170
+    wait_for "the planted faults" sh -c "[ \"\$(\"$0\" --state dev-06)\" = stopped ] && [ \"\$(\"$0\" --state dev-08)\" = stopped ]"
+    sleep 30
+    note="the Pub/Sub scenario on Google's Pub/Sub emulator, on one machine"
+    alerts="" also="" precision=0s
+    stop() { docker compose -f deploy/compose.yaml down -v; docker compose -f "$compose" down -v; } ;;
+  http-coap)
+    compose=reference/http-coap/compose.yaml
+    # 120 s in, dev-03 sends last year's token (401) and dev-08's CoAP
+    # payloads grow over the limit (4.13); the ingest service refuses both.
+    HOPWAKE_OTLP_ENDPOINT=http://collector:4318 HOPWAKE_API=http://journey:8090 FAULT_AFTER=120s \
+      docker compose -f "$compose" up -d --build
+    HOPWAKE_RULES=../reference/http-coap/rules.yaml HOPWAKE_FLEET=../reference/http-coap/fleet.txt \
+    HOPWAKE_NETWORK=hopwake-http-coap_default docker compose -f deploy/compose.yaml up -d --build
+    started=$SECONDS
+    device=dev-01 stopped=dev-03
+    wait_for "Hopwake" curl -sf -o /dev/null -H "Authorization: Bearer $token" "$api/api/fleet"
+    curl -s -o /dev/null -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+      -d '{"minutes":120,"note":"guide capture"}' "$api/api/devices/dev-02/watch"
+    past_faults 170
+    wait_for "the planted faults" sh -c "[ \"\$(\"$0\" --state dev-03)\" = stopped ] && [ \"\$(\"$0\" --state dev-08)\" = stopped ]"
+    sleep 30
+    note="the HTTP and CoAP scenario on one machine"
+    alerts="" also="" precision=0s
+    stop() { docker compose -f deploy/compose.yaml down -v; docker compose -f "$compose" down -v; } ;;
   --state) fleet_state "$2"; exit 0 ;;
   --received) docker run --rm --network hopwake-mqtt-kafka_default curlimages/curl:8.11.1 -s webhook-sink:8099/received; exit 0 ;;
   *) echo "no capture recipe for $scenario yet" >&2; exit 2 ;;

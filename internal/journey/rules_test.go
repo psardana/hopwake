@@ -110,6 +110,11 @@ func TestConfigRejects(t *testing.T) {
 		"route unknown hop":        "tenant: x\nsources:\n  - {kind: kafka, match: t, device_field: d, seq_field: s}\nroute: [kafka:other]\n",
 		"route twice":              "tenant: x\nsources:\n  - {kind: kafka, match: t, device_field: d, seq_field: s}\nroute: [kafka:t, kafka:t]\n",
 		"traceparent from kinesis": "tenant: x\nsources:\n  - {kind: kinesis, match: t, device_field: d, seq_field: s, traceparent_from: traceparent}\n",
+		"bad nats subject":         "tenant: x\nsources:\n  - {kind: nats, match: 'a.>.b', device_field: d, seq_field: s}\n",
+		"stream name a subject":    "tenant: x\nsources:\n  - {kind: jetstream, match: a.b, device_field: d, seq_field: s}\n",
+		"subject on nats":          "tenant: x\nsources:\n  - {kind: nats, match: a.>, subject: a.b, device_field: d, seq_field: s}\n",
+		"subscription on nats":     "tenant: x\nsources:\n  - {kind: nats, match: a.>, subscription: s, device_field: d, seq_field: s}\n",
+		"first hop via, not hook":  "tenant: x\nsources:\n  - {kind: kafka, match: t, device_field: d, seq_field: s}\nroute:\n  - {hop: kafka:t, via: x}\n",
 	}
 	for name, yml := range cases {
 		if _, err := ParseConfig([]byte(yml)); err == nil || !strings.Contains(err.Error(), "journey rules") {
@@ -279,5 +284,50 @@ route: [mqtt:gw/up, mqtt:app/up]
 		if _, err := ParseConfig([]byte(fmt.Sprintf(base, bad))); err == nil {
 			t.Errorf("%s was accepted", bad)
 		}
+	}
+}
+
+func TestNATSSubjects(t *testing.T) {
+	for _, c := range []struct {
+		filter, subject string
+		want            bool
+	}{
+		{"telemetry.>", "telemetry.s1.dev-01", true},
+		{"telemetry.>", "telemetry", false},
+		{"telemetry.*.dev-01", "telemetry.s1.dev-01", true},
+		{"telemetry.*", "telemetry.s1.dev-01", false},
+		{"rejected.readings.>", "readings.s1.dev-01", false},
+	} {
+		if got := subjectMatches(c.filter, c.subject); got != c.want {
+			t.Errorf("%s on %s: %v, want %v", c.filter, c.subject, got, c.want)
+		}
+	}
+	c, err := ParseConfig([]byte(`
+tenant: x
+sources:
+  - {kind: nats, match: telemetry.>, device_from_topic: 'telemetry.*.{device}', seq_field: seq}
+  - {kind: jetstream, match: READINGS, subject: readings.>, device_field: device, seq_field: seq}
+  - {kind: pubsub, match: telemetry, device_header: device, seq_field: seq}
+  - {kind: hook, match: ingest.accepted}
+route:
+  - {hop: hook:ingest.accepted, via: ingest}
+  - {hop: nats:telemetry.>, via: gateway}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, ok := c.Source("nats", "telemetry.s1.dev-07")
+	if !ok {
+		t.Fatal("no nats source for telemetry.s1.dev-07")
+	}
+	k, err := c.RuleOf(src).Extract("telemetry.s1.dev-07", []byte(`{"seq": 12}`))
+	if err != nil || k.Device != "dev-07" || k.Seq != 12 {
+		t.Fatalf("%+v %v", k, err)
+	}
+	if s, ok := c.Source("jetstream", "READINGS"); !ok || s.HopName() != "jetstream:READINGS" {
+		t.Fatalf("jetstream source: %+v %v", s, ok)
+	}
+	if s, ok := c.Source("pubsub", "telemetry"); !ok || s.HopName() != "pubsub:telemetry" {
+		t.Fatalf("pubsub source: %+v %v", s, ok)
 	}
 }

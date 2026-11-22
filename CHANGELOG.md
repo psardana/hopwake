@@ -6,6 +6,10 @@ All notable changes to Hopwake. The format follows [Keep a Changelog](https://ke
 
 ### Added
 
+- HTTP and CoAP ingest: hooks in every language mark `receive`, `route` and `drop` with a reason, so a service that devices post readings to says what it took in and what it refused, and why (a 401, a CoAP 4.13). A scenario with devices over HTTP and CoAP, the shared checks and a guide show it.
+- Google Cloud Pub/Sub: the tap reads topics through subscriptions of its own (or ones made for it), so it sees what a subscription filter leaves out; a dead-letter topic is a dead-letter source, its reason told from how often Pub/Sub tried. A scenario on Google's emulator, the shared checks and a guide show it.
+- NATS: the tap reads core subjects, and JetStream streams through a consumer of its own whose rights name only it; it never subscribes where JetStream publishers wait for an answer, since that would slow their errors. A scenario with a queue group, a stream and a worker that marks what it could not publish, the shared checks and a guide show it.
+- `scripts/try.sh` stops with Hopwake's own error when Hopwake does not start, instead of waiting.
 - RabbitMQ: the tap reads exchanges through an exclusive queue of its own, bound with each source's `binding`, needing rights only on queues named `hopwake.*` and read on the exchanges; a refusal exchange with a reason header is a dead-letter source. A scenario, shared checks and a guide show it.
 - A consumer group's commits can be checked against the sink's store (`verify`, Postgres for now) before Hopwake believes them; the tap follows a group only as far as it has read, and records it keeps for group hops are a setting (`TAP_GROUP_KEEP`) whose overflow counts as the tap's own misses, never as the sink's losses.
 - `scripts/try.sh <pipeline>` starts any of the reference pipelines on your machine with its faults planted, and Hopwake beside it, and prints what Hopwake finds; the README's quickstart offers all of them, from JSON over MQTT 3.1.1 to LoRaWAN and Kafka Connect.

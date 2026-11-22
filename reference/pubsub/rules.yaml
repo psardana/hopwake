@@ -1,0 +1,49 @@
+# Hopwake rules for the Pub/Sub pipeline (reference/pubsub). The tap reads
+# each topic through a subscription of its own (hopwake-tap.<topic>), so it
+# takes nothing from the pipeline's subscriptions and sees every message,
+# filtered or not.
+tenant: pubsub
+sources:
+  - name: readings the gateway published
+    kind: pubsub
+    match: telemetry
+    device_header: device
+    seq_field: seq
+  - name: readings the ingest worker published
+    kind: pubsub
+    match: readings
+    device_header: device
+    seq_field: seq
+  - name: readings Pub/Sub dead-lettered from the store's subscription
+    kind: pubsub
+    match: readings-dead
+    device_header: device
+    seq_field: seq
+    role: dead-letter
+    rejects: hook:store.stored
+  - name: the store, after storing
+    kind: hook
+    match: store.stored
+  - name: the readings API, serving what was stored
+    kind: hook
+    match: api.served
+  - name: the dashboard, showing it
+    kind: hook
+    match: dashboard.served
+route:
+  - hop: pubsub:telemetry
+    label: Telemetry topic
+  - hop: pubsub:readings
+    label: Readings topic
+    via: ingest
+  - hop: hook:store.stored
+    label: Store
+    via: store
+  - hop: hook:api.served
+    label: Readings API
+    via: readings-api
+    optional: true
+  - hop: hook:dashboard.served
+    label: Dashboard
+    via: dashboard
+    optional: true

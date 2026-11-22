@@ -65,6 +65,10 @@ func main() {
 		log.Fatal("the payload of a device not watched was built")
 		return nil
 	})))
+	// A reason goes only with a drop mark.
+	must(h.Mark(ctx, hook.Receive, "dev-00042", 1684, hook.WithReason("not sent")))
+	must(h.Mark(ctx, hook.Drop, "dev-00042", 1685, hook.WithReason("humidity_percent 140 is outside 0 to 100")))
+	must(h.Mark(ctx, hook.Route, "dev-00042", 1686))
 	day := time.Date(2026, 11, 18, 0, 0, 0, 0, time.UTC)
 	must(h.MarkWindow(ctx, hook.Window{Op: "delta", Key: "100042", Start: day, End: day.AddDate(0, 0, 1),
 		InputHop: "hook:series.stored", Inputs: 276, Devices: []string{"assetId:100042"}, Output: `{"total_kwh":4.2}`}))

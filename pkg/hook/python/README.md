@@ -1,14 +1,14 @@
 # Hopwake hook for Python
 
-Lets a Python service say that it stored or served a reading, at hops no tap
-can watch from outside. It follows the contract in
+Lets a Python service say that it took in, stored, served, passed on or
+dropped a reading, at hops no tap can watch from outside. It follows the contract in
 [docs/hooks.md](../../../docs/hooks.md). Python 3.9 or later, standard
 library only.
 
 ## Use
 
 ```python
-from hopwake_hook import Hook, STORE, SERVE
+from hopwake_hook import Hook, STORE, SERVE, RECEIVE, ROUTE, DROP
 
 hook = Hook(tenant="fleet", hop="hook:latest.stored")
 
@@ -19,8 +19,17 @@ hook.mark_time_teach(STORE, device, "assetId", "100042", message_type, at)
 if not hook.mark_time_alias(SERVE, "assetId", "100042", message_type, at):
     pass  # the alias is not known yet; nothing was sent
 
+ingest.mark(RECEIVE, device, seq)                   # an ingest service took the reading in
+ingest.mark(DROP, device, seq, reason="humidity_percent 140 is outside 0 to 100")
+
 hook.close()
 ```
+
+The ops are `STORE`, `SERVE`, `RECEIVE` (the service took the reading in,
+such as an ingest endpoint accepting a device's request), `ROUTE` (it passed
+the reading on and where it went acknowledged it) and `DROP` (it refused or
+lost the reading). Every mark function takes a keyword-only `reason=`; it is
+sent only with a `DROP` mark, and only when not empty.
 
 `Hook` also works as a context manager and closes on exit.
 

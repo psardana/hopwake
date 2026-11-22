@@ -1,0 +1,355 @@
+{
+  "scenario": "nats",
+  "captured_at": "2026-11-22T15:34:53Z",
+  "note": "the NATS scenario on one machine",
+  "tenant": "nats",
+  "time_precision": "0s",
+  "route": "all",
+  "journey": {
+    "id": "6926f8dc76b4b50c8fb065945c0d22dd",
+    "device": "dev-01",
+    "seq": 124,
+    "hops": [
+      {
+        "hop": "nats:telemetry.\u003e",
+        "label": "Telemetry subjects",
+        "op": "receive",
+        "at": "2026-11-22T15:34:47.607218325Z",
+        "payload": {
+          "device": "dev-01",
+          "humidity_percent": 40,
+          "seq": 124,
+          "site": "s1",
+          "temperature_c": 17.65,
+          "time": "2026-11-22T15:34:47.60349986Z"
+        }
+      },
+      {
+        "hop": "hook:ingest.published",
+        "label": "Ingest workers",
+        "via": "ingest",
+        "op": "route",
+        "at": "2026-11-22T15:34:47.608704786Z",
+        "payload": {
+          "device": "dev-01",
+          "humidity_percent": 40,
+          "seq": 124,
+          "site": "s1",
+          "temperature_c": 17.65,
+          "time": "2026-11-22T15:34:47.60349986Z"
+        }
+      },
+      {
+        "hop": "jetstream:READINGS",
+        "label": "READINGS stream",
+        "via": "stream",
+        "op": "receive",
+        "at": "2026-11-22T15:34:47.608143535Z",
+        "payload": {
+          "device": "dev-01",
+          "humidity_percent": 40,
+          "seq": 124,
+          "site": "s1",
+          "temperature_c": 17.65,
+          "time": "2026-11-22T15:34:47.60349986Z"
+        }
+      },
+      {
+        "hop": "hook:store.stored",
+        "label": "Store",
+        "via": "store",
+        "op": "store",
+        "at": "2026-11-22T15:34:47.61514992Z",
+        "payload": {
+          "device": "dev-01",
+          "humidity_percent": 40,
+          "seq": 124,
+          "site": "s1",
+          "temperature_c": 17.65,
+          "time": "2026-11-22T15:34:47.60349986Z"
+        }
+      },
+      {
+        "hop": "hook:api.served",
+        "label": "Readings API",
+        "via": "readings-api",
+        "op": "serve",
+        "at": "2026-11-22T15:34:47.815628138Z",
+        "payload": {
+          "data": {
+            "device": "dev-01",
+            "humidity_percent": 40,
+            "seq": 124,
+            "site": "s1",
+            "temperature_c": 17.65,
+            "time": "2026-11-22T15:34:47.60349986Z"
+          },
+          "device": "dev-01",
+          "seq": 124,
+          "time": "2026-11-22T15:34:47.60349986Z"
+        }
+      },
+      {
+        "hop": "hook:dashboard.served",
+        "label": "Dashboard",
+        "via": "dashboard",
+        "op": "serve",
+        "at": "2026-11-22T15:34:47.815852097Z",
+        "payload": {
+          "device": "dev-01",
+          "time": "2026-11-22T15:34:47.60349986Z",
+          "values": {
+            "device": "dev-01",
+            "humidity_percent": 40,
+            "seq": 124,
+            "site": "s1",
+            "temperature_c": 17.65,
+            "time": "2026-11-22T15:34:47.60349986Z"
+          }
+        }
+      }
+    ]
+  },
+  "verdicts": [
+    {
+      "device": "dev-01",
+      "state": "ok",
+      "sentence": "dev-01: readings reach every hop, 10ms from first to last."
+    },
+    {
+      "device": "dev-05",
+      "state": "stopped",
+      "sentence": "dev-05: the ingest rejected 60 readings since 15:32:39 UTC: no stream takes readings.s4.dev-05."
+    },
+    {
+      "device": "dev-07",
+      "state": "stopped",
+      "sentence": "dev-07: the store rejected 60 readings since 15:32:39 UTC: humidity_percent 140 is outside 0 to 100."
+    }
+  ],
+  "mappings": [
+    {
+      "from": "nats:telemetry.\u003e",
+      "to": "hook:ingest.published",
+      "via": "ingest",
+      "pairs": 102,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "device",
+          "expr": "device",
+          "kind": "equal"
+        },
+        {
+          "out": "humidity_percent",
+          "expr": "humidity_percent",
+          "kind": "equal"
+        },
+        {
+          "out": "seq",
+          "expr": "seq",
+          "kind": "equal"
+        },
+        {
+          "out": "site",
+          "expr": "site",
+          "kind": "equal"
+        },
+        {
+          "out": "temperature_c",
+          "expr": "temperature_c",
+          "kind": "equal"
+        },
+        {
+          "out": "time",
+          "expr": "time",
+          "kind": "equal"
+        }
+      ]
+    },
+    {
+      "from": "hook:ingest.published",
+      "to": "jetstream:READINGS",
+      "via": "stream",
+      "pairs": 102,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "device",
+          "expr": "device",
+          "kind": "equal"
+        },
+        {
+          "out": "humidity_percent",
+          "expr": "humidity_percent",
+          "kind": "equal"
+        },
+        {
+          "out": "seq",
+          "expr": "seq",
+          "kind": "equal"
+        },
+        {
+          "out": "site",
+          "expr": "site",
+          "kind": "equal"
+        },
+        {
+          "out": "temperature_c",
+          "expr": "temperature_c",
+          "kind": "equal"
+        },
+        {
+          "out": "time",
+          "expr": "time",
+          "kind": "equal"
+        }
+      ]
+    },
+    {
+      "from": "jetstream:READINGS",
+      "to": "hook:store.stored",
+      "via": "store",
+      "pairs": 102,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "device",
+          "expr": "device",
+          "kind": "equal"
+        },
+        {
+          "out": "humidity_percent",
+          "expr": "humidity_percent",
+          "kind": "equal"
+        },
+        {
+          "out": "seq",
+          "expr": "seq",
+          "kind": "equal"
+        },
+        {
+          "out": "site",
+          "expr": "site",
+          "kind": "equal"
+        },
+        {
+          "out": "temperature_c",
+          "expr": "temperature_c",
+          "kind": "equal"
+        },
+        {
+          "out": "time",
+          "expr": "time",
+          "kind": "equal"
+        }
+      ]
+    },
+    {
+      "from": "hook:store.stored",
+      "to": "hook:api.served",
+      "via": "readings-api",
+      "pairs": 101,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "data.device",
+          "expr": "device",
+          "kind": "equal"
+        },
+        {
+          "out": "data.humidity_percent",
+          "expr": "humidity_percent",
+          "kind": "equal"
+        },
+        {
+          "out": "data.seq",
+          "expr": "seq",
+          "kind": "equal"
+        },
+        {
+          "out": "data.site",
+          "expr": "site",
+          "kind": "equal"
+        },
+        {
+          "out": "data.temperature_c",
+          "expr": "temperature_c",
+          "kind": "equal"
+        },
+        {
+          "out": "data.time",
+          "expr": "time",
+          "kind": "equal"
+        },
+        {
+          "out": "device",
+          "expr": "device",
+          "kind": "equal"
+        },
+        {
+          "out": "seq",
+          "expr": "seq",
+          "kind": "equal"
+        },
+        {
+          "out": "time",
+          "expr": "time",
+          "kind": "equal"
+        }
+      ]
+    },
+    {
+      "from": "hook:api.served",
+      "to": "hook:dashboard.served",
+      "via": "dashboard",
+      "pairs": 101,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "device",
+          "expr": "device",
+          "kind": "equal"
+        },
+        {
+          "out": "time",
+          "expr": "time",
+          "kind": "equal"
+        },
+        {
+          "out": "values.device",
+          "expr": "data.device",
+          "kind": "equal"
+        },
+        {
+          "out": "values.humidity_percent",
+          "expr": "data.humidity_percent",
+          "kind": "equal"
+        },
+        {
+          "out": "values.seq",
+          "expr": "data.seq",
+          "kind": "equal"
+        },
+        {
+          "out": "values.site",
+          "expr": "data.site",
+          "kind": "equal"
+        },
+        {
+          "out": "values.temperature_c",
+          "expr": "data.temperature_c",
+          "kind": "equal"
+        },
+        {
+          "out": "values.time",
+          "expr": "data.time",
+          "kind": "equal"
+        }
+      ],
+      "dropped": [
+        "seq"
+      ]
+    }
+  ]
+}

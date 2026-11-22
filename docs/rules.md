@@ -17,8 +17,8 @@ Each source is something a tap reads, or a hop a service marks itself. A source'
 | Field | Meaning |
 | --- | --- |
 | `name` | For people |
-| `kind` | `mqtt`, `kafka`, `kinesis`, `eventhub`, `rabbitmq`, `hook`, `device` or `group` |
-| `match` | MQTT topic filter (`+`, `#`), Kafka topic, Kinesis stream name, RabbitMQ exchange, a hook's or device hop's name, or a consumer group's ID |
+| `kind` | `mqtt`, `kafka`, `kinesis`, `eventhub`, `rabbitmq`, `nats`, `jetstream`, `pubsub`, `hook`, `device` or `group` |
+| `match` | MQTT topic filter (`+`, `#`), Kafka topic, Kinesis stream name, RabbitMQ exchange, NATS subject (`*`, `>`), JetStream stream name, Pub/Sub topic ID, a hook's or device hop's name, or a consumer group's ID |
 | `topic` | Device sources: the MQTT topic filter the device marks arrive on. Group sources: the Kafka topic the group reads |
 | `device_from_topic` | MQTT and device sources: the topic with `{device}` in place of the device level |
 | `device_field` | Field holding the device (a dotted path such as `meta.serial` works) |
@@ -148,6 +148,49 @@ RabbitMQ hands a message only to queues, so the tap reads an exchange through a 
 - `device_from_key` takes the device from the routing key; `device_header`, `seq_from` and a dead letter's `reason_header` read the message's headers.
 - A queue that dead-letters to an exchange, or a service that refuses readings to one with the reason in a header, is followed as a `dead-letter` source on that exchange.
 - `reference/rabbitmq` runs a RabbitMQ pipeline; [the RabbitMQ guide](guides/rabbitmq.md) follows one reading through it.
+
+## NATS sources
+
+The tap reads NATS two ways. A `nats` source is a core subject: the tap subscribes with no queue group, so it gets a copy of each message and takes none from the pipeline's subscribers or queue groups. A `jetstream` source is a stream: the tap reads what the stream **kept**, through a consumer of its own that acks nothing.
+
+```yaml
+  - name: readings the gateway published
+    kind: nats
+    match: telemetry.>                       # a subject; * is one token, > the rest
+    device_from_topic: telemetry.*.{device}  # the device is a token of the subject
+    seq_field: seq
+  - name: readings the stream kept
+    kind: jetstream
+    match: READINGS                          # the stream's name
+    subject: readings.>                      # optional: read only these of its subjects
+    device_field: device
+    seq_field: seq
+```
+
+- **Read subjects that JetStream publishers write to through their stream, not as `nats` sources.** A JetStream publish is a request that the stream answers. When no stream takes the subject, NATS answers at once that no one is there, unless some subscriber is: then the publisher waits for its timeout instead. A tap subscribed to that subject would turn a publisher's fast error into a slow one, and back up a worker that publishes one reading at a time. Subjects published to without waiting for an answer, such as devices' or gateways' telemetry, are safe to read as `nats` sources.
+- A reading that no stream takes is lost at its publisher. A worker that marks what it published with a hook, `route` when the stream confirmed it and `drop` with the reason when it did not, tells Hopwake exactly that ([hooks](hooks.md)).
+- The tap's consumer on a stream is named `hopwake-tap` (`TAP_NATS_NAME`), so its rights can be the consumer API for that one name ([tap](tap.md)). After a disconnect it carries on from the last message it read, as far as the stream still holds it; a core subscription cannot catch up on what was published while it was away.
+- A work-queue stream lets only one consumer read a subject, so the tap cannot read it as a `jetstream` source.
+- `device_from_topic` takes NATS subject patterns on `nats` and `jetstream` sources; `device_header`, `seq_from`, `traceparent_from` and a dead letter's `reason_header` read the message's NATS headers.
+- `reference/nats` runs a NATS pipeline with a queue group and a JetStream stream; [the NATS guide](guides/nats.md) follows one reading through it.
+
+## Pub/Sub sources
+
+Google Cloud Pub/Sub hands each message to every subscription of its topic, so the tap reads a topic through a subscription of its own. It takes nothing from the pipeline's subscriptions, and since its subscription has no filter, it sees every message the topic got, including ones a pipeline subscription's filter leaves out.
+
+```yaml
+  - name: readings the gateway published
+    kind: pubsub
+    match: telemetry            # the topic's ID, in the project TAP_PUBSUB_PROJECT
+    device_header: device       # a message attribute
+    seq_field: seq
+```
+
+- Unless a source names one with `subscription`, the tap makes `hopwake-tap.<topic>` (`TAP_PUBSUB_NAME`), labelled `app=hopwake`. It keeps unacked messages for ten minutes, and Pub/Sub removes it a day after the tap last read it. It outlives a restart, so the tap carries on where it stopped, within those ten minutes.
+- `subscription: projects/<project>/subscriptions/<id>` (or just the ID) reads through a subscription made for the tap, for teams that would rather not let the tap make its own. The tap then needs only to read it ([tap](tap.md)).
+- `device_header`, `seq_from`, `traceparent_from` and a dead letter's `reason_header` read message attributes; `device_from_key` takes the device from the ordering key.
+- A subscription's dead-letter topic is followed as a `dead-letter` source on that topic. Pub/Sub says nothing about why it gave up on a message, only how many times it tried and from which subscription, so without a `reason_header` the reason reads *Pub/Sub gave up after 5 deliveries to readings-store*.
+- `reference/pubsub` runs a Pub/Sub pipeline on Google's emulator; [the Pub/Sub guide](guides/pubsub.md) follows one reading through it.
 
 ## Kinesis sources
 
@@ -339,7 +382,7 @@ route:
 | Field | Meaning |
 | --- | --- |
 | `hop` | A source's hop name, or a span rule's hop |
-| `via` | The service that carries readings here from the hop before; stops are reported at it |
+| `via` | The service that carries readings here from the hop before; stops are reported at it. On the first hop, only when a hook marks it: the service that marks it, such as an ingest service that refuses readings itself |
 | `mapping` | How that service maps fields, as a person confirmed it: output field, then an input field optionally followed by `+ - * /` and a number |
 | `label` | The hop's name in the journey view, in plain words ("Measurements topic"); the hop name is shown beneath it. Optional: without one the view shortens the hop name |
 | `optional` | At the end of a route: happens only on demand (serving a reading to someone who asks); shown when it happens, never a reason for a stop. At the start: a hop only some devices report, such as their own marks; a device that reports it is judged from it. Optional hops come first or last, around at least one required hop. |

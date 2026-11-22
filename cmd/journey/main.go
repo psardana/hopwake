@@ -260,7 +260,10 @@ var schema = []string{
 		SpanAttributes['hopwake.tenant'] AS tenant,
 		toDate(Timestamp) AS day,
 		SpanAttributes['hopwake.device.id'] AS device,
-		SpanAttributes['hopwake.hop'] AS hop,
+		-- A hook's drop marks are no sighting of the reading at its hop: they
+		-- are kept apart, as the hop's refusals (journey.DroppedHop).
+		if(SpanAttributes['hopwake.op'] = 'drop' AND startsWith(SpanAttributes['hopwake.hop'], 'hook:'),
+			concat(SpanAttributes['hopwake.hop'], '#dropped'), SpanAttributes['hopwake.hop']) AS hop,
 		SpanAttributes['hopwake.message.type'] AS message_type,
 		SpanAttributes['hopwake.device.child'] AS child,
 		Timestamp AS last,
@@ -1565,6 +1568,13 @@ func blindList(m map[string]*verdict.Blind) []*verdict.Blind {
 // quick judges one route of one device from its last sightings.
 func (s *server) quick(device string, rt journey.TypedRoute, seen map[string]time.Time, now time.Time, blind map[string]*verdict.Blind, silentAfter time.Duration) fleetDevice {
 	hops := rt.JudgedHops(func(h string) bool { _, ok := seen[h]; return ok })
+	// A first hop that refuses readings itself, such as an ingest service's
+	// hook: refusing them now, and none taken in since, is a stop there.
+	if refused, ok := seen[journey.DroppedHop(hops[0])]; ok && now.Sub(refused) < silentAfter {
+		if took, ok := seen[hops[0]]; !ok || refused.Sub(took) > s.grace {
+			return fleetDevice{Device: device, State: verdict.Stopped, StoppedAt: viaOf(rt)[hops[0]], Rejected: true, Route: rt.Name}
+		}
+	}
 	state, after := verdict.QuickHolds(hops, rt.Holds(), seen, now, s.grace, silentAfter)
 	// A stop just before a hop the tap was not watching, or silence while it
 	// was not watching the first hop, may be the tap's own doing.

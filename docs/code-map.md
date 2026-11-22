@@ -16,7 +16,7 @@ Where things are in the repository, for contributors. For how the parts fit toge
 | `cmd/hookcheck/` | Stands in for Hopwake to check a hook on the wire |
 | `internal/lorawan/` | Reads a LoRaWAN frame's header from a gateway bridge's event: network address, frame counter, port, gateway and signal |
 | `internal/devmark/` | Reads the marks devices and gateways publish about what they did with a reading: sent, kept or dropped |
-| `cmd/tap/` | The read-only tap: MQTT, Kafka and the consumer groups that read it, RabbitMQ, Kinesis and Event Hubs; decoding, hop events, shapes, schema checks, dead letters, aggregates, counters and its own health |
+| `cmd/tap/` | The read-only tap: MQTT, Kafka and the consumer groups that read it, RabbitMQ, NATS and JetStream, Pub/Sub, Kinesis and Event Hubs; decoding, hop events, shapes, schema checks, dead letters, aggregates, counters and its own health |
 | `cmd/journey/` | The journey service and its page: verdicts, fleet, mappings, alerts, silences, watch mode, sign-in and the HTTP API |
 | `cmd/ingest/` | Turns spans from services that already trace into hop events |
 | `cmd/journeyprobe/` | A small prototype that compares two hops in memory, kept as the simplest example of a journey |
@@ -33,6 +33,9 @@ Where things are in the repository, for contributors. For how the parts fit toge
 | `reference/edge/` | Edge gateways that store and forward (`reference/edgegw`): readings and device marks to a central broker, a buffer that drops its oldest reading, an outage and a refused gateway; a store (`reference/sitestore`) behind the broker |
 | `reference/sinks/` | Readings taken away by sinks: a producer (`reference/sinksim`) writes Kafka Connect's JSON envelope to Kafka; Kafka Connect's JDBC sink (Postgres) and S3 sink (SeaweedFS), each with a dead-letter topic, and a Flink SQL job |
 | `reference/rabbitmq/` | A RabbitMQ pipeline: devices publishing to a topic exchange (`reference/rabbitsim`), an ingest worker and a store (`reference/rabbitapp`), a refusal exchange with the reason in a header |
+| `reference/nats/` | A NATS pipeline: devices on core subjects (`reference/natssim`), ingest workers in a queue group that publish to a JetStream stream and mark it with the Go hook, and a store with a durable consumer (`reference/natsapp`); `nats.conf` gives the tap's user exactly its rights |
+| `reference/pubsub/` | A Google Cloud Pub/Sub pipeline on Google's emulator: devices publishing with attributes (`reference/pubsubsim`), the topics and subscriptions, an ingest worker on a filtered subscription and a store whose subscription dead-letters (`reference/pubsubapp`) |
+| `reference/http-coap/` | Devices posting over HTTP and CoAP (`reference/ingestsim`) to an ingest service that marks each reading and forwards it to MQTT (`reference/ingestsvc`), and a store (`reference/sitestore`) |
 | `reference/latest`, `readingsapi`, `dashboard`, `viewers`, `kafkastore` | What the Schema Registry, Sparkplug B, LoRaWAN, edge, AWS and Azure scenarios do past their store: each device's latest reading in Postgres, a readings API and a dashboard that mark what they serve with the Go hook, viewers that keep dashboards open, and the Sparkplug scenario's store |
 | `reference/mqtt-kafka/` | A fleet of devices and the services behind them: Protobuf over MQTT 5, routing by message type, and services in Java, Python, Rust, .NET and Node, each with its own hook; a reading switches from the device's serial to an asset ID on the way, and meters report through their device |
 | `reference/registry/` | A pipeline whose readings go through a Confluent Schema Registry, in Avro and Protobuf; `scripts/check-scenario.sh` runs the shared checks every scenario must pass |

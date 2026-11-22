@@ -53,6 +53,10 @@ public final class Main {
             if (called.get()) {
                 throw new IllegalStateException("the payload of a device nobody watches was built");
             }
+            // A reason goes only with a drop mark.
+            h.mark(Op.RECEIVE, Reading.seq("dev-00042", 1684).reason("not sent"));
+            h.mark(Op.DROP, Reading.seq("dev-00042", 1685).reason("humidity_percent 140 is outside 0 to 100"));
+            h.mark(Op.ROUTE, "dev-00042", 1686);
             Instant day = Instant.parse("2026-11-18T00:00:00Z");
             h.markWindow(Window.of("delta", "100042", day, day.plusSeconds(86_400))
                     .inputHop("hook:series.stored").inputs(276).devices(List.of("assetId:100042"))

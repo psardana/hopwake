@@ -203,6 +203,63 @@ GUIDES = {
         notes=[("A", "dev-03: the ingest worker drops its readings"),
                ("B", "dev-04: reports 200 °C; the store refuses it, with the reason in a header")],
     ),
+    "nats": dict(
+        cols=7, title="NATS: the tap reads the core subjects devices publish to, and the stream for what it kept",
+        parts={
+            "devices": (0, 0, "device", "Gateway", "NATS, JSON", []),
+            "tele": (1, 0, "flow", "Subjects", "telemetry.>", [(1, "tap")]),
+            "ingest": (2, 0, "svc", "ingest ×2", "queue group, Go", [(2, "hook")]),
+            "readings": (3, 0, "flow", "Subjects", "readings.<site>.>", []),
+            "stream": (4, 0, "flow", "JetStream", "READINGS", [(3, "tap")]),
+            "store": (5, 0, "svc", "store", "Go", [(4, "hook")]),
+            "db": (6, 0, "store", "readings-db", "latest reading", []),
+            "rejected": (5, 1, "flow", "Subjects", "rejected.readings.>", [("", "tap")]),
+            "api": (6, 1, "app", "readings API", "Go", [(5, "hook")], True),
+            "dash": (6, 2, "app", "dashboard", "Go", [(6, "hook")], True),
+        },
+        edges=[("devices", "tele"), ("tele", "ingest"), ("ingest", "readings"), ("readings", "stream"), ("stream", "store"),
+               ("store", "db"), ("store", "rejected"), ("db", "api"), ("api", "dash")],
+        faults={"readings": ["A"], "store": ["B"]},
+        notes=[("A", "dev-05: moved to site s4, which no stream takes; the workers' publishes fail, and their hook says why"),
+               ("B", "dev-07: reports a humidity of 140 %; the store refuses it, with the reason in a header")],
+    ),
+    "pubsub": dict(
+        cols=6, title="Pub/Sub topics read through subscriptions of the tap's own, with no filter",
+        parts={
+            "devices": (0, 0, "device", "Gateway", "Pub/Sub, JSON", []),
+            "tele": (1, 0, "flow", "Topic", "telemetry", [(1, "tap")]),
+            "ingest": (2, 0, "svc", "ingest worker", "filtered subscription", []),
+            "readings": (3, 0, "flow", "Topic", "readings", [(2, "tap")]),
+            "store": (4, 0, "svc", "store", "Go", [(3, "hook")]),
+            "db": (5, 0, "store", "readings-db", "latest reading", []),
+            "dead": (4, 1, "flow", "Topic", "readings-dead", [("", "tap")]),
+            "api": (5, 1, "app", "readings API", "Go", [(4, "hook")], True),
+            "dash": (5, 2, "app", "dashboard", "Go", [(5, "hook")], True),
+        },
+        edges=[("devices", "tele"), ("tele", "ingest"), ("ingest", "readings"), ("readings", "store"), ("store", "db"),
+               ("store", "dead"), ("db", "api"), ("api", "dash")],
+        faults={"ingest": ["A"], "store": ["B"]},
+        notes=[("A", "dev-06: a new model, HX-1, which the ingest subscription's filter leaves out"),
+               ("B", "dev-08: a humidity of 140 %; the store cannot store it, and Pub/Sub dead-letters it after five tries")],
+    ),
+    "http-coap": dict(
+        cols=6, title="Devices post over HTTP and CoAP; the ingest service's hook marks each reading, accepted or refused",
+        parts={
+            "http": (0, 0, "device", "Devices", "HTTP, bearer token", []),
+            "coap": (0, 1, "device", "Devices", "CoAP, 512 bytes", []),
+            "ingest": (1, 0, "svc", "ingest service", "Go", [(1, "hook")]),
+            "broker": (2, 0, "flow", "MQTT broker", "readings/+", [(2, "tap")]),
+            "store": (3, 0, "svc", "store", "Go", [(3, "hook")]),
+            "db": (4, 0, "store", "readings-db", "latest reading", []),
+            "api": (5, 0, "app", "readings API", "Go", [(4, "hook")], True),
+            "dash": (5, 1, "app", "dashboard", "Go", [(5, "hook")], True),
+        },
+        edges=[("http", "ingest"), ("coap", "ingest", "hv"), ("ingest", "broker"), ("broker", "store"), ("store", "db"),
+               ("db", "api"), ("api", "dash")],
+        faults={"ingest": ["A", "B"]},
+        notes=[("A", "dev-03: sends last year's token; refused with 401, and the hook says why"),
+               ("B", "dev-08: CoAP payloads over the 512-byte limit; refused with 4.13, and the hook says why")],
+    ),
     "aws": dict(
         cols=6, title="AWS IoT Core into Kinesis, read with a read-only certificate and role",
         parts={
@@ -343,8 +400,9 @@ def guide(spec, t):
             a(f'<circle cx="{cx}" cy="{cy}" r="11" fill="{t[by]}"/>')
             if n != "":
                 a(f'<text x="{cx}" y="{cy + 4}" text-anchor="middle" font-size="{11 if n >= 10 else 12}" font-weight="700" fill="{t["bg"]}">{n}</text>')
-        for i, letter in enumerate(spec.get("faults", {}).get(k, [])):
-            cx, cy = x + bw - 2 - i * 24, y - 1
+        letters = spec.get("faults", {}).get(k, [])
+        for i, letter in enumerate(letters):  # left to right, ending at the corner
+            cx, cy = x + bw - 2 - (len(letters) - 1 - i) * 24, y - 1
             a(f'<circle cx="{cx}" cy="{cy}" r="11" fill="{t["stopfill"]}" stroke="{t["stop"]}" stroke-width="1.5"/>')
             a(f'<text x="{cx}" y="{cy + 4}" text-anchor="middle" font-size="12" font-weight="700" fill="{t["stop"]}">{letter}</text>')
 
@@ -377,7 +435,7 @@ def how(t):
     steps = [("Devices", ["sensors, edge", "gateways"], "hook", "marks"),
              ("Broker or ingest", ["MQTT, Sparkplug B,", "LoRaWAN, IoT Hub"], "tap", "read"),
              ("Bridge or rule", ["routes readings", "onward"], None, ""),
-             ("Stream", ["Kafka, RabbitMQ,", "Kinesis, Event Hubs"], "tap", "read"),
+             ("Stream", ["Kafka, RabbitMQ,", "NATS, Pub/Sub,", "Kinesis, Event Hubs"], "tap", "read"),
              ("Services", ["reshape, store,", "serve"], "hook", "hooks"),
              ("Sinks", ["Kafka Connect,", "Flink"], "tap", "commits read"),
              ("Apps and APIs", ["what people", "see"], "hook", "hooks")]
@@ -385,9 +443,10 @@ def how(t):
     for i, (name, sub, by, word) in enumerate(steps):
         x = x0 + i * (bw + gap)
         a(f'<rect x="{x}" y="{y0}" width="{bw}" height="{bh}" rx="10" fill="{t["box"]}" stroke="{t["line"]}" stroke-width="1.25"/>')
-        a(f'<text x="{x + bw / 2}" y="{y0 + 34}" text-anchor="middle" font-size="16" font-weight="600" fill="{t["ink"]}">{name}</text>')
+        up = 9 * (len(sub) - 2)  # a third line moves the text up
+        a(f'<text x="{x + bw / 2}" y="{y0 + 34 - up}" text-anchor="middle" font-size="16" font-weight="600" fill="{t["ink"]}">{name}</text>')
         for k, line in enumerate(sub):
-            a(f'<text x="{x + bw / 2}" y="{y0 + 58 + k * 18}" text-anchor="middle" font-size="13" fill="{t["quiet"]}">{line}</text>')
+            a(f'<text x="{x + bw / 2}" y="{y0 + 58 - up + k * 18}" text-anchor="middle" font-size="13" fill="{t["quiet"]}">{line}</text>')
         if by:
             fill = t["accentfill"] if by == "tap" else t["hookfill"]
             pw = 14 + 7.2 * len(word)

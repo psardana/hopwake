@@ -1,7 +1,8 @@
 # Hopwake hook for .NET
 
-Lets a .NET service say that it stored or served a reading, for hops no tap
-can watch from outside: a database write, an API response, a proxy. It
+Lets a .NET service say that it took in, stored, served, passed on or dropped
+a reading, for hops no tap can watch from outside: an ingest endpoint, a
+database write, an API response, a proxy. It
 follows the contract in [docs/hooks.md](../../../docs/hooks.md) and needs
 nothing beyond the base library.
 
@@ -26,8 +27,17 @@ if (!served.MarkTimeAlias(HopOp.Serve, "assetId", "100042", messageType, at))
 {
     // Hopwake has not learned this alias yet; nothing was sent.
 }
+
+// An ingest endpoint that took a reading in, and one it refused, with the reason:
+ingest.Mark(HopOp.Receive, device, seq);
+ingest.Mark(HopOp.Drop, device, seq, reason: "humidity_percent 140 is outside 0 to 100");
 ```
 
+- The ops are `Store`, `Serve`, `Receive` (the service took the reading in,
+  such as an ingest endpoint accepting a device's request), `Route` (it passed
+  the reading on and where it went acknowledged it) and `Drop` (it refused or
+  lost the reading). Every mark takes an optional `reason:`; it is sent only
+  with a `Drop` mark, and only when not empty.
 - `Hop` must match a hook source in the rules file (`hook:` and its `match`).
 - Marks return at once. They are queued (up to 65,536, then dropped) and sent
   in the background at least once a second, as OTLP/JSON to

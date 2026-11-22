@@ -239,6 +239,45 @@ class HookTest {
     }
 
     @Test
+    void aReasonGoesOnlyWithADrop() throws Exception {
+        try (Collector c = new Collector();
+             Hook h = Hook.create(HookConfig.forHop("hook:ingest.http").tenant("t").endpoint(c.url()).aliases(c.url()))) {
+            await(() -> h.deviceOf("assetId", "100042") != null, "the alias list");
+            Instant at = Instant.parse("2026-11-18T10:00:01.250Z");
+            h.mark(Op.RECEIVE, Reading.seq("dev-1", 1).reason("not sent: receive"));
+            h.mark(Op.DROP, Reading.seq("dev-1", 2).reason("humidity_percent 140 is outside 0 to 100"));
+            h.mark(Op.DROP, "dev-1", 3);
+            h.mark(Op.DROP, Reading.seq("dev-1", 4).reason(""));
+            h.mark(Op.DROP, Reading.seq("dev-1", "7", 5).reason("boot"));
+            h.mark(Op.DROP, Reading.time("SN00000042", "m", at).reason("time"));
+            h.mark(Op.DROP, Reading.time("SN00000042", "m", at).reason("teach").teach("assetId", "100042"));
+            assertTrue(h.mark(Op.DROP, Reading.byAlias("assetId", "100042", "m", at).reason("alias")));
+            h.mark(Op.STORE, Reading.seq("dev-1", 6).reason("not sent: store"));
+            h.mark(Op.SERVE, Reading.seq("dev-1", 7).reason("not sent: serve"));
+            h.mark(Op.ROUTE, Reading.seq("dev-1", 9).reason("not sent: route"));
+            h.flush();
+
+            List<String> got = new ArrayList<>();
+            for (Map<String, String> a : c.attributes()) {
+                got.add(a.get("hopwake.op") + " " + a.get("hopwake.seq") + " " + a.getOrDefault("hopwake.device.alias", "-") + " "
+                        + a.getOrDefault("hopwake.reason", "(none)"));
+            }
+            assertEquals(List.of(
+                    "receive 1 - (none)",
+                    "drop 2 - humidity_percent 140 is outside 0 to 100",
+                    "drop 3 - (none)",
+                    "drop 4 - (none)",
+                    "drop 5 - boot",
+                    "drop 0 - time",
+                    "drop 0 assetId:100042 teach",
+                    "drop 0 assetId:100042 alias",
+                    "store 6 - (none)",
+                    "serve 7 - (none)",
+                    "route 9 - (none)"), got);
+        }
+    }
+
+    @Test
     void servesOnceStoresAlways() throws Exception {
         try (Collector c = new Collector();
              Hook h = Hook.create(HookConfig.forHop("hook:api.served").tenant("t").endpoint(c.url()))) {

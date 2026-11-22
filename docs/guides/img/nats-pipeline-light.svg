@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 540" width="1200" height="540" role="img" aria-label="NATS: the tap reads the core subjects devices publish to, and the stream for what it kept">
+<title>NATS: the tap reads the core subjects devices publish to, and the stream for what it kept</title>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8c959f"/></marker>
+<marker id="tarrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0d7a6f"/></marker>
+<marker id="harrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8250df"/></marker>
+<marker id="aarrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0d7a6f"/></marker>
+<marker id="garrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#b35900"/></marker>
+<marker id="carrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#9a6700"/></marker>
+</defs>
+<rect width="1200" height="540" fill="#ffffff"/>
+<g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif">
+<text x="32" y="34" font-size="16" font-weight="600" fill="#1f2328">NATS: the tap reads the core subjects devices publish to, and the stream for what it kept</text>
+<path d="M179.28571428571428 96.0H208.28571428571428" fill="none" stroke="#8c959f" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<path d="M341.57142857142856 96.0H370.57142857142856" fill="none" stroke="#8c959f" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<path d="M503.85714285714283 96.0H532.8571428571429" fill="none" stroke="#8c959f" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<path d="M666.1428571428571 96.0H695.1428571428571" fill="none" stroke="#8c959f" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<path d="M828.4285714285713 96.0H857.4285714285713" fill="none" stroke="#8c959f" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<path d="M990.7142857142856 96.0H1019.7142857142857" fill="none" stroke="#8c959f" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<path d="M924.5714285714284 130V185" fill="none" stroke="#8c959f" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<path d="M1086.857142857143 130V185" fill="none" stroke="#8c959f" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<path d="M1086.857142857143 254V309" fill="none" stroke="#8c959f" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<rect x="49.0" y="64" width="128.28571428571428" height="64" rx="10" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="113.14285714285714" y="94" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2328">Gateway</text>
+<text x="113.14285714285714" y="113" text-anchor="middle" font-size="12" fill="#59636e">NATS, JSON</text>
+<rect x="211.28571428571428" y="64" width="128.28571428571428" height="64" rx="4" fill="#f6f8fa" stroke="#8c959f" stroke-width="1.25"/>
+<path d="M211.28571428571428 72H339.57142857142856" stroke="#8c959f" stroke-width="1"/>
+<text x="275.42857142857144" y="94" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2328">Subjects</text>
+<text x="275.42857142857144" y="113" text-anchor="middle" font-size="12" fill="#59636e">telemetry.&gt;</text>
+<circle cx="213.28571428571428" cy="63" r="11" fill="#0d7a6f"/>
+<text x="213.28571428571428" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">1</text>
+<rect x="373.57142857142856" y="64" width="128.28571428571428" height="64" rx="10" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="437.71428571428567" y="94" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2328">ingest ×2</text>
+<text x="437.71428571428567" y="113" text-anchor="middle" font-size="12" fill="#59636e">queue group, Go</text>
+<circle cx="375.57142857142856" cy="63" r="11" fill="#8250df"/>
+<text x="375.57142857142856" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">2</text>
+<rect x="535.8571428571429" y="64" width="128.28571428571428" height="64" rx="4" fill="#f6f8fa" stroke="#8c959f" stroke-width="1.25"/>
+<path d="M535.8571428571429 72H664.1428571428571" stroke="#8c959f" stroke-width="1"/>
+<text x="600.0" y="94" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2328">Subjects</text>
+<text x="600.0" y="113" text-anchor="middle" font-size="12" fill="#59636e">readings.&lt;site&gt;.&gt;</text>
+<circle cx="662.1428571428571" cy="63" r="11" fill="#fff1f0" stroke="#cf222e" stroke-width="1.5"/>
+<text x="662.1428571428571" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#cf222e">A</text>
+<rect x="698.1428571428571" y="64" width="128.28571428571428" height="64" rx="4" fill="#f6f8fa" stroke="#8c959f" stroke-width="1.25"/>
+<path d="M698.1428571428571 72H826.4285714285713" stroke="#8c959f" stroke-width="1"/>
+<text x="762.2857142857142" y="94" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2328">JetStream</text>
+<text x="762.2857142857142" y="113" text-anchor="middle" font-size="12" fill="#59636e">READINGS</text>
+<circle cx="700.1428571428571" cy="63" r="11" fill="#0d7a6f"/>
+<text x="700.1428571428571" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">3</text>
+<rect x="860.4285714285713" y="64" width="128.28571428571428" height="64" rx="10" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="924.5714285714284" y="94" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2328">store</text>
+<text x="924.5714285714284" y="113" text-anchor="middle" font-size="12" fill="#59636e">Go</text>
+<circle cx="862.4285714285713" cy="63" r="11" fill="#8250df"/>
+<text x="862.4285714285713" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">4</text>
+<circle cx="986.7142857142856" cy="63" r="11" fill="#fff1f0" stroke="#cf222e" stroke-width="1.5"/>
+<text x="986.7142857142856" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#cf222e">B</text>
+<rect x="1022.7142857142857" y="64" width="128.28571428571428" height="64" rx="18" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="1086.857142857143" y="94" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2328">readings-db</text>
+<text x="1086.857142857143" y="113" text-anchor="middle" font-size="12" fill="#59636e">latest reading</text>
+<rect x="860.4285714285713" y="188" width="128.28571428571428" height="64" rx="4" fill="#f6f8fa" stroke="#8c959f" stroke-width="1.25"/>
+<path d="M860.4285714285713 196H988.7142857142856" stroke="#8c959f" stroke-width="1"/>
+<text x="924.5714285714284" y="218" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2328">Subjects</text>
+<text x="924.5714285714284" y="237" text-anchor="middle" font-size="10.7" fill="#59636e">rejected.readings.&gt;</text>
+<circle cx="862.4285714285713" cy="187" r="11" fill="#0d7a6f"/>
+<rect x="1022.7142857142857" y="188" width="128.28571428571428" height="64" rx="10" fill="#ffffff" stroke="#8c959f" stroke-width="1.25" stroke-dasharray="5 4"/>
+<text x="1086.857142857143" y="218" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2328">readings API</text>
+<text x="1086.857142857143" y="237" text-anchor="middle" font-size="12" fill="#59636e">Go</text>
+<circle cx="1024.7142857142858" cy="187" r="11" fill="#8250df"/>
+<text x="1024.7142857142858" y="191" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">5</text>
+<rect x="1022.7142857142857" y="312" width="128.28571428571428" height="64" rx="10" fill="#ffffff" stroke="#8c959f" stroke-width="1.25" stroke-dasharray="5 4"/>
+<text x="1086.857142857143" y="342" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2328">dashboard</text>
+<text x="1086.857142857143" y="361" text-anchor="middle" font-size="12" fill="#59636e">Go</text>
+<circle cx="1024.7142857142858" cy="311" r="11" fill="#8250df"/>
+<text x="1024.7142857142858" y="315" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">6</text>
+<circle cx="41" cy="451" r="7" fill="#0d7a6f"/>
+<text x="54" y="456" font-size="13" fill="#59636e">the tap reads it</text>
+<circle cx="188.6" cy="451" r="7" fill="#8250df"/>
+<text x="201.6" y="456" font-size="13" fill="#59636e">a hook marks it</text>
+<rect x="320.1" y="444" width="22" height="14" rx="3" fill="none" stroke="#8c959f" stroke-dasharray="4 3"/>
+<text x="350.1" y="456" font-size="13" fill="#59636e">on demand</text>
+<circle cx="41" cy="478" r="9" fill="#fff1f0" stroke="#cf222e" stroke-width="1.25"/>
+<text x="41" y="482" text-anchor="middle" font-size="11" font-weight="700" fill="#cf222e">A</text>
+<text x="58" y="482" font-size="13.5" fill="#1f2328">dev-05: moved to site s4, which no stream takes; the workers&#x27; publishes fail, and their hook says why</text>
+<circle cx="41" cy="502" r="9" fill="#fff1f0" stroke="#cf222e" stroke-width="1.25"/>
+<text x="41" y="506" text-anchor="middle" font-size="11" font-weight="700" fill="#cf222e">B</text>
+<text x="58" y="506" font-size="13.5" fill="#1f2328">dev-07: reports a humidity of 140 %; the store refuses it, with the reason in a header</text>
+</g></svg>

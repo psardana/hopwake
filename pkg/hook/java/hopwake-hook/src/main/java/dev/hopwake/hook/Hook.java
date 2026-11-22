@@ -20,8 +20,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
 /**
- * Lets a service say that it stored or served a reading, for hops no tap can watch from outside,
- * such as a database write or an HTTP response.
+ * Lets a service say that it took in, stored, served or dropped a reading, for hops no tap can
+ * watch from outside, such as an ingest endpoint, a database write or an HTTP response.
  *
  * <pre>
  * Hook stored = Hook.create(HookConfig.forHop("hook:latest.stored").tenant("fleet"));
@@ -38,6 +38,12 @@ import java.util.function.Supplier;
  *
  * <pre>
  * stored.mark(Op.STORE, Reading.time(serial, type, at).payload(() -&gt; rowJson(row)));
+ * </pre>
+ *
+ * <p>A drop mark can say why the reading was dropped:
+ *
+ * <pre>
+ * ingest.mark(Op.DROP, Reading.seq(device, seq).reason("humidity_percent 140 is outside 0 to 100"));
  * </pre>
  */
 public final class Hook implements AutoCloseable {
@@ -106,8 +112,12 @@ public final class Hook implements AutoCloseable {
 
     /** {@link #markBoot(Op, String, String, long)} with the reading's payload; see {@link Reading#payload(Supplier)}. */
     public void markBoot(Op op, String device, String boot, long seq, Supplier<String> payload) {
+        markBoot(op, device, boot, seq, payload, "");
+    }
+
+    private void markBoot(Op op, String device, String boot, long seq, Supplier<String> payload, String reason) {
         String id = JourneyIds.seq(cfg.tenant, device, boot, seq);
-        enqueue(op, id, device, seq, null, null, payload);
+        enqueue(op, id, device, seq, null, null, payload, reason);
     }
 
     /**
@@ -120,7 +130,7 @@ public final class Hook implements AutoCloseable {
 
     /** {@link #markTime(Op, String, String, Instant)} with the reading's payload; see {@link Reading#payload(Supplier)}. */
     public void markTime(Op op, String device, String messageType, Instant at, Supplier<String> payload) {
-        enqueue(op, timeId(device, messageType, at), device, 0, messageType, null, payload);
+        enqueue(op, timeId(device, messageType, at), device, 0, messageType, null, payload, "");
     }
 
     /**
@@ -134,7 +144,7 @@ public final class Hook implements AutoCloseable {
     /** {@link #markTimeTeach(Op, String, String, String, String, Instant)} with the reading's payload. */
     public void markTimeTeach(Op op, String device, String aliasKind, String aliasValue, String messageType, Instant at,
                               Supplier<String> payload) {
-        enqueue(op, timeId(device, messageType, at), device, 0, messageType, Aliases.format(aliasKind, aliasValue), payload);
+        enqueue(op, timeId(device, messageType, at), device, 0, messageType, Aliases.format(aliasKind, aliasValue), payload, "");
     }
 
     /**
@@ -151,31 +161,37 @@ public final class Hook implements AutoCloseable {
      */
     public boolean markTimeAlias(Op op, String aliasKind, String aliasValue, String messageType, Instant at,
                                  Supplier<String> payload) {
+        return markTimeAlias(op, aliasKind, aliasValue, messageType, at, payload, "");
+    }
+
+    private boolean markTimeAlias(Op op, String aliasKind, String aliasValue, String messageType, Instant at,
+                                  Supplier<String> payload, String reason) {
         String device = aliases == null ? null : aliases.device(aliasKind, aliasValue);
         if (device == null) {
             return false;
         }
-        enqueue(op, timeId(device, messageType, at), device, 0, messageType, Aliases.format(aliasKind, aliasValue), payload);
+        enqueue(op, timeId(device, messageType, at), device, 0, messageType, Aliases.format(aliasKind, aliasValue), payload, reason);
         return true;
     }
 
     /**
-     * Marks one reading, however it is known, with its payload if it has one. Returns false, and
-     * sends nothing, only for a reading known by an alias Hopwake has not learned yet.
+     * Marks one reading, however it is known, with its payload if it has one, and for a drop mark
+     * its reason. Returns false, and sends nothing, only for a reading known by an alias Hopwake has
+     * not learned yet.
      */
     public boolean mark(Op op, Reading r) {
         switch (r.kind) {
             case SEQ:
-                markBoot(op, r.device, r.boot, r.seq, r.payload);
+                markBoot(op, r.device, r.boot, r.seq, r.payload, r.reason);
                 return true;
             case TIME:
-                markTime(op, r.device, r.type, r.time, r.payload);
+                enqueue(op, timeId(r.device, r.type, r.time), r.device, 0, r.type, null, r.payload, r.reason);
                 return true;
             case TEACH:
-                markTimeTeach(op, r.device, r.aliasKind, r.aliasValue, r.type, r.time, r.payload);
+                enqueue(op, timeId(r.device, r.type, r.time), r.device, 0, r.type, Aliases.format(r.aliasKind, r.aliasValue), r.payload, r.reason);
                 return true;
             default:
-                return markTimeAlias(op, r.aliasKind, r.aliasValue, r.type, r.time, r.payload);
+                return markTimeAlias(op, r.aliasKind, r.aliasValue, r.type, r.time, r.payload, r.reason);
         }
     }
 
@@ -218,7 +234,8 @@ public final class Hook implements AutoCloseable {
         return JourneyIds.time(cfg.tenant, device, messageType, HopTimes.format(at, cfg.timePrecision));
     }
 
-    private void enqueue(Op op, String id, String device, long seq, String messageType, String alias, Supplier<String> payload) {
+    private void enqueue(Op op, String id, String device, long seq, String messageType, String alias, Supplier<String> payload,
+                         String reason) {
         if (op == Op.SERVE) {
             synchronized (served) {
                 if (!served.add(id)) {
@@ -233,7 +250,8 @@ public final class Hook implements AutoCloseable {
         Instant now = Instant.now();
         String sample = sample(device, payload, now);
         // Only the facts are queued; the sender thread writes the JSON.
-        if (!queue.offer(new Mark(op, id, device, seq, messageType, alias, sample, now.getEpochSecond() * 1_000_000_000L + now.getNano()))) {
+        String why = op == Op.DROP && reason != null && !reason.isEmpty() ? reason : null;
+        if (!queue.offer(new Mark(op, id, device, seq, messageType, alias, sample, why, now.getEpochSecond() * 1_000_000_000L + now.getNano()))) {
             dropped.incrementAndGet();
         }
     }
@@ -262,10 +280,11 @@ public final class Hook implements AutoCloseable {
     private static final class Mark {
         final Op op;
         final String id, device, messageType, alias, payload;
+        final String reason; // drop marks only; null: none
         final long seq, unixNanos;
         final Window window; // an aggregated output's mark, instead of a reading's
 
-        Mark(Op op, String id, String device, long seq, String messageType, String alias, String payload, long unixNanos) {
+        Mark(Op op, String id, String device, long seq, String messageType, String alias, String payload, String reason, long unixNanos) {
             this.op = op;
             this.id = id;
             this.device = device;
@@ -273,13 +292,14 @@ public final class Hook implements AutoCloseable {
             this.messageType = messageType;
             this.alias = alias;
             this.payload = payload;
+            this.reason = reason;
             this.unixNanos = unixNanos;
             this.window = null;
         }
 
         Mark(Window window, long unixNanos) {
             this.op = null;
-            this.id = this.device = this.messageType = this.alias = this.payload = null;
+            this.id = this.device = this.messageType = this.alias = this.payload = this.reason = null;
             this.seq = 0;
             this.unixNanos = unixNanos;
             this.window = window;
@@ -361,6 +381,9 @@ public final class Hook implements AutoCloseable {
         }
         if (alias != null) {
             attr(b.append(','), "hopwake.device.alias", alias);
+        }
+        if (m.reason != null) {
+            attr(b.append(','), "hopwake.reason", m.reason);
         }
         if (m.payload != null) {
             attr(b.append(','), "hopwake.payload", m.payload);

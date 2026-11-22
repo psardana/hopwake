@@ -1,0 +1,40 @@
+# Hopwake rules for the HTTP and CoAP pipeline (reference/http-coap). The
+# first hop is the ingest service's hook: devices' requests go to the service
+# and nothing reads them on the way. The tap reads what the service forwards.
+tenant: http-coap
+sources:
+  - name: the ingest service, accepting or refusing each reading
+    kind: hook
+    match: ingest.accepted
+  - name: readings the ingest service forwarded
+    kind: mqtt
+    match: readings/+
+    device_field: device
+    seq_field: seq
+  - name: the store, after storing
+    kind: hook
+    match: store.stored
+  - name: the readings API, serving what was stored
+    kind: hook
+    match: api.served
+  - name: the dashboard, showing it
+    kind: hook
+    match: dashboard.served
+route:
+  - hop: hook:ingest.accepted
+    label: Ingest service
+    via: ingest
+  - hop: mqtt:readings/+
+    label: Readings topic
+    via: ingest
+  - hop: hook:store.stored
+    label: Store
+    via: store
+  - hop: hook:api.served
+    label: Readings API
+    via: readings-api
+    optional: true
+  - hop: hook:dashboard.served
+    label: Dashboard
+    via: dashboard
+    optional: true
