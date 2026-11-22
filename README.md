@@ -26,18 +26,10 @@ Hopwake sits beside that pipeline and follows **each device's readings across ev
 
 ## How it works
 
-```mermaid
-flowchart LR
-  accTitle: Where Hopwake watches a pipeline
-  accDescr: Devices publish to an MQTT broker; a bridge moves readings to Kafka; services store and serve them. A tap reads the broker and Kafka read-only; hooks in the services and on devices mark the other hops. Hop events go through an OpenTelemetry Collector into ClickHouse, and the journey service judges each device.
-  D[Devices] --> M[(MQTT broker)] --> B[Bridge] --> K[(Kafka)] --> S[Services] --> A[Apps, APIs]
-  T{{Tap, read-only}} -. reads .-> M
-  T -. reads .-> K
-  H{{Hooks}} -. mark .-> S
-  T --> C[OpenTelemetry Collector]
-  H --> C
-  C --> CH[(ClickHouse)] --> J[Journey service and view]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/how-it-works-dark.svg">
+  <img alt="Hopwake sits beside a pipeline of devices, an MQTT broker, a bridge, Kafka, services and apps, and changes none of it. A read-only tap reads the broker and Kafka; hooks mark hops inside services and on devices. Both send hop events through an OpenTelemetry Collector into ClickHouse, and the journey service says per device where readings stop and why, on its page, through its API and as alerts." src="docs/img/how-it-works-light.svg" width="900">
+</picture>
 
 Each time a tap or a hook sees a reading, it sends a small **hop event**: a standard OpenTelemetry span whose trace ID is the reading's journey ID. ClickHouse keeps them ordered by device and time, so one device's history is one lookup. The journey service compares what each device's readings reached with the **route** you declared in a [rules file](docs/rules.md), and says what it finds. More in [docs/architecture.md](docs/architecture.md).
 

@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" width="1200" height="600" role="img" aria-label="Hopwake sits beside a pipeline: a read-only tap and hooks send hop events to ClickHouse, and the journey service says per device where readings stop and why">
+<title>How Hopwake watches a pipeline</title>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6e7681"/></marker>
+<marker id="tarrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#3fb9a8"/></marker>
+<marker id="harrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#b392f0"/></marker>
+<marker id="aarrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#3fb9a8"/></marker>
+</defs>
+<rect width="1200" height="600" fill="#0d1117"/>
+<g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif">
+<rect x="24" y="24" width="1152" height="168" rx="14" fill="#161b22" stroke="#30363d"/>
+<text x="48" y="56" font-size="15" font-weight="600" fill="#9198a1" letter-spacing=".04em">YOUR PIPELINE, UNCHANGED</text>
+<rect x="48" y="88" width="160" height="72" rx="10" fill="#0d1117" stroke="#6e7681" stroke-width="1.25"/>
+<text x="128.0" y="120" text-anchor="middle" font-size="17" font-weight="600" fill="#e6edf3">Devices</text>
+<text x="128.0" y="142" text-anchor="middle" font-size="13.5" fill="#9198a1">publish readings</text>
+<rect x="238" y="88" width="160" height="72" rx="10" fill="#0d1117" stroke="#6e7681" stroke-width="1.25"/>
+<text x="318.0" y="120" text-anchor="middle" font-size="17" font-weight="600" fill="#e6edf3">MQTT broker</text>
+<text x="318.0" y="142" text-anchor="middle" font-size="13.5" fill="#9198a1">fleet/+/telemetry</text>
+<path d="M210 124.0H235" stroke="#6e7681" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="428" y="88" width="160" height="72" rx="10" fill="#0d1117" stroke="#6e7681" stroke-width="1.25"/>
+<text x="508.0" y="120" text-anchor="middle" font-size="17" font-weight="600" fill="#e6edf3">Bridge</text>
+<text x="508.0" y="142" text-anchor="middle" font-size="13.5" fill="#9198a1">MQTT to Kafka</text>
+<path d="M400 124.0H425" stroke="#6e7681" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="618" y="88" width="160" height="72" rx="10" fill="#0d1117" stroke="#6e7681" stroke-width="1.25"/>
+<text x="698.0" y="120" text-anchor="middle" font-size="17" font-weight="600" fill="#e6edf3">Kafka</text>
+<text x="698.0" y="142" text-anchor="middle" font-size="13.5" fill="#9198a1">topics</text>
+<path d="M590 124.0H615" stroke="#6e7681" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="808" y="88" width="160" height="72" rx="10" fill="#0d1117" stroke="#6e7681" stroke-width="1.25"/>
+<text x="888.0" y="120" text-anchor="middle" font-size="17" font-weight="600" fill="#e6edf3">Services</text>
+<text x="888.0" y="142" text-anchor="middle" font-size="13.5" fill="#9198a1">reshape, store, serve</text>
+<path d="M780 124.0H805" stroke="#6e7681" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="998" y="88" width="160" height="72" rx="10" fill="#0d1117" stroke="#6e7681" stroke-width="1.25"/>
+<text x="1078.0" y="120" text-anchor="middle" font-size="17" font-weight="600" fill="#e6edf3">Apps and APIs</text>
+<text x="1078.0" y="142" text-anchor="middle" font-size="13.5" fill="#9198a1">what people see</text>
+<path d="M970 124.0H995" stroke="#6e7681" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="24" y="232" width="1152" height="344" rx="14" fill="none" stroke="#3fb9a8" stroke-width="1.5"/>
+<text x="48" y="264" font-size="15" font-weight="600" fill="#3fb9a8" letter-spacing=".04em">HOPWAKE, BESIDE IT</text>
+<rect x="238" y="290" width="290" height="76" rx="10" fill="#10302c" stroke="#3fb9a8" stroke-width="1.5"/>
+<text x="383.0" y="322" text-anchor="middle" font-size="17" font-weight="600" fill="#e6edf3">Tap, read-only</text>
+<text x="383.0" y="344" text-anchor="middle" font-size="13.5" fill="#9198a1">subscribes like any reader</text>
+<rect x="618" y="290" width="290" height="76" rx="10" fill="#2a2140" stroke="#b392f0" stroke-width="1.5"/>
+<text x="763.0" y="322" text-anchor="middle" font-size="17" font-weight="600" fill="#e6edf3">Hooks</text>
+<text x="763.0" y="344" text-anchor="middle" font-size="13.5" fill="#9198a1">in services, and on devices</text>
+<path d="M318.0 164V286" stroke="#3fb9a8" stroke-width="1.5" stroke-dasharray="5 4" marker-start="url(#tarrow)"/>
+<path d="M698.0 164V286" stroke="#3fb9a8" stroke-width="1.5" stroke-dasharray="5 4" marker-start="url(#tarrow)"/>
+<text x="328.0" y="216" font-size="13" fill="#3fb9a8">reads</text>
+<text x="708.0" y="216" font-size="13" fill="#3fb9a8">reads</text>
+<path d="M888.0 164V286" stroke="#b392f0" stroke-width="1.5" stroke-dasharray="5 4" marker-start="url(#harrow)"/>
+<text x="898.0" y="216" font-size="13" fill="#b392f0">marks</text>
+<rect x="238" y="420" width="220" height="76" rx="10" fill="#0d1117" stroke="#6e7681" stroke-width="1.25"/>
+<text x="348.0" y="452" text-anchor="middle" font-size="17" font-weight="600" fill="#e6edf3">OpenTelemetry Collector</text>
+<text x="348.0" y="474" text-anchor="middle" font-size="13.5" fill="#9198a1">hop events as spans</text>
+<rect x="498" y="420" width="220" height="76" rx="10" fill="#0d1117" stroke="#6e7681" stroke-width="1.25"/>
+<text x="608.0" y="452" text-anchor="middle" font-size="17" font-weight="600" fill="#e6edf3">ClickHouse</text>
+<text x="608.0" y="474" text-anchor="middle" font-size="13.5" fill="#9198a1">ordered by device and time</text>
+<rect x="758" y="420" width="220" height="76" rx="10" fill="#10302c" stroke="#3fb9a8" stroke-width="1.5"/>
+<text x="868.0" y="452" text-anchor="middle" font-size="17" font-weight="600" fill="#e6edf3">Journey service</text>
+<text x="868.0" y="474" text-anchor="middle" font-size="13.5" fill="#9198a1">judges every device</text>
+<path d="M461 458H495" stroke="#6e7681" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M721 458H755" stroke="#6e7681" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M383.0 369V417" stroke="#3fb9a8" stroke-width="1.5" marker-end="url(#tarrow)"/>
+<path d="M763.0 369V394H438V417" stroke="#b392f0" stroke-width="1.5" fill="none" marker-end="url(#harrow)"/>
+<text x="373.0" y="408" text-anchor="end" font-size="13" fill="#9198a1">hop events</text>
+<rect x="48" y="520" width="1104" height="40" rx="8" fill="#3a1717" stroke="#f85149" stroke-width="1"/>
+<text x="64" y="546" font-size="14.5" fill="#e6edf3"><tspan font-weight="600" fill="#f85149">SN00000043:</tspan> readings stop at measurements-service. They could not be read: a required field is missing.</text>
+<path d="M868 499V517" stroke="#3fb9a8" stroke-width="1.5" marker-end="url(#aarrow)"/>
+<text x="858" y="510" text-anchor="end" font-size="13" fill="#3fb9a8">per device, where and why</text>
+<rect x="1010" y="420" width="142" height="76" rx="10" fill="#0d1117" stroke="#6e7681" stroke-width="1.25"/>
+<text x="1081" y="452" text-anchor="middle" font-size="17" font-weight="600" fill="#e6edf3">Alerts</text>
+<text x="1081" y="474" text-anchor="middle" font-size="13.5" fill="#9198a1">to your team</text>
+<path d="M981 458H1007" stroke="#6e7681" stroke-width="1.5" marker-end="url(#arrow)"/>
+</g></svg>
