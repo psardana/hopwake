@@ -24,11 +24,19 @@ bold() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 step() { bold "── $*"; }
 wait_key() { if [ "$PAUSE" = 1 ]; then read -r -p "Press Enter to continue… " _; fi; }
 get() { curl -s -H "Authorization: Bearer $TOKEN" "$API$1"; }
-state() { get /api/fleet | python3 -c "import json,sys; print({x['device']: x['state'] for x in json.load(sys.stdin)['devices']}.get('$1', ''))"; }
-until_state() { # until_state <device> <state> [seconds]
+# The planted faults start a fixed time after the scenario does; a state
+# read before then can be a pipeline still starting.
+past() { # past <seconds since the scenario started>
+  local left=$(( $1 - (SECONDS - started) ))
+  [ "$left" -le 0 ] || { echo "  (letting the planted faults begin: ${left}s)"; sleep "$left"; }
+}
+until_verdict() { # until_verdict <device> <route or ""> <python condition on v> [seconds]
   local i
-  for i in $(seq 1 $(( ${3:-300} / 5 ))); do [ "$(state "$1")" = "$2" ] && return 0; sleep 5; done
-  echo "  ($1 is not $2 yet)"
+  for i in $(seq 1 $(( ${4:-300} / 5 ))); do
+    get "/api/devices/$1${2:+?route=$2}" | python3 -c "import json,sys; v=json.load(sys.stdin)['verdict']; sys.exit(0 if ($3) else 1)" 2>/dev/null && return 0
+    sleep 5
+  done
+  echo "  ($1 did not get there in time)"
 }
 verdict() { # verdict <device> [route]
   get "/api/devices/$1${2:+?route=$2}" | python3 -c "import json,sys; v=json.load(sys.stdin)['verdict']; print('  %-8s %s' % (v['state'], v['sentence']))"
@@ -55,6 +63,7 @@ scenario_up() { # scenario_up <scenario> [VAR=value ...]
   local s=$1; shift
   env HOPWAKE_OTLP_ENDPOINT=http://collector:4318 HOPWAKE_API=http://journey:8090 "$@" \
     docker compose -f "reference/$s/compose.yaml" up -d --build >/dev/null 2>&1
+  started=$SECONDS
 }
 
 step "1. Nine guides, each from a real run, checked in CI"
@@ -74,7 +83,8 @@ echo "encrypted payload, and learns which network address is which sensor from C
 down lorawan
 scenario_up lorawan FAULT_AFTER=45s
 hopwake_up lorawan
-until_state 70b3d57ed0000007 stopped 240
+past 100
+until_verdict 70b3d57ed0000007 "" "v['state'] == 'stopped'" 240
 echo "A healthy sensor, and one whose frames ChirpStack refuses (a wrong session key):"
 verdict 70b3d57ed0000001
 verdict 70b3d57ed0000007
@@ -87,14 +97,16 @@ wait_key
 
 step "3. Edge gateways that store and forward"
 echo "Three gateways mark what they do with each reading. gw-2 loses its uplink for a minute;"
-echo "the broker refuses gw-3's readings, so it keeps them. Both keep at most 100 readings."
+echo "the broker refuses gw-3's readings, so it keeps them. Here each keeps at most 30 readings."
 down edge
-scenario_up edge FAULT_AFTER=30s OUTAGE=1m
+scenario_up edge FAULT_AFTER=30s OUTAGE=1m BUFFER=30
 hopwake_up edge
-until_state sensor-09 held 180
+past 75
+until_verdict sensor-09 "" "v['state'] == 'held'" 180
 echo "While gw-3 keeps them, its sensors' readings are held, not lost:"
 verdict sensor-09
-until_state sensor-05 ok 240
+past 120
+until_verdict sensor-05 "" "v['state'] == 'ok' and v.get('late', 0) > 0" 240
 echo "gw-2 is back and sent what it kept: late readings, told apart from those it had to drop:"
 verdict sensor-05
 fleet | head -6
@@ -107,7 +119,8 @@ echo "the sink's committed offset passes it. dev-07 leaves out a field its schem
 down sinks
 scenario_up sinks FAULT_AFTER=60s
 hopwake_up sinks
-until_state dev-07 stopped 360
+past 130
+until_verdict dev-07 database "v['state'] == 'stopped'" 360
 echo "One channel per sink: Connect's sinks refuse dev-07's readings, with Connect's reason; Flink takes them:"
 for r in database archive averages; do printf '  %-9s' "$r"; verdict dev-07 "$r" | sed 's/^  //'; done
 verdict dev-01 database

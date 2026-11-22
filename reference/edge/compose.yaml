@@ -34,7 +34,7 @@ services:
       OUTAGE: ${OUTAGE:-3m}
       OUTAGE_GATEWAYS: gw-2
       REFUSED_GATEWAYS: gw-3
-      BUFFER: "100"
+      BUFFER: ${BUFFER:-100}
     depends_on: [mosquitto]
 
   store:
