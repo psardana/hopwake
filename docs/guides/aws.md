@@ -21,22 +21,10 @@ Managed clouds are where a reading most often disappears without a trace: a rule
 
 ## The pipeline
 
-```mermaid
-flowchart LR
-  accTitle: The AWS IoT Core pipeline and where Hopwake watches it
-  accDescr: Devices publish to IoT Core over TLS; a rule writes readings to a Kinesis stream; a function reads the stream and stores them. The tap subscribes to IoT Core with a read-only certificate and reads Kinesis with a read-only role; the function marks what it stored with a hook.
-  D[Devices<br/>dev-00000 … dev-00009] -->|MQTT over TLS| I[(AWS IoT Core<br/>plant/+/+/telemetry)]
-  I --> R[IoT Core rule<br/>hopwake_telemetry]
-  R --> K[(Kinesis<br/>hopwake-telemetry)]
-  K --> F[function<br/>store]
-  F --> DB[(readings-db)]
-  DB --> API[readings API]
-  API --> DSH[dashboard]
-  DSH --> V([viewers])
-  HK{{Hopwake hooks}} -. mark .-> F & API & DSH
-  T{{Hopwake tap}} -. subscribes, read-only certificate .-> I
-  T -. reads, read-only role .-> K
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/aws-pipeline-dark.svg">
+  <img alt="Devices publish to IoT Core over TLS; a rule writes readings to a Kinesis stream; a function reads the stream and stores them. The tap subscribes to IoT Core with a read-only certificate and reads Kinesis with a read-only role; the function marks what it stored with a hook." src="img/aws-pipeline-light.svg" width="900">
+</picture>
 
 The devices, the function, the readings API, the dashboard and Hopwake run on your machine; IoT Core, the rule and the stream are real.
 
@@ -48,6 +36,8 @@ The devices, the function, the readings API, the dashboard and Hopwake run on yo
 **What it creates:** a Kinesis stream with 2 provisioned shards, one IoT Core rule, two IAM roles (the rule's, which may write the stream, and a read-only one for the tap and the function), and two certificates with policies (the devices', which may publish, and the tap's, which may only subscribe and receive). A run of about 30 minutes costs a few cents, mostly the stream's shard hours.
 
 ## Run it
+
+To try the same shape on your machine first, with no cloud account, run `scripts/try.sh aws`: a stand-in for AWS IoT Core with the same faults.
 
 Create the cloud side:
 

@@ -138,7 +138,7 @@ func TestStopAtNamedService(t *testing.T) {
 	var js []Journey
 	for i := 0; i < 5; i++ {
 		at := now.Add(-time.Duration(30+i) * time.Second)
-		js = append(js, Journey{ID: string(rune('a' + i)), First: at, Hops: []HopTime{{"mqtt", at}}})
+		js = append(js, Journey{ID: string(rune('a' + i)), First: at, Hops: []HopTime{{Hop: "mqtt", At: at}}})
 	}
 	v := Decide("d", route, js, now, 15*time.Second, nil)
 	v.At("d", "bridge")

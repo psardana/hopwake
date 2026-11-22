@@ -87,6 +87,9 @@ services:
       # default is the test token in access.dev.yaml.
       TAP_TOKEN: ${TAP_TOKEN:-hopwake-dev-tap}
       TAP_SAMPLE: ${TAP_SAMPLE:-1}
+      # A group source's verify names the variable holding its store's
+      # read-only connection string; the sinks scenario's is this one.
+      HOPWAKE_VERIFY_POSTGRES: ${HOPWAKE_VERIFY_POSTGRES:-}
       # Kinesis sources: the region, a local stand-in's endpoint, and read-only
       # AWS credentials the usual way.
       TAP_KINESIS_REGION: ${TAP_KINESIS_REGION:-}

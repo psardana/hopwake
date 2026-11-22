@@ -23,6 +23,8 @@ that on a broker and cluster that are locked down.
 | Kafka client certificate and key (PEM), for clusters that authenticate by TLS, such as Strimzi users of type `tls` | `-kafka-cert`, `-kafka-key` | `TAP_KAFKA_CERT`, `TAP_KAFKA_KEY` |
 | Kafka consumer group; `none` reads without one | `-group` | `TAP_GROUP` |
 | Send hop events for one reading in N (counters always cover all) | `-sample` | `TAP_SAMPLE` |
+| MQTT messages the tap may hold before it drops them, counted as its own misses (default 20,000) | `-mqtt-queue` | `TAP_MQTT_QUEUE` |
+| Records per Kafka partition kept for consumer-group hops (default 200,000, about 27 MB a partition); a group further behind is counted as the tap's own misses, never as the sink's losses | `-group-keep` | `TAP_GROUP_KEEP` |
 | Event hub over AMQP for an `eventhub` source (Azure IoT Hub's built-in endpoint): its connection string with `EntityPath` | | `TAP_EVENTHUB` |
 | Consumer group on that event hub | | `TAP_EVENTHUB_GROUP` |
 | Token for the journey service's watch list and aliases ([access.md](access.md)) | | `TAP_TOKEN` |

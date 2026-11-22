@@ -10,8 +10,11 @@
 #   HOPWAKE_RULES=../reference/sinks/rules.yaml HOPWAKE_FLEET=../reference/sinks/fleet.txt \
 #     HOPWAKE_NETWORK=hopwake-sinks_default docker compose -f deploy/compose.yaml up -d --build
 #
-# Fault, from FAULT_AFTER (default 120s) on:
+# Faults, from FAULT_AFTER (default 120s) on:
 #   dev-07  leaves its temperature out, which its schema says is required
+#   dev-08  its records carry an "archived" header; a routing transform in the
+#           JDBC sink writes them to another table, so the sink commits them
+#           but the readings table never has them (the tap checks the table)
 name: hopwake-sinks
 
 services:
@@ -53,12 +56,15 @@ services:
       SIM_KAFKA: kafka:29092
       FAULT_AFTER: ${FAULT_AFTER:-120s}
       MISSING_DEVICES: dev-07
+      ARCHIVE_DEVICES: dev-08
     depends_on:
       kafka-topics: {condition: service_completed_successfully}
 
   warehouse-db:
     image: postgres:17
     environment: {POSTGRES_USER: warehouse, POSTGRES_PASSWORD: warehouse, POSTGRES_DB: warehouse}
+    volumes:
+      - ./warehouse-read.sql:/docker-entrypoint-initdb.d/warehouse-read.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U warehouse -d warehouse"]
       interval: 5s

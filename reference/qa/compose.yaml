@@ -117,9 +117,25 @@ services:
         done
         # Only for taps that split partitions in a group (TAP_GROUP=hopwake-tap):
         /opt/kafka/bin/kafka-acls.sh $$B --add --allow-principal User:hopwake-tap --operation Read --group hopwake-tap
+        # Following a sink's consumer group (--sinks) needs only describe on it.
+        /opt/kafka/bin/kafka-acls.sh $$B --add --allow-principal User:hopwake-tap --operation Describe --group qa-sink
     depends_on:
       kafka:
         condition: service_healthy
+
+  # --sinks: a consumer group standing in for a sink, reading the raw topic
+  # and committing every second; the tap follows it by its commits.
+  sink-group:
+    image: apache/kafka:4.0.0
+    profiles: [sinks]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        exec /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:29092 --topic telemetry.raw --group qa-sink \
+          --consumer-property auto.commit.interval.ms=1000 > /dev/null
+    depends_on:
+      kafka-setup:
+        condition: service_completed_successfully
 
   bridge:
     <<: *go

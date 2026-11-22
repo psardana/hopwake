@@ -128,7 +128,8 @@ func main() {
 	kinesisEndpoint := flag.String("kinesis-endpoint", env("TAP_KINESIS_ENDPOINT", ""), "Kinesis endpoint URL, for a local stand-in; empty uses AWS's")
 	group := flag.String("group", env("TAP_GROUP", "hopwake-tap"), `Kafka consumer group of the tap; "none" reads without one, needing only read rights`)
 	every := flag.Duration("health-every", 5*time.Second, "how often the tap reports its own health per hop")
-	queue := flag.Int("mqtt-queue", 20000, "MQTT messages the tap may hold before it drops and counts them")
+	queue := flag.Int("mqtt-queue", int(envUint("TAP_MQTT_QUEUE", 20000)), "MQTT messages the tap may hold before it drops and counts them")
+	groupKeep := flag.Int("group-keep", int(envUint("TAP_GROUP_KEEP", 200000)), "records per Kafka partition the tap keeps for consumer-group hops; a group further behind than this is counted as the tap's own misses")
 	sample := flag.Uint64("sample", envUint("TAP_SAMPLE", 1), "send hop events for one reading in N (counters always cover all); watched devices, rejections and schema breaks are always sent")
 	countsEvery := flag.Duration("counts-every", 5*time.Second, "how often the tap sends per-device counters")
 	control := flag.String("control", env("TAP_CONTROL", ""), "journey service URL to read the watch list from; empty captures no payloads")
@@ -235,7 +236,21 @@ func main() {
 	}
 	var groups *groupFollower
 	if len(groupTopics) > 0 {
-		groups = newGroupFollower(groupTopics, groupKeep)
+		groups = newGroupFollower(groupTopics, *groupKeep)
+	}
+	// Sinks whose store the tap checks before believing their commits.
+	verifiers := map[string]*verifier{}
+	for _, s := range rules.Sources {
+		if s.Kind == "group" && s.Verify != nil {
+			v, err := newVerifier(ctx, s.HopName(), s.Verify)
+			if err != nil {
+				log.Printf("%s: not checking the store: %v", s.HopName(), err)
+				continue
+			}
+			defer v.pool.Close()
+			verifiers[s.HopName()] = v
+			log.Printf("%s: checking the store before believing the sink's commits", s.HopName())
+		}
 	}
 
 	observe := func(kind, topic string, payload []byte, header func(string) string, recordKey []byte, delay time.Duration, at *recordAt) {
@@ -518,7 +533,7 @@ func main() {
 		}
 	}
 
-	var mqttUp, kafkaUp, kinesisUp, eventHubUp, groupUp atomic.Bool
+	var mqttUp, kafkaUp, kinesisUp, eventHubUp, groupUp, trimLogged atomic.Bool
 	mqttDown := map[string]bool{} // hops whose connection dropped during the interval
 	var downMu sync.Mutex
 	markDown := func(hops []string) {
@@ -709,6 +724,14 @@ func main() {
 			log.Printf("the rules follow consumer groups, but the tap reads no Kafka; they are not followed")
 		} else {
 			log.Printf("kafka: following consumer groups %s by their committed offsets", strings.Join(slices.Sorted(maps.Keys(groupTopics)), ", "))
+			emit := func(r reached, at time.Time, written bool) {
+				e := hop.Event{JourneyID: r.jid, Tenant: rules.Tenant, Device: r.device, Seq: r.seq, Hop: r.hop,
+					System: "kafka", Destination: r.topic, Op: hop.OpReceive, Correlation: r.corr, At: at, MessageType: r.msgType}
+				if !written {
+					e.Hop, e.Op, e.Reason = journey.UnwrittenHop(r.hop), hop.OpDrop, "committed, but the store has no row for it"
+				}
+				hl.saw(r.hop, 0, rec.Record(ctx, e) == nil)
+			}
 			go followGroups(ctx, groups, kafkaClient, 2*time.Second, &groupUp, func(r reached) {
 				now := time.Now()
 				ctr.add(r.hop, r.device, false)
@@ -716,9 +739,19 @@ func main() {
 					hl.saw(r.hop, 0, true)
 					return
 				}
-				err := rec.Record(ctx, hop.Event{JourneyID: r.jid, Tenant: rules.Tenant, Device: r.device, Seq: r.seq, Hop: r.hop,
-					System: "kafka", Destination: r.topic, Op: hop.OpReceive, Correlation: r.corr, At: now, MessageType: r.msgType})
-				hl.saw(r.hop, 0, err == nil)
+				if v := verifiers[r.hop]; v != nil && v.check(ctx, r.device, r.seq, func(found bool) { emit(r, now, found) }) {
+					return
+				}
+				emit(r, now, true)
+			}, func(groupHop string, n int64) {
+				// The group lags further than the tap keeps records: those
+				// readings are the tap's own misses, not the sink's losses.
+				for range n {
+					hl.miss(groupHop)
+				}
+				if trimLogged.CompareAndSwap(false, true) {
+					log.Printf("%s: the group is more than %d records behind the tap; set TAP_GROUP_KEEP higher to follow it", groupHop, *groupKeep)
+				}
 			})
 		}
 	}

@@ -1443,14 +1443,18 @@ func (s *server) judge(device string, rt journey.TypedRoute, js []verdict.Journe
 	for _, h := range rt.Hops() {
 		onRoute[h] = true
 	}
-	rejects := map[string]string{}
-	for _, dl := range s.rules.DeadLetters() {
-		rejects[dl.HopName()] = dl.Rejects
-	}
+	rejects := s.rules.Rejecting()
 	js = append([]verdict.Journey(nil), js...)
 	for k := range js {
-		if r, ok := rejects[js[k].RejectedAt]; ok && !onRoute[r] {
-			js[k].Reason = ""
+		if len(js[k].Rejections) == 0 {
+			continue
+		}
+		js[k].Reason, js[k].RejectedAt = "", ""
+		for _, r := range js[k].Rejections {
+			if target, dl := rejects[r.Hop]; !dl || onRoute[target] {
+				js[k].Reason, js[k].RejectedAt = r.Reason, r.Hop
+				break
+			}
 		}
 	}
 	// A device that marks its own sends is judged from the device.
@@ -1585,8 +1589,8 @@ func (s *server) quick(device string, rt journey.TypedRoute, seen map[string]tim
 	if next != "" {
 		fd.StoppedAt = viaOf(rt)[next]
 		if state == verdict.Stopped {
-			for _, dl := range s.rules.DeadLetters() {
-				if t, ok := seen[dl.HopName()]; ok && dl.Rejects == next && !t.Before(seen[hops[0]].Add(-s.grace)) {
+			for refuser, target := range s.rules.Rejecting() {
+				if t, ok := seen[refuser]; ok && target == next && !t.Before(seen[hops[0]].Add(-s.grace)) {
 					fd.Rejected = true
 				}
 			}

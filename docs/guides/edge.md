@@ -21,24 +21,10 @@ Readings that wait at the edge and arrive minutes later are normal for such a pi
 
 ## The pipeline
 
-```mermaid
-flowchart LR
-  accTitle: Edge gateways that store and forward, and where Hopwake watches them
-  accDescr: Sensors on three sites report to their edge gateway; each gateway forwards readings to a central MQTT broker, keeping them in a buffer while it cannot, and publishes device marks saying what it did with each reading. A store keeps the latest readings, a readings API serves them, a dashboard shows them. The tap reads the readings and the marks; hooks mark the store, the API and the dashboard.
-  S1[Sensors 01–04] --> G1[gw-1]
-  S2[Sensors 05–08] --> G2[gw-2]
-  S3[Sensors 09–12] --> G3[gw-3]
-  G1 & G2 & G3 -->|readings| M[(Central broker<br/>sites/+/up)]
-  G1 & G2 & G3 -.->|marks| MK[(sites/+/marks/+)]
-  M --> ST[store]
-  ST --> DB[(readings-db)]
-  DB --> API[readings API]
-  API --> DSH[dashboard]
-  DSH --> V([viewers])
-  HK{{Hopwake hooks}} -. mark .-> ST & API & DSH
-  T{{Hopwake tap}} -. reads .-> M
-  T -. reads .-> MK
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/edge-pipeline-dark.svg">
+  <img alt="Sensors on three sites report to their edge gateway; each gateway forwards readings to a central MQTT broker, keeping them in a buffer while it cannot, and publishes device marks saying what it did with each reading. A store keeps the latest readings, a readings API serves them, a dashboard shows them. The tap reads the readings and the marks; hooks mark the store, the API and the dashboard." src="img/edge-pipeline-light.svg" width="900">
+</picture>
 
 ## Before you begin
 
@@ -46,6 +32,8 @@ flowchart LR
 - The repository cloned; commands run from its root.
 
 ## Start the pipeline and Hopwake
+
+`scripts/try.sh edge` does all of this in one go, with the faults a minute in, and prints what Hopwake finds. Step by step:
 
 ```bash
 HOPWAKE_OTLP_ENDPOINT=http://collector:4318 HOPWAKE_API=http://journey:8090 \

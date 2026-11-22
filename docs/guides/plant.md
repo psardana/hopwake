@@ -22,25 +22,10 @@ In this guide we follow **one real reading** through every hop, see how Hopwake 
 
 ## The pipeline
 
-```mermaid
-flowchart LR
-  accTitle: The plant telemetry pipeline and where Hopwake watches it
-  accDescr: Sensors publish JSON over MQTT; a bridge forwards to Kafka; a normaliser converts units; an aggregator computes per-site medians; a recorder stores readings in Postgres; an API serves them. Taps read MQTT and Kafka; the recorder and the API mark their hops with hooks; the normaliser sends its own spans.
-  S[Sensor<br/>dev-00001] -->|MQTT 3.1.1, JSON| M[(Broker<br/>plant/+/+/telemetry)]
-  M --> B[bridge<br/>Go]
-  B --> K1[(Kafka<br/>telemetry.raw)]
-  K1 --> N[normaliser<br/>Python]
-  N --> K2[(Kafka<br/>telemetry.normalized)]
-  K2 --> R[recorder<br/>Go]
-  R --> P[(Postgres)]
-  P --> API[API<br/>TypeScript]
-  K2 --> AG[aggregator<br/>Java]
-  AG --> K3[(Kafka<br/>telemetry.site_minute)]
-  T{{Hopwake tap}} -. reads .-> M
-  T -. reads .-> K1
-  T -. reads .-> K2
-  T -. reads .-> K3
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/plant-pipeline-dark.svg">
+  <img alt="Sensors publish JSON over MQTT; a bridge forwards to Kafka; a normaliser converts units; an aggregator computes per-site medians; a recorder stores readings in Postgres; an API serves them. Taps read MQTT and Kafka; the recorder and the API mark their hops with hooks; the normaliser sends its own spans." src="img/plant-pipeline-light.svg" width="900">
+</picture>
 
 The tap reads MQTT and Kafka read-only. The recorder and the API mark their hops with Hopwake's hooks, because no tap can see a database write or an HTTP response. The normaliser already traces itself with OpenTelemetry, so Hopwake reads its spans as a hop of their own.
 
@@ -50,6 +35,8 @@ The tap reads MQTT and Kafka read-only. The recorder and the API mark their hops
 - The repository cloned; commands run from its root.
 
 ## Start the pipeline and Hopwake
+
+`scripts/try.sh plant` does all of this in one go, with the faults a minute in, and prints what Hopwake finds. Step by step:
 
 Start 48 sensors (the fleet list expects 50, so two never report), with four faults planted:
 

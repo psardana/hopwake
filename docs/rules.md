@@ -120,6 +120,15 @@ Where no hook fits, such as a Kafka Connect sink or a Flink job, a sink can stil
 - The first offsets the tap sees only set where it starts; what a group did before the tap read along is not known.
 - A sink that sends what it cannot take to a dead-letter topic moves its offset past it all the same. Add the dead-letter topic as a `dead-letter` source that `rejects: group:<id>`: a reading it names does not count as having reached the sink, and its reason is the dead letter's. Kafka Connect puts the error in `__connect.errors.exception.message` with `errors.deadletterqueue.context.headers.enable`.
 - Sinks that read the same topic side by side belong on routes of their own, one channel per sink, so one that stops is not hidden behind the others.
+- A commit says the sink is done with a record, not that the row exists. Where that matters, `verify` checks the sink's store, Postgres for now, before Hopwake believes the commit:
+
+  ```yaml
+    verify:
+      postgres_env: HOPWAKE_VERIFY_POSTGRES   # the variable holding a read-only connection string
+      query: SELECT 1 FROM readings WHERE device = $1 AND seq = $2
+  ```
+
+  The query gets the device (`$1`) and the sequence number (`$2`) and returns a row when the reading is there. The tap asks up to three times, five seconds apart; a reading still missing is refused at the sink with *committed, but the store has no row for it*, recorded at the hop `group:<id>#unwritten`, beside the group's hop the way a dead-letter topic is. A store the tap cannot ask is not held against the sink: the commit is believed, and the tap logs it once.
 - `reference/sinks` runs Kafka Connect's JDBC and S3 sinks and a Flink job; [the sinks guide](guides/sinks.md) follows one reading into all three.
 
 ## Kinesis sources

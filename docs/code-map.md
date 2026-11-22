@@ -22,6 +22,8 @@ Where things are in the repository, for contributors. For how the parts fit toge
 | `cmd/journeyprobe/` | A small prototype that compares two hops in memory, kept as the simplest example of a journey |
 | `deploy/` | Hopwake's own stack: tap, OpenTelemetry Collector, ClickHouse, journey service |
 | `deploy/azure/` | An example deployment on Azure, started when in use: Bicep, the VM's stacks and `scripts/azure-live.sh` (its README) |
+| `scripts/try.sh` | Starts any reference pipeline on this machine with its faults planted, and Hopwake beside it; the quickstart |
+| `scripts/diagrams.py` | Draws every diagram in the docs (each guide's pipeline, the README's picture, How it works), light and dark, in one style |
 | `reference/` | A self-contained IoT pipeline with a simulated fleet, used to develop and test Hopwake |
 | `reference/qa/` | A broker and cluster locked down like a production one, to check the tap needs only read rights and to measure it (`scripts/qa-tap.sh`, also with Protobuf: `--protobuf reference/qa/protobuf`, and over mutual TLS: `--mtls`) |
 | `reference/azure/` | A pipeline shaped like Azure IoT Hub routing to Event Hubs: devices on IoT Hub's MQTT topics, a route (`reference/hubroute`) onto the Event Hubs emulator with IoT Hub's system properties, and a Function-like consumer (`reference/ehstore`) that marks what it stores. `scripts/cloud-azure.sh` runs it once on real Azure |

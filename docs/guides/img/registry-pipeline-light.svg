@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 564" width="1200" height="564" role="img" aria-label="Records framed with a schema ID; the tap decodes them with the registry, read-only">
+<title>Records framed with a schema ID; the tap decodes them with the registry, read-only</title>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8c959f"/></marker>
+<marker id="tarrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0d7a6f"/></marker>
+<marker id="harrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8250df"/></marker>
+<marker id="aarrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0d7a6f"/></marker>
+<marker id="garrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#b35900"/></marker>
+<marker id="carrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#9a6700"/></marker>
+</defs>
+<rect width="1200" height="564" fill="#ffffff"/>
+<g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif">
+<text x="32" y="34" font-size="16" font-weight="600" fill="#1f2328">Records framed with a schema ID; the tap decodes them with the registry, read-only</text>
+<path d="M244.2 96.0H273.2" fill="none" stroke="#8c959f" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<path d="M145.6 130V220.0H273.2" fill="none" stroke="#8c959f" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<path d="M471.4 96.0H500.4" fill="none" stroke="#8c959f" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<path d="M471.4 220.0H486.4V112.0H500.4" fill="none" stroke="#8c959f" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<path d="M698.5999999999999 96.0H727.5999999999999" fill="none" stroke="#8c959f" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<path d="M698.5999999999999 112.0H713.5999999999999V220.0H727.5999999999999" fill="none" stroke="#8c959f" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<path d="M600.0 130V309" fill="none" stroke="#8c959f" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<path d="M698.5999999999999 344.0H727.5999999999999" fill="none" stroke="#8c959f" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<path d="M925.8 344.0H954.8" fill="none" stroke="#8c959f" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<rect x="49.0" y="64" width="193.2" height="64" rx="10" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="145.6" y="94" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2328">Devices</text>
+<text x="145.6" y="113" text-anchor="middle" font-size="12" fill="#59636e">dev-01 … dev-10</text>
+<rect x="276.2" y="64" width="193.2" height="64" rx="4" fill="#f6f8fa" stroke="#8c959f" stroke-width="1.25"/>
+<path d="M276.2 72H469.4" stroke="#8c959f" stroke-width="1"/>
+<text x="372.79999999999995" y="94" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2328">Kafka</text>
+<text x="372.79999999999995" y="113" text-anchor="middle" font-size="12" fill="#59636e">readings.avro</text>
+<circle cx="278.2" cy="63" r="11" fill="#0d7a6f"/>
+<text x="278.2" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">1</text>
+<circle cx="467.4" cy="63" r="11" fill="#fff1f0" stroke="#cf222e" stroke-width="1.5"/>
+<text x="467.4" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#cf222e">C</text>
+<rect x="276.2" y="188" width="193.2" height="64" rx="4" fill="#f6f8fa" stroke="#8c959f" stroke-width="1.25"/>
+<path d="M276.2 196H469.4" stroke="#8c959f" stroke-width="1"/>
+<text x="372.79999999999995" y="218" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2328">Kafka</text>
+<text x="372.79999999999995" y="237" text-anchor="middle" font-size="12" fill="#59636e">readings.proto</text>
+<circle cx="278.2" cy="187" r="11" fill="#0d7a6f"/>
+<rect x="503.4" y="64" width="193.2" height="64" rx="10" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="600.0" y="94" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2328">store</text>
+<text x="600.0" y="113" text-anchor="middle" font-size="12" fill="#59636e">decodes, refuses</text>
+<circle cx="694.5999999999999" cy="63" r="11" fill="#fff1f0" stroke="#cf222e" stroke-width="1.5"/>
+<text x="694.5999999999999" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#cf222e">A</text>
+<circle cx="670.5999999999999" cy="63" r="11" fill="#fff1f0" stroke="#cf222e" stroke-width="1.5"/>
+<text x="670.5999999999999" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#cf222e">B</text>
+<rect x="730.5999999999999" y="64" width="193.2" height="64" rx="4" fill="#f6f8fa" stroke="#8c959f" stroke-width="1.25"/>
+<path d="M730.5999999999999 72H923.8" stroke="#8c959f" stroke-width="1"/>
+<text x="827.1999999999999" y="94" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2328">Kafka</text>
+<text x="827.1999999999999" y="113" text-anchor="middle" font-size="12" fill="#59636e">readings.stored</text>
+<circle cx="732.5999999999999" cy="63" r="11" fill="#0d7a6f"/>
+<text x="732.5999999999999" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">2</text>
+<rect x="730.5999999999999" y="188" width="193.2" height="64" rx="4" fill="#f6f8fa" stroke="#8c959f" stroke-width="1.25"/>
+<path d="M730.5999999999999 196H923.8" stroke="#8c959f" stroke-width="1"/>
+<text x="827.1999999999999" y="218" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2328">Kafka</text>
+<text x="827.1999999999999" y="237" text-anchor="middle" font-size="12" fill="#59636e">readings.rejected</text>
+<circle cx="732.5999999999999" cy="187" r="11" fill="#0d7a6f"/>
+<rect x="503.4" y="312" width="193.2" height="64" rx="18" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="600.0" y="342" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2328">readings-db</text>
+<text x="600.0" y="361" text-anchor="middle" font-size="12" fill="#59636e">latest reading</text>
+<rect x="730.5999999999999" y="312" width="193.2" height="64" rx="10" fill="#ffffff" stroke="#8c959f" stroke-width="1.25" stroke-dasharray="5 4"/>
+<text x="827.1999999999999" y="342" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2328">readings API</text>
+<text x="827.1999999999999" y="361" text-anchor="middle" font-size="12" fill="#59636e">Go</text>
+<circle cx="732.5999999999999" cy="311" r="11" fill="#8250df"/>
+<text x="732.5999999999999" y="315" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">3</text>
+<rect x="957.8" y="312" width="193.2" height="64" rx="10" fill="#ffffff" stroke="#8c959f" stroke-width="1.25" stroke-dasharray="5 4"/>
+<text x="1054.3999999999999" y="342" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2328">dashboard</text>
+<text x="1054.3999999999999" y="361" text-anchor="middle" font-size="12" fill="#59636e">Go</text>
+<circle cx="959.8" cy="311" r="11" fill="#8250df"/>
+<text x="959.8" y="315" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">4</text>
+<rect x="49.0" y="312" width="193.2" height="64" rx="18" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="145.6" y="342" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2328">Schema Registry</text>
+<text x="145.6" y="361" text-anchor="middle" font-size="12" fill="#59636e">the tap reads schemas</text>
+<circle cx="41" cy="451" r="7" fill="#0d7a6f"/>
+<text x="54" y="456" font-size="13" fill="#59636e">the tap reads it</text>
+<circle cx="188.6" cy="451" r="7" fill="#8250df"/>
+<text x="201.6" y="456" font-size="13" fill="#59636e">a hook marks it</text>
+<rect x="320.1" y="444" width="22" height="14" rx="3" fill="none" stroke="#8c959f" stroke-dasharray="4 3"/>
+<text x="350.1" y="456" font-size="13" fill="#59636e">on demand</text>
+<circle cx="41" cy="478" r="9" fill="#fff1f0" stroke="#cf222e" stroke-width="1.25"/>
+<text x="41" y="482" text-anchor="middle" font-size="11" font-weight="700" fill="#cf222e">A</text>
+<text x="58" y="482" font-size="13.5" fill="#1f2328">dev-03: the store drops its readings</text>
+<circle cx="41" cy="502" r="9" fill="#fff1f0" stroke="#cf222e" stroke-width="1.25"/>
+<text x="41" y="506" text-anchor="middle" font-size="11" font-weight="700" fill="#cf222e">B</text>
+<text x="58" y="506" font-size="13.5" fill="#1f2328">dev-04: the store refuses them, with a reason</text>
+<circle cx="41" cy="526" r="9" fill="#fff1f0" stroke="#cf222e" stroke-width="1.25"/>
+<text x="41" y="530" text-anchor="middle" font-size="11" font-weight="700" fill="#cf222e">C</text>
+<text x="58" y="530" font-size="13.5" fill="#1f2328">dev-05: a schema ID the registry does not have</text>
+</g></svg>

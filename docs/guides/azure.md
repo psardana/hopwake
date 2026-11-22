@@ -21,23 +21,10 @@ IoT Hub is no broker a tap can subscribe to. It does keep everything it received
 
 ## The pipeline
 
-```mermaid
-flowchart LR
-  accTitle: The Azure IoT Hub pipeline and where Hopwake watches it
-  accDescr: Devices send to IoT Hub over MQTT and TLS; the hub keeps every message in its built-in endpoint, and its telemetry route delivers them to an event hub; a function reads that event hub over Kafka and stores them. The tap reads the built-in endpoint over AMQP with a read-only policy and the event hub over Kafka with a listen-only rule; the function marks what it stored with a hook.
-  D[Devices<br/>dev-00000 … dev-00009] -->|MQTT over TLS| H[(Azure IoT Hub)]
-  H --> B[(built-in endpoint<br/>messages/events)]
-  H --> R[route<br/>telemetry]
-  R --> E[(Event Hubs<br/>telemetry)]
-  E -->|Kafka endpoint| F[function<br/>store]
-  F --> DB[(readings-db)]
-  DB --> API[readings API]
-  API --> DSH[dashboard]
-  DSH --> V([viewers])
-  HK{{Hopwake hooks}} -. mark .-> F & API & DSH
-  T{{Hopwake tap}} -. AMQP, read-only policy .-> B
-  T -. Kafka, listen-only rule .-> E
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/azure-pipeline-dark.svg">
+  <img alt="Devices send to IoT Hub over MQTT and TLS; the hub keeps every message in its built-in endpoint, and its telemetry route delivers them to an event hub; a function reads that event hub over Kafka and stores them. The tap reads the built-in endpoint over AMQP with a read-only policy and the event hub over Kafka with a listen-only rule; the function marks what it stored with a hook." src="img/azure-pipeline-light.svg" width="900">
+</picture>
 
 The devices, the function, the readings API, the dashboard and Hopwake run on your machine; IoT Hub, its route and the event hub are real.
 
@@ -49,6 +36,8 @@ The devices, the function, the readings API, the dashboard and Hopwake run on yo
 **What it creates:** an S1 IoT hub with two routes (`telemetry` to the event hub, and `builtin`, which keeps messages in the built-in endpoint), a read-only policy for the tap (`hopwake-read`, ServiceConnect only), a Standard Event Hubs namespace (Kafka needs Standard) with a send-only rule for the hub and a listen-only rule for the tap and the function, and ten device identities. The hub is billed by the day (about 0.83 US dollars) and the namespace by the hour (about 3 cents).
 
 ## Run it
+
+To try the same shape on your machine first, with no cloud account, run `scripts/try.sh azure`: a stand-in for Azure IoT Hub with the same faults.
 
 Create the cloud side:
 

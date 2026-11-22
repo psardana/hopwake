@@ -21,19 +21,10 @@ None of these runs your code, so there is no place for a Hopwake hook. In this g
 
 ## The pipeline
 
-```mermaid
-flowchart LR
-  accTitle: Readings taken away by Kafka Connect and Flink, and where Hopwake watches them
-  accDescr: Services write readings to a Kafka topic. Kafka Connect's JDBC sink writes them to Postgres and its S3 sink to object storage, each with a dead-letter topic for readings it cannot convert; a Flink job writes minute averages to another topic. The tap reads the readings topic and the dead-letter topics, and the three sinks' committed offsets.
-  D[services] --> K[(Kafka<br/>readings)]
-  K --> J[JDBC sink] --> PG[(Postgres)]
-  K --> S3[S3 sink] --> OBJ[(object storage)]
-  K --> F[Flink job] --> KM[(Kafka<br/>readings.minute)]
-  J -.->|could not convert| DJ[(readings.dlq.jdbc)]
-  S3 -.->|could not convert| DS[(readings.dlq.s3)]
-  T{{Hopwake tap}} -. reads .-> K & DJ & DS
-  T -. committed offsets .-> J & S3 & F
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/sinks-pipeline-dark.svg">
+  <img alt="Services write readings to a Kafka topic. Kafka Connect's JDBC sink writes them to Postgres and its S3 sink to object storage, each with a dead-letter topic for readings it cannot convert; a Flink job writes minute averages to another topic. The tap reads the readings topic and the dead-letter topics, and the three sinks' committed offsets." src="img/sinks-pipeline-light.svg" width="900">
+</picture>
 
 ## Before you begin
 
@@ -41,6 +32,8 @@ flowchart LR
 - The repository cloned; commands run from its root. The first start downloads the two Connect sinks and Flink's Kafka connector.
 
 ## Start the pipeline and Hopwake
+
+`scripts/try.sh sinks` does all of this in one go, with the faults a minute in, and prints what Hopwake finds. Step by step:
 
 ```bash
 HOPWAKE_OTLP_ENDPOINT=http://collector:4318 HOPWAKE_API=http://journey:8090 \
@@ -65,7 +58,7 @@ Open <http://localhost:8090> and sign in as `owner@hopwake.test` with the passwo
 | # | Hop | Seen by | Op | After the first hop |
 | --- | --- | --- | --- | --- |
 | 1 | Readings topic (`kafka:readings`) | tap | receive | 0 ms |
-| 2 | Postgres (`group:connect-jdbc-sink`) | tap | receive | 1479 ms |
+| 2 | Postgres (`group:connect-jdbc-sink`) | tap | receive | 713 ms |
 <!-- /guide -->
 
 Each device counts its readings, so a reading is known by the device and that number:
@@ -75,8 +68,8 @@ Each device counts its readings, so a reading is known by the device and that nu
 | --- | --- |
 | project (tenant) | `sinks` |
 | device | `dev-01` |
-| sequence number | `133` |
-| **journey ID** | **`43c728a697a7aaa27b806532b8a479c9`** |
+| sequence number | `139` |
+| **journey ID** | **`d841552e81b6c12fd05e574804e6975c`** |
 <!-- /guide -->
 
 ### 1. The readings topic
@@ -99,10 +92,10 @@ The tap reads the topic like any other reader, with read rights only:
 {
   "payload": {
     "device": "dev-01",
-    "humidity_percent": 46,
-    "seq": 133,
-    "temperature_c": 16.15,
-    "time": "2026-11-22T09:42:37.444625146Z"
+    "humidity_percent": 49,
+    "seq": 139,
+    "temperature_c": 16.01,
+    "time": "2026-11-22T12:50:23.186351634Z"
   },
   "schema": {
     "fields": [
@@ -150,6 +143,9 @@ A sink is a consumer group: Kafka Connect names each sink's group `connect-` and
     kind: group
     match: connect-jdbc-sink
     topic: readings
+    verify:
+      postgres_env: HOPWAKE_VERIFY_POSTGRES
+      query: SELECT 1 FROM readings WHERE device = $1 AND seq = $2
 ```
 <!-- /guide -->
 
@@ -174,7 +170,7 @@ With one route through all three, a sink that stopped would hide behind the othe
 The hops above are the database channel's; the same reading reaches the object storage and the minute averages on channels of their own.
 
 <!-- guide:verdict device=dev-01 -->
-> dev-01: readings reach every hop, 7.5s from first to last.
+> dev-01: readings reach every hop, 714ms from first to last.
 <!-- /guide -->
 
 <!-- guide:screenshot name=device alt="The device page for dev-01: its readings reach the database sink" -->
@@ -184,13 +180,14 @@ The hops above are the database channel's; the same reading reaches the object s
 </picture>
 <!-- /guide -->
 
-## Send a reading the sinks cannot take
+## Break the sinks
 
 | Device | What was planted |
 | --- | --- |
-| `dev-07` | sends its temperature as text, `"n/a"`, where its schema says it is a number |
+| `dev-07` | leaves out its temperature, which its schema says is required |
+| `dev-08` | its records carry an `archived` header, and a routing transform in the JDBC sink, meant for archived devices, writes them to another table |
 
-Kafka Connect's JSON converter cannot turn that reading into a row or a record, so each Connect sink sends it to its dead-letter topic, with the error in a header, and goes on. Its committed offset moves past the reading all the same: offsets alone would say it arrived. The tap reads the dead-letter topics as sources with the `dead-letter` role, and a reading a dead letter names for a sink does not count as having reached it:
+**A reading the sinks cannot take.** Kafka Connect's JSON converter cannot turn `dev-07`'s reading into a row or a record, so each Connect sink sends it to its dead-letter topic, with the error in a header, and goes on. Its committed offset moves past the reading all the same: offsets alone would say it arrived. The tap reads the dead-letter topics as sources with the `dead-letter` role, and a reading a dead letter names for a sink does not count as having reached it:
 
 <!-- guide:rule hop=kafka:readings.dlq.jdbc -->
 ```yaml
@@ -209,7 +206,8 @@ Kafka Connect's JSON converter cannot turn that reading into a row or a record, 
 <!-- guide:verdicts -->
 | Device | State | What Hopwake says |
 | --- | --- | --- |
-| `dev-07` | stopped | dev-07: the jdbc sink rejected 68 readings since 09:40:11 UTC: Invalid null value for required FLOAT64 field. |
+| `dev-07` | stopped | dev-07: the jdbc sink rejected 74 readings since 12:47:45 UTC: Invalid null value for required FLOAT64 field. |
+| `dev-08` | stopped | dev-08: the jdbc sink rejected 74 readings since 12:47:45 UTC: committed, but the store has no row for it. |
 <!-- /guide -->
 
 <!-- guide:screenshot name=stopped alt="The device page for dev-07: the JDBC sink rejects its readings, with Kafka Connect's reason" -->
@@ -221,9 +219,23 @@ Kafka Connect's JSON converter cannot turn that reading into a row or a record, 
 
 The Flink job reads the field as missing and goes on, so `dev-07` still reaches the minute averages: each sink is judged on its own.
 
+**A sink that commits what it did not write where you look.** `dev-08`'s readings are written, and the JDBC sink commits past them, but to `readings_archive`, not `readings`. Offsets alone would say they arrived. The JDBC sink's group source checks the table before it believes a commit, with a read-only user:
+
+```yaml
+  - name: the JDBC sink to Postgres
+    kind: group
+    match: connect-jdbc-sink
+    topic: readings
+    verify:
+      postgres_env: HOPWAKE_VERIFY_POSTGRES     # the read-only connection string
+      query: SELECT 1 FROM readings WHERE device = $1 AND seq = $2
+```
+
+The tap looks each committed reading up, three times five seconds apart for a sink that writes a little after it commits. When the table still has no row, the reading is refused at the sink, with the reason *committed, but the store has no row for it*, and `dev-08` shows as rejected by the JDBC sink below. When the store cannot be asked at all, the tap believes the commit, as without `verify`, and says so in its log.
+
 ## Make it yours
 
-Add a `group` source per sink, with the group's ID and the topic it reads (the tap must read that topic too), and a route per sink ([rules file](../rules.md#consumer-groups)). Give the tap's Kafka user describe rights on those groups. For each Connect sink with a dead-letter topic, add the topic as a `dead-letter` source that `rejects` the sink's group hop, with `reason_header: __connect.errors.exception.message`; turn on `errors.deadletterqueue.context.headers.enable` in the connector so the header is there. A Flink job commits its offsets to Kafka only with checkpointing on.
+Add a `group` source per sink, with the group's ID and the topic it reads (the tap must read that topic too), and a route per sink ([rules file](../rules.md#consumer-groups)). Where a commit is not proof enough, give the sink's source `verify` with a read-only query on its store. Give the tap's Kafka user describe rights on those groups. For each Connect sink with a dead-letter topic, add the topic as a `dead-letter` source that `rejects` the sink's group hop, with `reason_header: __connect.errors.exception.message`; turn on `errors.deadletterqueue.context.headers.enable` in the connector so the header is there. A Flink job commits its offsets to Kafka only with checkpointing on.
 
 ## Clean up
 

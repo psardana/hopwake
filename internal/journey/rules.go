@@ -364,6 +364,36 @@ func (c *Config) Via(hop string) string {
 // then the match, e.g. "kafka:telemetry.raw".
 func (s Source) HopName() string { return s.Kind + ":" + s.Match }
 
+// Verify is how a group source checks its sink's store: a read-only
+// Postgres connection string from the environment, and a query that returns
+// a row when the reading is there, given the device ($1) and its sequence
+// number ($2).
+type Verify struct {
+	PostgresEnv string `yaml:"postgres_env"`
+	Query       string `yaml:"query"`
+}
+
+// UnwrittenHop is where the tap records readings a group committed past that
+// its store does not have (verify): beside the group's hop, the way a
+// dead-letter topic is, so they never count as having reached it.
+func UnwrittenHop(groupHop string) string { return groupHop + "#unwritten" }
+
+// Rejecting maps each hop that refuses readings to the route hop they then
+// never reach: dead-letter sources, and the unwritten hop of each group
+// source that checks its store.
+func (c *Config) Rejecting() map[string]string {
+	out := map[string]string{}
+	for _, dl := range c.DeadLetters() {
+		out[dl.HopName()] = dl.Rejects
+	}
+	for _, s := range c.Sources {
+		if s.Kind == "group" && s.Verify != nil {
+			out[UnwrittenHop(s.HopName())] = s.HopName()
+		}
+	}
+	return out
+}
+
 // TeachAlias is a source's teach_alias: the alias kind, such as devAddr, and
 // the field of the reading that holds it.
 type TeachAlias struct {
@@ -459,6 +489,10 @@ type Source struct {
 	// uplink event, for one, names a device by its DevEUI and its network
 	// address.
 	TeachAlias *TeachAlias `yaml:"teach_alias"`
+	// Verify, on a group source, checks a sink's store before believing its
+	// commit: a reading the group committed past counts as written only once
+	// the query finds it.
+	Verify *Verify `yaml:"verify"`
 	// AsType is the message type to count readings as, where the source
 	// names none (or a different one) but carries readings that started as
 	// that type.
@@ -608,7 +642,10 @@ func (c *Config) check() error {
 				return fmt.Errorf("%s: the group reads %q, which no kafka source reads; the tap must read it too", where, s.Topic)
 			}
 			if s.DeviceField != "" || s.SeqField != "" || s.TimeField != "" || s.Role != "" || s.Schema != "" || s.Format != "" || s.DeviceHeader != "" || s.SeqFrom != "" || s.DeviceFromTopic != "" {
-				return fmt.Errorf("%s: a group source takes only a name, match and topic", where)
+				return fmt.Errorf("%s: a group source takes only a name, match, topic and verify", where)
+			}
+			if v := s.Verify; v != nil && (v.PostgresEnv == "" || !strings.Contains(v.Query, "$1") || !strings.Contains(v.Query, "$2")) {
+				return fmt.Errorf("%s: verify needs postgres_env and a query that takes the device ($1) and the sequence number ($2)", where)
 			}
 			continue
 		}
@@ -649,6 +686,9 @@ func (c *Config) check() error {
 		}
 		if s.WindowHeader != "" {
 			return fmt.Errorf("%s: window_header needs role: aggregate", where)
+		}
+		if s.Verify != nil {
+			return fmt.Errorf("%s: verify is for group sources", where)
 		}
 		if t := s.TeachAlias; t != nil {
 			if t.Kind == "" || t.Field == "" {

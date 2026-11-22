@@ -3,8 +3,10 @@
 // in Kafka Connect's envelope, a schema beside the payload, as the JSON
 // converter expects with schemas enabled. Records are keyed by device.
 //
-// Fault, from FAULT_AFTER (120 s) on: MISSING_DEVICES leave their
-// temperature out, which their declared schema says is required.
+// Faults, from FAULT_AFTER (120 s) on: MISSING_DEVICES leave their
+// temperature out, which their declared schema says is required;
+// ARCHIVE_DEVICES' records carry an "archived" header, which a routing
+// transform in the JDBC sink takes as a reason to write them elsewhere.
 package main
 
 import (
@@ -45,6 +47,12 @@ func main() {
 			missing[d] = true
 		}
 	}
+	archive := map[string]bool{}
+	for _, d := range strings.Split(os.Getenv("ARCHIVE_DEVICES"), ",") {
+		if d = strings.TrimSpace(d); d != "" {
+			archive[d] = true
+		}
+	}
 	kc, err := kgo.NewClient(kgo.SeedBrokers(strings.Split(*brokers, ",")...), kgo.DefaultProduceTopic(*topic))
 	if err != nil {
 		log.Fatal(err)
@@ -71,7 +79,11 @@ func main() {
 					delete(payload, "temperature_c")
 				}
 				b, _ := json.Marshal(map[string]any{"schema": schema, "payload": payload})
-				kc.Produce(ctx, &kgo.Record{Key: []byte(dev), Value: b}, func(_ *kgo.Record, err error) {
+				rec := &kgo.Record{Key: []byte(dev), Value: b}
+				if archive[dev] && now.After(faultAt) {
+					rec.Headers = []kgo.RecordHeader{{Key: "archived", Value: []byte("true")}}
+				}
+				kc.Produce(ctx, rec, func(_ *kgo.Record, err error) {
 					if err != nil && ctx.Err() == nil {
 						log.Printf("produce: %v", err)
 					}

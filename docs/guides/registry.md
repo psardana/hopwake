@@ -22,25 +22,10 @@ In this guide we follow **one real reading** from Avro to the dashboard, see how
 
 ## The pipeline
 
-```mermaid
-flowchart LR
-  accTitle: The Schema Registry pipeline and where Hopwake watches it
-  accDescr: Devices write Avro and Protobuf records to Kafka, each naming its schema in the registry; a store keeps what it accepts as JSON and sends what it refuses to a dead-letter topic. The tap reads every topic and looks schemas up in the registry.
-  D[Devices<br/>dev-01 … dev-10] -->|Avro| KA[(readings.avro)]
-  D -->|Protobuf| KP[(readings.proto)]
-  KA --> S[store]
-  KP --> S
-  S -->|accepted, JSON| KS[(readings.stored)]
-  S -->|refused, with a reason| KR[(readings.rejected)]
-  S -->|latest reading| DB[(readings-db)]
-  DB --> API[readings API]
-  API --> DSH[dashboard]
-  DSH --> V([viewers])
-  HK{{Hopwake hooks}} -. mark .-> API & DSH
-  R[(Schema Registry)]
-  T{{Hopwake tap}} -. reads .-> KA & KP & KS & KR
-  T -. schemas by ID .-> R
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/registry-pipeline-dark.svg">
+  <img alt="Devices write Avro and Protobuf records to Kafka, each naming its schema in the registry; a store keeps what it accepts as JSON and sends what it refuses to a dead-letter topic. The tap reads every topic and looks schemas up in the registry." src="img/registry-pipeline-light.svg" width="900">
+</picture>
 
 ## Before you begin
 
@@ -48,6 +33,8 @@ flowchart LR
 - The repository cloned; commands run from its root.
 
 ## Start the pipeline and Hopwake
+
+`scripts/try.sh registry` does all of this in one go, with the faults a minute in, and prints what Hopwake finds. Step by step:
 
 ```bash
 docker compose -f reference/registry/compose.yaml up -d --build

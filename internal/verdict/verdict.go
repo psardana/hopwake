@@ -26,6 +26,9 @@ const (
 type HopTime struct {
 	Hop string    `json:"hop"`
 	At  time.Time `json:"at"`
+	// Dropped: the reading was refused or lost here, so it did not reach
+	// the hop, such as a sink whose store has no row for it.
+	Dropped bool `json:"dropped,omitempty"`
 }
 
 // Journey is what was seen of one reading.
@@ -37,9 +40,17 @@ type Journey struct {
 	Reached int       `json:"reached"`            // index in the route of the furthest hop seen, -1 if none
 	Reason  string    `json:"rejected,omitempty"` // set when a service rejected the reading: why
 	// RejectedAt is the hop that said so, such as a dead-letter topic.
-	RejectedAt string            `json:"rejected_at,omitempty"`
+	RejectedAt string `json:"rejected_at,omitempty"`
+	// Rejections: every hop that refused the reading, with why, such as
+	// two sinks' dead-letter topics; a route takes the one for its own hop.
+	Rejections []Rejection       `json:"-"`
 	Invalid    map[string]string `json:"invalid,omitempty"` // hops where the reading broke the declared schema, with why
 	Type       string            `json:"type,omitempty"`    // the message type, for sources that name one
+}
+
+// Rejection is one hop's refusal of a reading.
+type Rejection struct {
+	Hop, Reason string
 }
 
 // Verdict is the answer for one device.
@@ -98,7 +109,7 @@ func Judge(device string, route []string, holds map[string]time.Duration, journe
 		j := &journeys[k]
 		j.Reached = -1
 		for _, h := range j.Hops {
-			if i, ok := index[h.Hop]; ok && i > j.Reached {
+			if i, ok := index[h.Hop]; ok && i > j.Reached && !h.Dropped {
 				j.Reached = i
 			}
 		}
@@ -443,13 +454,14 @@ func Assemble(events []Event, maxSpan time.Duration) []Journey {
 			n++
 		}
 		j := &out[n-1]
-		j.Hops = append(j.Hops, HopTime{Hop: e.Hop, At: e.At})
+		j.Hops = append(j.Hops, HopTime{Hop: e.Hop, At: e.At, Dropped: e.Op == "drop"})
 		if j.Type == "" {
 			j.Type = e.Type
 		}
 		switch e.Op {
 		case "drop":
 			j.Reason, j.RejectedAt = e.Reason, e.Hop
+			j.Rejections = append(j.Rejections, Rejection{e.Hop, e.Reason})
 		case "error":
 			if j.Invalid == nil {
 				j.Invalid = map[string]string{}

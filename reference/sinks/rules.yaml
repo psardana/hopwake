@@ -16,6 +16,10 @@ sources:
     kind: group
     match: connect-jdbc-sink
     topic: readings
+    # Believe the sink's commit only once the row is in the table.
+    verify:
+      postgres_env: HOPWAKE_VERIFY_POSTGRES
+      query: SELECT 1 FROM readings WHERE device = $1 AND seq = $2
   - name: the S3 sink to object storage
     kind: group
     match: connect-s3-sink

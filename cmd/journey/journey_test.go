@@ -118,14 +118,21 @@ func TestDeadLetterReasonStaysOnItsRoute(t *testing.T) {
 	s := &server{rules: rules, grace: 15 * time.Second, span: time.Minute}
 	now := time.Now()
 	first := now.Add(-30 * time.Second)
-	js := []verdict.Journey{{ID: "j", First: first, Reason: "Invalid null value for required FLOAT64 field", RejectedAt: "kafka:readings.dlq.jdbc",
-		Hops: []verdict.HopTime{{Hop: "kafka:readings", At: first}, {Hop: "kafka:readings.dlq.jdbc", At: first.Add(time.Second)}}}}
+	// Both Connect sinks refused it; the S3 sink's dead letter came last.
+	why := "Invalid null value for required FLOAT64 field"
+	js := []verdict.Journey{{ID: "j", First: first, Reason: why, RejectedAt: "kafka:readings.dlq.s3",
+		Rejections: []verdict.Rejection{{Hop: "kafka:readings.dlq.jdbc", Reason: why}, {Hop: "kafka:readings.dlq.s3", Reason: why}},
+		Hops: []verdict.HopTime{{Hop: "kafka:readings", At: first}, {Hop: "kafka:readings.dlq.jdbc", At: first.Add(time.Second)},
+			{Hop: "kafka:readings.dlq.s3", At: first.Add(2 * time.Second)}}}}
 	routes := map[string]journey.TypedRoute{}
 	for _, r := range rules.AllRoutes() {
 		routes[r.Name] = r
 	}
 	if v := s.judge("dev-07", routes["database"], js, now, nil, nil); v.State != verdict.Stopped || v.Rejected != 1 {
 		t.Fatalf("database: %+v", v)
+	}
+	if v := s.judge("dev-07", routes["archive"], js, now, nil, nil); v.State != verdict.Stopped || v.Rejected != 1 {
+		t.Fatalf("archive: %+v", v)
 	}
 	if v := s.judge("dev-07", routes["averages"], js, now, nil, nil); v.Rejected != 0 || strings.Contains(v.Sentence, "rejected") {
 		t.Fatalf("averages took the JDBC sink's reason: %+v", v)

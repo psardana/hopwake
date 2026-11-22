@@ -2,15 +2,21 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kmsg"
 
 	"github.com/psardana/hopwake/internal/hop"
+	"github.com/psardana/hopwake/internal/journey"
 )
 
 // groupFollower follows consumer groups that read a topic the tap reads too,
@@ -25,6 +31,8 @@ type groupFollower struct {
 
 	mu       sync.Mutex
 	read     map[topicPart][]readRecord // what the tap read, oldest first
+	readTo   map[topicPart]int64        // the offset after the newest record the tap read
+	trimmed  map[topicPart]int64        // the offset after the newest record let go to stay within keep
 	done     map[groupPart]int64        // the committed offset already handled
 	rejected map[string]map[string]time.Time
 }
@@ -58,8 +66,8 @@ type reached struct {
 }
 
 func newGroupFollower(groups map[string][]string, keep int) *groupFollower {
-	return &groupFollower{groups: groups, keep: keep, read: map[topicPart][]readRecord{}, done: map[groupPart]int64{},
-		rejected: map[string]map[string]time.Time{}}
+	return &groupFollower{groups: groups, keep: keep, read: map[topicPart][]readRecord{}, readTo: map[topicPart]int64{},
+		trimmed: map[topicPart]int64{}, done: map[groupPart]int64{}, rejected: map[string]map[string]time.Time{}}
 }
 
 // follows reports whether some group is followed on topic.
@@ -80,10 +88,12 @@ func (g *groupFollower) remember(topic string, part int32, r readRecord) {
 	defer g.mu.Unlock()
 	k := topicPart{topic, part}
 	rs := append(g.read[k], r)
-	if len(rs) > g.keep {
-		rs = rs[len(rs)-g.keep:]
+	if n := len(rs) - g.keep; n > 0 {
+		g.trimmed[k] = rs[n-1].offset + 1
+		rs = append(rs[:0:0], rs[n:]...)
 	}
 	g.read[k] = rs
+	g.readTo[k] = max(g.readTo[k], r.offset+1)
 }
 
 // reject notes that a dead letter named a reading for a group's hop: the
@@ -158,23 +168,39 @@ func fetchCommitted(ctx context.Context, r kmsg.Requestor, group string, topics 
 }
 
 // advance takes a group's committed offsets and returns the readings that
-// reached its hop since the last call. The first offsets seen for a
-// partition only set where to start: what the group did before the tap read
-// along is not known.
-func (g *groupFollower) advance(cs []committed) []reached {
+// reached its hop since the last call, and per group hop how many records
+// the group committed past that the tap had already let go of (keep too
+// small for how far the group lags), so they count as the tap's own misses,
+// not as readings the sink lost. The first offsets seen for a partition only
+// set where to start: what the group did before the tap read along is not
+// known. A group ahead of the tap is followed only as far as the tap has
+// read; the rest waits for a later call.
+func (g *groupFollower) advance(cs []committed) ([]reached, map[string]int64) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	var out []reached
+	missed := map[string]int64{}
 	for _, c := range cs {
 		k := groupPart{c.group, topicPart{c.topic, c.part}}
 		prev, ok := g.done[k]
-		g.done[k] = c.offset
-		if !ok || c.offset <= prev {
+		if !ok {
+			g.done[k] = c.offset
+			continue
+		}
+		to := c.offset
+		if read := g.readTo[k.topicPart]; to > read {
+			to = max(prev, read)
+		}
+		g.done[k] = to
+		if to <= prev {
 			continue
 		}
 		groupHop := "group:" + c.group
+		if t := g.trimmed[k.topicPart]; t > prev {
+			missed[groupHop] += min(t, to) - prev
+		}
 		for _, r := range g.read[k.topicPart] {
-			if r.offset < prev || r.offset >= c.offset {
+			if r.offset < prev || r.offset >= to {
 				continue
 			}
 			if _, no := g.rejected[groupHop][r.jid]; no {
@@ -183,7 +209,7 @@ func (g *groupFollower) advance(cs []committed) []reached {
 			out = append(out, reached{hop: groupHop, topic: c.topic, readRecord: r})
 		}
 	}
-	return out
+	return out, missed
 }
 
 // recordAt is where a Kafka record sat: its partition and offset.
@@ -192,14 +218,10 @@ type recordAt struct {
 	offset int64
 }
 
-// groupKeep is how many records per partition the tap keeps for group hops:
-// enough for a sink that commits minutes behind.
-const groupKeep = 200_000
-
 // followGroups asks Kafka for every followed group's committed offsets every
 // period and hands each reading that reached a group to onReached. up says
 // whether the last round could read every group's offsets.
-func followGroups(ctx context.Context, g *groupFollower, r kmsg.Requestor, every time.Duration, up *atomic.Bool, onReached func(reached)) {
+func followGroups(ctx context.Context, g *groupFollower, r kmsg.Requestor, every time.Duration, up *atomic.Bool, onReached func(reached), onMissed func(groupHop string, n int64)) {
 	t := time.NewTicker(every)
 	defer t.Stop()
 	failing := map[string]bool{}
@@ -221,10 +243,87 @@ func followGroups(ctx context.Context, g *groupFollower, r kmsg.Requestor, every
 				continue
 			}
 			delete(failing, group)
-			for _, x := range g.advance(cs) {
+			reached, missed := g.advance(cs)
+			for _, x := range reached {
 				onReached(x)
+			}
+			for groupHop, n := range missed {
+				onMissed(groupHop, n)
 			}
 		}
 		up.Store(ok)
 	}
+}
+
+// verifier checks a sink's store before Hopwake believes the sink's commit:
+// the group's hop is reached only once the store has the reading. It asks
+// with a read-only query, a few at a time; when the store cannot be asked,
+// the commit is believed, as before.
+type verifier struct {
+	hop     string
+	pool    *pgxpool.Pool
+	ask     func(ctx context.Context, device string, seq uint64) error // nil: found; pgx.ErrNoRows: not there
+	slots   chan struct{}
+	tries   int
+	wait    time.Duration
+	failing atomic.Bool
+}
+
+func newVerifier(ctx context.Context, hop string, v *journey.Verify) (*verifier, error) {
+	dsn := os.Getenv(v.PostgresEnv)
+	if dsn == "" {
+		return nil, fmt.Errorf("%s is empty", v.PostgresEnv)
+	}
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return nil, err
+	}
+	ask := func(ctx context.Context, device string, seq uint64) error {
+		var one any
+		return pool.QueryRow(ctx, v.Query, device, int64(seq)).Scan(&one)
+	}
+	return &verifier{hop: hop, pool: pool, ask: ask, slots: make(chan struct{}, 256), tries: 3, wait: 5 * time.Second}, nil
+}
+
+// check looks the reading up and calls done with whether the store has it,
+// after a few tries for a sink that writes a little after it commits. It
+// returns false, and checks nothing, when too many checks are under way.
+func (v *verifier) check(ctx context.Context, device string, seq uint64, done func(found bool)) bool {
+	select {
+	case v.slots <- struct{}{}:
+	default:
+		return false
+	}
+	go func() {
+		defer func() { <-v.slots }()
+		for try := 1; ; try++ {
+			err := v.ask(ctx, device, seq)
+			switch {
+			case err == nil:
+				v.failing.Store(false)
+				done(true)
+				return
+			case errors.Is(err, pgx.ErrNoRows):
+				if try >= v.tries {
+					done(false)
+					return
+				}
+			default:
+				if ctx.Err() != nil {
+					return
+				}
+				if !v.failing.Swap(true) {
+					log.Printf("%s: cannot check the store (%v); believing the sink's commits until it can", v.hop, err)
+				}
+				done(true)
+				return
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(v.wait):
+			}
+		}
+	}()
+	return true
 }

@@ -40,7 +40,7 @@ To see a change in a running pipeline, start a scenario as its guide says. To re
 - Keep a pull request to one change, small enough to review in one sitting; split larger work.
 - Add or update tests with the change. Journey-service changes that touch a query belong in `cmd/journey/db_test.go`, which runs against a real ClickHouse.
 - A change to how journey IDs are derived, or to the hook contract, needs every hook updated: regenerate the shared vectors with `go test ./pkg/hook -run TestVectors -update` and make `scripts/check-hooks.sh` pass.
-- Update the docs and, if Hopwake now says something different, the guides.
+- Update the docs and, if Hopwake now says something different, the guides. Diagrams are drawn by `python3 scripts/diagrams.py`; change them there, not in the SVG files.
 - Add a line to `CHANGELOG.md` under *Unreleased*.
 - Write commit messages that say what changed and why, in plain sentences.
 

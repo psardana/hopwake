@@ -268,6 +268,10 @@ func capture(args []string) error {
 		if err := c.get(ctx, "/api/devices/"+url.PathEscape(*device), &dev); err != nil {
 			return err
 		}
+		onRoute := map[string]bool{}
+		for _, h := range dev.Route {
+			onRoute[h] = true
+		}
 		for _, j := range dev.Journeys {
 			if len(j.Hops) < len(dev.Route)-len(dev.Optional) {
 				continue
@@ -288,6 +292,9 @@ func capture(args []string) error {
 				}
 				if seen[h.Hop] {
 					continue // a served reading may be marked again; the first counts
+				}
+				if strings.HasPrefix(h.Hop, "group:") && !onRoute[h.Hop] {
+					continue // another sink of the same topic: a channel of its own
 				}
 				seen[h.Hop] = true
 				if h.Seq > 0 {

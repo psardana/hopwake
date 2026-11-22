@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" role="img" aria-label="Each sink is followed by its consumer group, and is a channel of its own">
+<title>Each sink is followed by its consumer group, and is a channel of its own</title>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6e7681"/></marker>
+<marker id="tarrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#3fb9a8"/></marker>
+<marker id="harrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#b392f0"/></marker>
+<marker id="aarrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#3fb9a8"/></marker>
+<marker id="garrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#e3964a"/></marker>
+<marker id="carrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#d29922"/></marker>
+</defs>
+<rect width="1200" height="560" fill="#0d1117"/>
+<g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif">
+<text x="32" y="34" font-size="16" font-weight="600" fill="#e6edf3">Each sink is followed by its consumer group, and is a channel of its own</text>
+<path d="M244.2 116.0H273.2" fill="none" stroke="#6e7681" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<path d="M471.4 116.0H500.4" fill="none" stroke="#6e7681" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<path d="M372.79999999999995 150V240.0H500.4" fill="none" stroke="#6e7681" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<path d="M372.79999999999995 150V364.0H500.4" fill="none" stroke="#6e7681" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<path d="M698.5999999999999 116.0H727.5999999999999" fill="none" stroke="#6e7681" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<path d="M698.5999999999999 240.0H727.5999999999999" fill="none" stroke="#6e7681" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<path d="M698.5999999999999 364.0H727.5999999999999" fill="none" stroke="#6e7681" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<path d="M642.5039999999999 82V60H1054.3999999999999V81" fill="none" stroke="#9198a1" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#arrow)"/>
+<path d="M642.5039999999999 206V184H1054.3999999999999V205" fill="none" stroke="#9198a1" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#arrow)"/>
+<rect x="49.0" y="84" width="193.2" height="64" rx="10" fill="#0d1117" stroke="#6e7681" stroke-width="1.25"/>
+<text x="145.6" y="114" text-anchor="middle" font-size="14.5" font-weight="600" fill="#e6edf3">Services</text>
+<text x="145.6" y="133" text-anchor="middle" font-size="12" fill="#9198a1">Connect&#x27;s JSON</text>
+<rect x="276.2" y="84" width="193.2" height="64" rx="4" fill="#161b22" stroke="#6e7681" stroke-width="1.25"/>
+<path d="M276.2 92H469.4" stroke="#6e7681" stroke-width="1"/>
+<text x="372.79999999999995" y="114" text-anchor="middle" font-size="14.5" font-weight="600" fill="#e6edf3">Kafka</text>
+<text x="372.79999999999995" y="133" text-anchor="middle" font-size="12" fill="#9198a1">readings</text>
+<circle cx="278.2" cy="83" r="11" fill="#3fb9a8"/>
+<text x="278.2" y="87" text-anchor="middle" font-size="12" font-weight="700" fill="#0d1117">1</text>
+<rect x="503.4" y="84" width="193.2" height="64" rx="10" fill="#0d1117" stroke="#6e7681" stroke-width="1.25"/>
+<text x="600.0" y="114" text-anchor="middle" font-size="14.5" font-weight="600" fill="#e6edf3">JDBC sink</text>
+<text x="600.0" y="133" text-anchor="middle" font-size="12" fill="#9198a1">Kafka Connect</text>
+<circle cx="505.4" cy="83" r="11" fill="#e3964a"/>
+<text x="505.4" y="87" text-anchor="middle" font-size="12" font-weight="700" fill="#0d1117">2</text>
+<circle cx="694.5999999999999" cy="83" r="11" fill="#3a1717" stroke="#f85149" stroke-width="1.5"/>
+<text x="694.5999999999999" y="87" text-anchor="middle" font-size="12" font-weight="700" fill="#f85149">A</text>
+<circle cx="670.5999999999999" cy="83" r="11" fill="#3a1717" stroke="#f85149" stroke-width="1.5"/>
+<text x="670.5999999999999" y="87" text-anchor="middle" font-size="12" font-weight="700" fill="#f85149">B</text>
+<rect x="503.4" y="208" width="193.2" height="64" rx="10" fill="#0d1117" stroke="#6e7681" stroke-width="1.25"/>
+<text x="600.0" y="238" text-anchor="middle" font-size="14.5" font-weight="600" fill="#e6edf3">S3 sink</text>
+<text x="600.0" y="257" text-anchor="middle" font-size="12" fill="#9198a1">Kafka Connect</text>
+<circle cx="505.4" cy="207" r="11" fill="#e3964a"/>
+<circle cx="694.5999999999999" cy="207" r="11" fill="#3a1717" stroke="#f85149" stroke-width="1.5"/>
+<text x="694.5999999999999" y="211" text-anchor="middle" font-size="12" font-weight="700" fill="#f85149">A</text>
+<rect x="503.4" y="332" width="193.2" height="64" rx="10" fill="#0d1117" stroke="#6e7681" stroke-width="1.25"/>
+<text x="600.0" y="362" text-anchor="middle" font-size="14.5" font-weight="600" fill="#e6edf3">Flink job</text>
+<text x="600.0" y="381" text-anchor="middle" font-size="12" fill="#9198a1">minute averages</text>
+<circle cx="505.4" cy="331" r="11" fill="#e3964a"/>
+<rect x="730.5999999999999" y="84" width="193.2" height="64" rx="18" fill="#0d1117" stroke="#6e7681" stroke-width="1.25"/>
+<text x="827.1999999999999" y="114" text-anchor="middle" font-size="14.5" font-weight="600" fill="#e6edf3">Postgres</text>
+<text x="827.1999999999999" y="133" text-anchor="middle" font-size="12" fill="#9198a1">checked by the tap</text>
+<rect x="730.5999999999999" y="208" width="193.2" height="64" rx="18" fill="#0d1117" stroke="#6e7681" stroke-width="1.25"/>
+<text x="827.1999999999999" y="238" text-anchor="middle" font-size="14.5" font-weight="600" fill="#e6edf3">Object storage</text>
+<text x="827.1999999999999" y="257" text-anchor="middle" font-size="12" fill="#9198a1">SeaweedFS</text>
+<rect x="730.5999999999999" y="332" width="193.2" height="64" rx="4" fill="#161b22" stroke="#6e7681" stroke-width="1.25"/>
+<path d="M730.5999999999999 340H923.8" stroke="#6e7681" stroke-width="1"/>
+<text x="827.1999999999999" y="362" text-anchor="middle" font-size="14.5" font-weight="600" fill="#e6edf3">Kafka</text>
+<text x="827.1999999999999" y="381" text-anchor="middle" font-size="12" fill="#9198a1">readings.minute</text>
+<rect x="957.8" y="84" width="193.2" height="64" rx="4" fill="#161b22" stroke="#6e7681" stroke-width="1.25"/>
+<path d="M957.8 92H1151.0" stroke="#6e7681" stroke-width="1"/>
+<text x="1054.3999999999999" y="114" text-anchor="middle" font-size="14.5" font-weight="600" fill="#e6edf3">dead letters</text>
+<text x="1054.3999999999999" y="133" text-anchor="middle" font-size="12" fill="#9198a1">readings.dlq.jdbc</text>
+<circle cx="959.8" cy="83" r="11" fill="#3fb9a8"/>
+<rect x="957.8" y="208" width="193.2" height="64" rx="4" fill="#161b22" stroke="#6e7681" stroke-width="1.25"/>
+<path d="M957.8 216H1151.0" stroke="#6e7681" stroke-width="1"/>
+<text x="1054.3999999999999" y="238" text-anchor="middle" font-size="14.5" font-weight="600" fill="#e6edf3">dead letters</text>
+<text x="1054.3999999999999" y="257" text-anchor="middle" font-size="12" fill="#9198a1">readings.dlq.s3</text>
+<circle cx="959.8" cy="207" r="11" fill="#3fb9a8"/>
+<circle cx="41" cy="471" r="7" fill="#3fb9a8"/>
+<text x="54" y="476" font-size="13" fill="#9198a1">the tap reads it</text>
+<circle cx="188.6" cy="471" r="7" fill="#e3964a"/>
+<text x="201.6" y="476" font-size="13" fill="#9198a1">the sink's consumer group commits it</text>
+<circle cx="41" cy="498" r="9" fill="#3a1717" stroke="#f85149" stroke-width="1.25"/>
+<text x="41" y="502" text-anchor="middle" font-size="11" font-weight="700" fill="#f85149">A</text>
+<text x="58" y="502" font-size="13.5" fill="#e6edf3">dev-07: a required field left out; both Connect sinks send it to their dead letters</text>
+<circle cx="41" cy="522" r="9" fill="#3a1717" stroke="#f85149" stroke-width="1.25"/>
+<text x="41" y="526" text-anchor="middle" font-size="11" font-weight="700" fill="#f85149">B</text>
+<text x="58" y="526" font-size="13.5" fill="#e6edf3">dev-08: a routing transform writes it to another table; the tap&#x27;s store check finds no row</text>
+</g></svg>

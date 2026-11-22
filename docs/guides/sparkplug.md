@@ -21,24 +21,10 @@ In this guide we follow **one real data message** of one pump from the broker to
 
 ## The pipeline
 
-```mermaid
-flowchart LR
-  accTitle: The Sparkplug B pipeline and where Hopwake watches it
-  accDescr: Edge nodes publish births and data in the Sparkplug namespace over MQTT; a host application names the metrics from births and writes device data to Kafka. The tap reads the namespace and the Kafka topic.
-  E1[Edge node plant/edge-1<br/>pumps 1–3] -->|NBIRTH, DBIRTH, DDATA| M[(Broker<br/>spBv1.0/plant/#)]
-  E2[plant/edge-2] --> M
-  E3[plant/edge-3] --> M
-  M --> H[host application]
-  H -->|DDATA as JSON| K[(Kafka<br/>plant.metrics)]
-  K --> S[store]
-  S --> DB[(readings-db)]
-  DB --> API[readings API]
-  API --> DSH[dashboard]
-  DSH --> V([viewers])
-  HK{{Hopwake hooks}} -. mark .-> S & API & DSH
-  T{{Hopwake tap}} -. reads .-> M
-  T -. reads .-> K
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/sparkplug-pipeline-dark.svg">
+  <img alt="Edge nodes publish births and data in the Sparkplug namespace over MQTT; a host application names the metrics from births and writes device data to Kafka. The tap reads the namespace and the Kafka topic." src="img/sparkplug-pipeline-light.svg" width="900">
+</picture>
 
 ## Before you begin
 
@@ -46,6 +32,8 @@ flowchart LR
 - The repository cloned; commands run from its root.
 
 ## Start the pipeline and Hopwake
+
+`scripts/try.sh sparkplug` does all of this in one go, with the faults a minute in, and prints what Hopwake finds. Step by step:
 
 Start the broker and Kafka first, then Hopwake, then the edge nodes and the host:
 

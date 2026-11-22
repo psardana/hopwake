@@ -46,29 +46,25 @@ Each time a tap or a hook sees a reading, it sends a small **hop event**: a stan
 
 ## Quickstart
 
-You need Docker with Compose and about 6 GB of free memory. From the repository's root, start a fleet of 50 devices that report over MQTT, and the Kafka services behind them:
+You need Docker with Compose. Pick the pipeline closest to yours. One command starts it on your machine, with faults planted a minute in, and Hopwake beside it:
 
 ```bash
-HOPWAKE_OTLP_ENDPOINT=http://collector:4318 HOPWAKE_API=http://journey:8090 \
-  docker compose -f reference/mqtt-kafka/compose.yaml up -d --build
+scripts/try.sh mqtt-kafka
 ```
 
-Start Hopwake beside it:
+| Pipeline | What runs | Payloads | Memory |
+| --- | --- | --- | --- |
+| `mqtt-kafka` | Devices over MQTT 5, a bridge, Kafka, services in Java, Python, Rust, .NET and Node | Protobuf | ~6 GB |
+| `plant` | Sensors over MQTT 3.1.1, Kafka, a normaliser, an aggregator, Postgres, an API | JSON | ~3 GB |
+| `registry` | Kafka with a Confluent Schema Registry, a store that refuses with a reason | Avro, Protobuf | ~3 GB |
+| `sparkplug` | Sparkplug B edge nodes with births and aliases, a host writing Kafka | Sparkplug B | ~3 GB |
+| `lorawan` | LoRaWAN sensors, gateways, a ChirpStack network server | LoRaWAN frames | ~2 GB |
+| `edge` | Edge gateways that keep readings while they cannot send | JSON, device marks | ~2 GB |
+| `sinks` | Kafka Connect's JDBC and S3 sinks and a Flink job, with no hooks | Connect's JSON | ~5 GB |
+| `aws` | Shaped like AWS IoT Core into Kinesis (kinesis-mock), a function | JSON | ~2 GB |
+| `azure` | Shaped like Azure IoT Hub into Event Hubs (Microsoft's emulator, `ACCEPT_EULA=Y`) | JSON | ~3 GB |
 
-```bash
-HOPWAKE_RULES=../reference/mqtt-kafka/rules.yaml HOPWAKE_PROTOS=../reference/mqtt-kafka/protos \
-HOPWAKE_PROFILES=../reference/mqtt-kafka/profiles HOPWAKE_FLEET=../reference/mqtt-kafka/fleet.txt \
-HOPWAKE_NETWORK=hopwake-mqtt-kafka_default \
-  docker compose -f deploy/compose.yaml up -d --build
-```
-
-Open <http://localhost:8090> and sign in as `owner@hopwake.test`, password `hopwake-owner` (a test user of the local sign-in provider). Within three minutes the fleet page shows seven devices that need attention, each with where its readings stop and why.
-
-Or ask the API:
-
-```bash
-curl -s -H 'Authorization: Bearer hopwake-dev-checks' http://localhost:8090/api/devices/SN00000043 | jq -r .verdict.sentence
-```
+About three minutes later it prints what Hopwake found, such as:
 
 <!-- guide:sentence scenario=mqtt-kafka device=SN00000043 -->
 ```
@@ -76,7 +72,7 @@ SN00000043: readings stop at measurements-service. 46 readings since 04:16:18 UT
 ```
 <!-- /guide -->
 
-This runs the MQTT and Kafka scenario, the one with the most hops; the [MQTT and Kafka guide](docs/guides/mqtt-kafka.md) follows one reading through all ten from here. The other scenarios each have a guide of their own, below.
+Open <http://localhost:8090> and sign in as `owner@hopwake.test`, password `hopwake-owner` (a test user of the local sign-in provider). Each pipeline's guide follows one reading through every hop from there; `scripts/try.sh stop` stops it all. The guides also give the two `docker compose` commands the script runs, to start the pieces yourself.
 
 ## Guides
 

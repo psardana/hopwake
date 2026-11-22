@@ -1,27 +1,27 @@
 {
   "scenario": "sinks",
-  "captured_at": "2026-11-22T09:42:41Z",
+  "captured_at": "2026-11-22T12:50:26Z",
   "note": "the sinks scenario on one machine",
   "tenant": "sinks",
   "time_precision": "0s",
   "route": "database",
   "journey": {
-    "id": "43c728a697a7aaa27b806532b8a479c9",
+    "id": "d841552e81b6c12fd05e574804e6975c",
     "device": "dev-01",
-    "seq": 133,
+    "seq": 139,
     "hops": [
       {
         "hop": "kafka:readings",
         "label": "Readings topic",
         "op": "receive",
-        "at": "2026-11-22T09:42:37.464840187Z",
+        "at": "2026-11-22T12:50:23.204485322Z",
         "payload": {
           "payload": {
             "device": "dev-01",
-            "humidity_percent": 46,
-            "seq": 133,
-            "temperature_c": 16.15,
-            "time": "2026-11-22T09:42:37.444625146Z"
+            "humidity_percent": 49,
+            "seq": 139,
+            "temperature_c": 16.01,
+            "time": "2026-11-22T12:50:23.186351634Z"
           },
           "schema": {
             "fields": [
@@ -62,7 +62,7 @@
         "label": "Postgres",
         "via": "jdbc sink",
         "op": "receive",
-        "at": "2026-11-22T09:42:38.944113375Z"
+        "at": "2026-11-22T12:50:23.917716307Z"
       }
     ]
   },
@@ -70,12 +70,17 @@
     {
       "device": "dev-01",
       "state": "ok",
-      "sentence": "dev-01: readings reach every hop, 7.5s from first to last."
+      "sentence": "dev-01: readings reach every hop, 714ms from first to last."
     },
     {
       "device": "dev-07",
       "state": "stopped",
-      "sentence": "dev-07: the jdbc sink rejected 68 readings since 09:40:11 UTC: Invalid null value for required FLOAT64 field."
+      "sentence": "dev-07: the jdbc sink rejected 74 readings since 12:47:45 UTC: Invalid null value for required FLOAT64 field."
+    },
+    {
+      "device": "dev-08",
+      "state": "stopped",
+      "sentence": "dev-08: the jdbc sink rejected 74 readings since 12:47:45 UTC: committed, but the store has no row for it."
     }
   ],
   "mappings": null

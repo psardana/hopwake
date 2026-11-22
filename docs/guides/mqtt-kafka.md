@@ -22,23 +22,10 @@ In this guide we follow **one real measurement** through all ten hops and look a
 
 ## The pipeline
 
-```mermaid
-flowchart LR
-  accTitle: The MQTT and Kafka pipeline and where Hopwake watches it
-  accDescr: Devices publish over MQTT 5; a bridge moves readings to Kafka; services in Java, Python, Rust, .NET and Node store and serve them. Taps read MQTT and Kafka; hooks mark the hops inside services.
-  C[Device<br/>SN00000030] -->|MQTT 5, Protobuf| B[(Broker<br/>fleet/+/telemetry)]
-  B --> BR[mqtt-kafka-bridge]
-  BR --> K1[(Kafka<br/>device.measurements)]
-  K1 --> MS[measurements-service<br/>Java]
-  MS --> K2[(Kafka<br/>series.points)]
-  K2 --> TI[series-ingest<br/>Python]
-  TI --> API[measurements-api<br/>Rust]
-  API --> AP[dashboard-api<br/>.NET]
-  API --> PB[reports-api<br/>Node]
-  T{{Hopwake tap}} -. reads .-> B
-  T -. reads .-> K1
-  T -. reads .-> K2
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/mqtt-kafka-pipeline-dark.svg">
+  <img alt="Devices publish over MQTT 5; a bridge moves readings to Kafka; services in Java, Python, Rust, .NET and Node store and serve them. Taps read MQTT and Kafka; hooks mark the hops inside services." src="img/mqtt-kafka-pipeline-light.svg" width="900">
+</picture>
 
 Hopwake never sits in the path. Its **tap** reads copies of MQTT and Kafka traffic with read-only rights; its **hooks**, small libraries inside each service, mark the hops a tap cannot see: a row stored, a response served. If Hopwake is down, the pipeline does not notice.
 
@@ -48,6 +35,8 @@ Hopwake never sits in the path. Its **tap** reads copies of MQTT and Kafka traff
 - The repository cloned; commands run from its root.
 
 ## Start the pipeline and Hopwake
+
+`scripts/try.sh mqtt-kafka` does all of this in one go, with the faults a minute in, and prints what Hopwake finds. Step by step:
 
 Start the pipeline, with two faults that are off by default switched on after 150 seconds:
 

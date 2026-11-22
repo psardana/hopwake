@@ -22,24 +22,10 @@ In this guide we follow **one real reading** of one sensor from the gateways to 
 
 ## The pipeline
 
-```mermaid
-flowchart LR
-  accTitle: The LoRaWAN pipeline and where Hopwake watches it
-  accDescr: Sensors send frames over the radio to three gateways; a gateway bridge publishes each frame on MQTT; ChirpStack checks, decrypts and decodes it and publishes it on its integration topic; an application stores it, a readings API serves it and a dashboard shows it. The tap reads both MQTT topics; hooks mark the application, the API and the dashboard.
-  S[Sensors<br/>sensor-01 … sensor-10] -. radio .-> G[Gateways<br/>1 to 3 per sensor]
-  G -->|Semtech UDP| B[gateway bridge]
-  B --> M1[(Broker<br/>eu868/gateway/+/event/up)]
-  M1 --> NS[ChirpStack<br/>network server]
-  NS --> M2[(Broker<br/>application/+/device/+/event/up)]
-  M2 --> A[application]
-  A --> DB[(readings-db)]
-  DB --> API[readings API]
-  API --> DSH[dashboard]
-  DSH --> V([viewers])
-  HK{{Hopwake hooks}} -. mark .-> A & API & DSH
-  T{{Hopwake tap}} -. reads .-> M1
-  T -. reads .-> M2
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/lorawan-pipeline-dark.svg">
+  <img alt="Sensors send frames over the radio to three gateways; a gateway bridge publishes each frame on MQTT; ChirpStack checks, decrypts and decodes it and publishes it on its integration topic; an application stores it, a readings API serves it and a dashboard shows it. The tap reads both MQTT topics; hooks mark the application, the API and the dashboard." src="img/lorawan-pipeline-light.svg" width="900">
+</picture>
 
 ## Before you begin
 
@@ -47,6 +33,8 @@ flowchart LR
 - The repository cloned; commands run from its root.
 
 ## Start the pipeline and Hopwake
+
+`scripts/try.sh lorawan` does all of this in one go, with the faults a minute in, and prints what Hopwake finds. Step by step:
 
 ```bash
 HOPWAKE_OTLP_ENDPOINT=http://collector:4318 HOPWAKE_API=http://journey:8090 \

@@ -20,7 +20,7 @@ A device's reading crosses a broker, a bridge, Kafka and services before it reac
 
 ## 3. See it on the reference pipeline (20 minutes)
 
-Run the [README's quickstart](../README.md#quickstart): fifty devices report over MQTT 5 to a bridge, Kafka and services in five languages, with seven faults planted on purpose. Sign in at <http://localhost:8090> as `owner@hopwake.test`, password `hopwake-owner`.
+Run `scripts/try.sh mqtt-kafka` ([the quickstart](../README.md#quickstart)): fifty devices report over MQTT 5 to a bridge, Kafka and services in five languages, with seven faults planted on purpose. `scripts/try.sh` with no name lists the other pipelines, from JSON over MQTT 3.1.1 to LoRaWAN and Kafka Connect. Sign in at <http://localhost:8090> as `owner@hopwake.test`, password `hopwake-owner`.
 
 **The fleet page** lists the devices that need attention first, each with where its readings stop and why. The bar at the top says whether Hopwake sees every hop, so a gap in its own view is never mistaken for a loss in yours.
 

@@ -19,7 +19,7 @@ What Hopwake does today, what it has been tried on, and what comes next.
 
 Nine reference pipelines, each with a guide captured from a real run: MQTT and Kafka with services in five languages, plant telemetry, a Schema Registry, Sparkplug B, LoRaWAN, edge gateways that store and forward, Kafka Connect and Flink sinks, and real AWS IoT Core and Azure IoT Hub. Hopwake has not yet watched a production fleet; if you try it on yours, we would like to hear how it went.
 
-Measured: one tap reads 20,000 Protobuf readings a second on each side, MQTT and Kafka, with nothing missed, on about 1.8 cores.
+Measured: one tap reads 20,000 Protobuf readings a second on each side, MQTT and Kafka, with nothing missed, on about 1.8 cores. Following a sink's consumer group as well, one tap keeps up at 10,000 readings a second on each side, with nothing missed, on about 0.8 cores and 290 MiB; at 20,000 it falls about 18 seconds behind on Kafka, missing nothing (`scripts/qa-tap.sh --sinks`, a 10-core machine).
 
 ## Next
 

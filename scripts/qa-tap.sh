@@ -15,6 +15,9 @@
 #                                  each with its own client certificate; also
 #                                  checks that clients without one, or with one
 #                                  from another CA, are turned away
+#   scripts/qa-tap.sh --sinks      also a consumer group standing in for a sink,
+#                                  which the tap follows by its commits with
+#                                  describe rights only: adds its rate to the table
 #   STEP_SECONDS=60 scripts/qa-tap.sh
 #   QA_STEPS='^(10k|20k)$' scripts/qa-tap.sh   only the load steps whose names match
 #
@@ -25,13 +28,14 @@ cd "$(dirname "$0")/.."
 QA=(docker compose -f reference/qa/compose.yaml)
 STEP=${STEP_SECONDS:-60}
 WARM=${WARM_SECONDS:-20}
-PROTO="" MTLS=""
+PROTO="" MTLS="" SINKS=""
 MQ_HOP="mqtt:plant/+/+/telemetry" KF_HOP="kafka:telemetry.raw" PUB_TOPIC=plant/s1/dev-x/telemetry KAFKA_TOPIC=telemetry.raw
 args=()
 while [ $# -gt 0 ]; do
   case $1 in
     --protobuf) PROTO=$(cd "$2" && pwd); shift 2 ;;
     --mtls) MTLS=1; shift ;;
+    --sinks) SINKS=1; shift ;;
     *) args+=("$1"); shift ;;
   esac
 done
@@ -45,6 +49,11 @@ if [ -n "$PROTO" ]; then
   QA+=(-f reference/qa/compose.protobuf.yaml)
   MQ_HOP="mqtt:$QA_FILTER" KF_HOP="kafka:${QA_TOPICS%% *}" PUB_TOPIC=${QA_FILTER//+/x} KAFKA_TOPIC=${QA_TOPICS%% *}
   PUB_TOPIC=${PUB_TOPIC%/#}
+fi
+if [ -n "$SINKS" ]; then
+  [ -z "$PROTO" ] || { echo "--sinks runs with JSON devices only" >&2; exit 2; }
+  export QA_RULES=$PWD/reference/qa/rules.sinks.yaml
+  QA+=(--profile sinks)
 fi
 if [ -n "$MTLS" ]; then
   # Devices and tap on the mutual-TLS listener, each signing in with its own
@@ -129,7 +138,7 @@ step() {
   done
   b=$(stats); local secs=$(( $(date +%s) - t0 ))
   local load; load=$(sysctl -n vm.loadavg | awk '{print $2}')
-  MQ_HOP=$MQ_HOP KF_HOP=$KF_HOP python3 - "$a" "$b" "$secs" "$name" "$devices" "$interval" "$sample" "$taps" "$cpu" "$n" "$mem" "$load" <<'PY'
+  MQ_HOP=$MQ_HOP KF_HOP=$KF_HOP SINKS=$SINKS python3 - "$a" "$b" "$secs" "$name" "$devices" "$interval" "$sample" "$taps" "$cpu" "$n" "$mem" "$load" <<'PY'
 import json, os, sys
 a, b = json.loads(sys.argv[1]), json.loads(sys.argv[2])
 secs, name, devices, interval, sample, taps = float(sys.argv[3]), *sys.argv[4:9]
@@ -138,7 +147,8 @@ iv = float(interval.rstrip("s"))
 d = lambda m, k: (b.get(m, {}).get(k, 0) - a.get(m, {}).get(k, 0)) / secs
 mq, kf = os.environ["MQ_HOP"], os.environ["KF_HOP"]
 spans = (b["spans"] - a["spans"]) / secs
-row = f"| {name} | {int(devices)/iv:,.0f} | {d('tap_seen', mq):,.0f} | {d('tap_missed', mq):,.0f} | {d('tap_seen', kf):,.0f} | {b['tap_max_delay_ms'].get(kf, 0):,} / {b['tap_max_delay_ms'].get(mq, 0):,} | {spans:,.0f} | {cpu / max(n, 1):.0f}% | {mem:.0f} MiB | {load} |"
+group = f" {d('tap_seen', 'group:qa-sink'):,.0f} | {d('tap_missed', 'group:qa-sink'):,.0f} |" if os.environ["SINKS"] else ""
+row = f"| {name} | {int(devices)/iv:,.0f} | {d('tap_seen', mq):,.0f} | {d('tap_missed', mq):,.0f} | {d('tap_seen', kf):,.0f} |{group} {b['tap_max_delay_ms'].get(kf, 0):,} / {b['tap_max_delay_ms'].get(mq, 0):,} | {spans:,.0f} | {cpu / max(n, 1):.0f}% | {mem:.0f} MiB | {load} |"
 print(row)
 open("/tmp/hopwake-qa-rows", "a").write(row + "\n")
 PY
@@ -155,6 +165,11 @@ step "20k, two taps" 40000 2s 1 2
 say "Results"
 echo "Cores: $(sysctl -n hw.ncpu). Every step ran ${STEP}s after ${WARM}s of warm-up.${PROTO:+ Protobuf from $PROTO.}${MTLS:+ Devices and tap over mutual TLS.}"
 echo
-echo "| Step | Offered msg/s | MQTT read/s | MQTT missed/s | Kafka read/s | Max delay ms, Kafka / MQTT | Hop events out/s | Tap CPU (all taps) | Tap memory (largest) | Load avg (5 min) |"
-echo "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"
+if [ -n "$SINKS" ]; then
+  echo "| Step | Offered msg/s | MQTT read/s | MQTT missed/s | Kafka read/s | Group hop/s | Group missed/s | Max delay ms, Kafka / MQTT | Hop events out/s | Tap CPU (all taps) | Tap memory (largest) | Load avg (5 min) |"
+  echo "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"
+else
+  echo "| Step | Offered msg/s | MQTT read/s | MQTT missed/s | Kafka read/s | Max delay ms, Kafka / MQTT | Hop events out/s | Tap CPU (all taps) | Tap memory (largest) | Load avg (5 min) |"
+  echo "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"
+fi
 cat /tmp/hopwake-qa-rows

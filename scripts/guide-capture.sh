@@ -182,6 +182,7 @@ case $scenario in
     HOPWAKE_OTLP_ENDPOINT=http://collector:4318 HOPWAKE_API=http://journey:8090 FAULT_AFTER=120s \
       docker compose -f "$compose" up -d --build
     HOPWAKE_RULES=../reference/sinks/rules.yaml HOPWAKE_FLEET=../reference/sinks/fleet.txt \
+    HOPWAKE_VERIFY_POSTGRES=postgres://hopwake_read:hopwake-read@warehouse-db:5432/warehouse \
     HOPWAKE_NETWORK=hopwake-sinks_default docker compose -f deploy/compose.yaml up -d --build
     started=$SECONDS
     device=dev-01 stopped=dev-07
