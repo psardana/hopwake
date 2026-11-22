@@ -23,6 +23,11 @@ fleet_state() { # device → its state on the fleet page
   curl -s -H "Authorization: Bearer $token" "$api/api/fleet" |
     python3 -c "import json,sys; d={x['device']:x['state'] for x in json.load(sys.stdin)['devices']}; print(d.get('$1',''))"
 }
+past_faults() { # past_faults <seconds>: the planted faults start a fixed time after the pipeline; a
+  # state checked before then can be a pipeline still starting, not the fault
+  local left=$(( $1 - (SECONDS - started) ))
+  [ "$left" -le 0 ] || { echo "letting the planted faults begin (${left}s)…"; sleep "$left"; }
+}
 wait_for() { # message, then a command that succeeds when ready; up to 15 minutes
   local what=$1; shift
   echo "waiting for $what…"
@@ -40,10 +45,12 @@ case $scenario in
     HOPWAKE_PROFILES=../reference/mqtt-kafka/profiles HOPWAKE_FLEET=../reference/mqtt-kafka/fleet.txt \
     HOPWAKE_NETWORK=hopwake-mqtt-kafka_default \
       docker compose -f deploy/compose.yaml up -d --build
+    started=$SECONDS
     device=SN00000030 stopped=SN00000043
     wait_for "Hopwake" curl -sf -o /dev/null -H "Authorization: Bearer $token" "$api/api/fleet"
     curl -s -o /dev/null -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
       -d '{"minutes":120,"note":"guide capture"}' "$api/api/devices/SN00000032/watch"
+    past_faults 170
     wait_for "the planted faults" sh -c "[ \"\$(\"$0\" --state SN00000042)\" = stopped ] && [ \"\$(\"$0\" --state SN00000046)\" = stopped ]"
     # The faults' alerts come 2 minutes after each stop (rules.yaml); wait
     # for them, not for a fixed time, so a slow start cannot outrun them.
@@ -65,6 +72,7 @@ case $scenario in
     NORMALISER_OTEL_ENDPOINT=http://ingest:4319 NORMALISER_OTEL_DISABLED=false \
       docker compose -f "$compose" up -d --build
     docker compose -f deploy/compose.yaml up -d --build
+    started=$SECONDS
     device=dev-00001 stopped=dev-00042
     wait_for "Hopwake" curl -sf -o /dev/null -H "Authorization: Bearer $token" "$api/api/fleet"
     for d in dev-00002 dev-00044 dev-00045; do
@@ -74,6 +82,7 @@ case $scenario in
     # Someone asks the API for the watched device's readings, so they are served.
     (while true; do curl -s -o /dev/null "http://localhost:8080/api/devices/$device/readings?limit=5"; sleep 2; done) &
     asker=$!
+    past_faults 170
     wait_for "the planted faults" sh -c "[ \"\$(\"$0\" --state dev-00042)\" = stopped ]"
     sleep 60
     note="the plant reference pipeline on one machine"
@@ -87,10 +96,12 @@ case $scenario in
     docker compose -f "$compose" up -d --build
     HOPWAKE_RULES=../reference/registry/rules.yaml HOPWAKE_FLEET=../reference/registry/fleet.txt \
     HOPWAKE_NETWORK=hopwake-registry_default docker compose -f deploy/compose.yaml up -d --build
+    started=$SECONDS
     device=dev-01 stopped=dev-04
     wait_for "Hopwake" curl -sf -o /dev/null -H "Authorization: Bearer $token" "$api/api/fleet"
     curl -s -o /dev/null -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
       -d '{"minutes":120,"note":"guide capture"}' "$api/api/devices/dev-02/watch"
+    past_faults 170
     wait_for "the planted faults" sh -c "[ \"\$(\"$0\" --state dev-03)\" = stopped ] && [ \"\$(\"$0\" --state dev-04)\" = stopped ]"
     sleep 30
     note="the Schema Registry scenario on one machine"
@@ -105,6 +116,7 @@ case $scenario in
     docker compose -f "$compose" up -d --build mosquitto kafka
     HOPWAKE_RULES=../reference/sparkplug/rules.yaml HOPWAKE_FLEET=../reference/sparkplug/fleet.txt \
     HOPWAKE_NETWORK=hopwake-sparkplug_default docker compose -f deploy/compose.yaml up -d --build
+    started=$SECONDS
     wait_for "the tap" sh -c "docker logs hopwake-tap-1 2>&1 | grep -q 'mqtt: watching'"
     docker compose -f "$compose" up -d --build
     device=plant/edge-1/pump-1 stopped=plant/edge-3/pump-1
@@ -112,6 +124,7 @@ case $scenario in
     curl -s -o /dev/null -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
       -d '{"minutes":120,"note":"guide capture"}' "$api/api/devices/plant%2Fedge-1%2Fpump-2/watch"
     # Both faults, not a stop seen while the host was still starting.
+    past_faults 170
     wait_for "the planted faults" sh -c "[ \"\$(\"$0\" --state plant/edge-3/pump-1)\" = stopped ] && [ \"\$(\"$0\" --state plant/edge-2/pump-3)\" = stopped ]"
     sleep 30
     note="the Sparkplug B scenario on one machine"

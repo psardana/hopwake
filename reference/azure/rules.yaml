@@ -17,9 +17,21 @@ sources:
   - name: the function, after storing
     kind: hook
     match: store.stored
+  - name: the readings API, serving what was stored
+    kind: hook
+    match: api.served
+  - name: the dashboard, showing it
+    kind: hook
+    match: dashboard.served
 route:
   - hop: mqtt:devices/+/messages/events/#
   - hop: kafka:telemetry
     via: iothub-route
   - hop: hook:store.stored
     via: store
+  - hop: hook:api.served
+    via: readings-api
+    optional: true
+  - hop: hook:dashboard.served
+    via: dashboard
+    optional: true

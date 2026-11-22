@@ -4,3 +4,7 @@
 services:
   devices: {image: "${REGISTRY:?}/azure-devices:${TAG:?}", restart: unless-stopped}
   store: {image: "${REGISTRY:?}/azure-store:${TAG:?}", restart: unless-stopped}
+  readings-db: {restart: unless-stopped}
+  readings-api: {image: "${REGISTRY:?}/azure-readings-api:${TAG:?}", restart: unless-stopped}
+  dashboard: {image: "${REGISTRY:?}/azure-dashboard:${TAG:?}", restart: unless-stopped}
+  viewers: {image: "${REGISTRY:?}/azure-viewers:${TAG:?}", restart: unless-stopped}

@@ -2,9 +2,9 @@
 
 **Level:** intermediate · **Time:** about 15 minutes · **Scenario:** [`reference/registry`](../../reference/registry/)
 
-Ten devices write readings to Kafka in Avro and in Protobuf, each record naming its schema by the registry's ID in its first bytes. A store service reads both topics, keeps what it accepts as JSON on `readings.stored`, and sends what it refuses to a dead-letter topic with the reason in a header.
+Ten devices write readings to Kafka in Avro and in Protobuf, each record naming its schema by the registry's ID in its first bytes. A store service reads both topics, keeps what it accepts as JSON on `readings.stored`, and sends what it refuses to a dead-letter topic with the reason in a header. It also keeps each device's latest reading, which a readings API serves and a dashboard shows.
 
-In this guide we follow **one real reading** from Avro to the store, see how Hopwake decodes registry-encoded records without being told the schema, and then watch three things go wrong: a reading lost, a reading refused, and a record whose schema the registry does not have.
+In this guide we follow **one real reading** from Avro to the dashboard, see how Hopwake decodes registry-encoded records without being told the schema, and then watch three things go wrong: a reading lost, a reading refused, and a record whose schema the registry does not have.
 
 **What you'll learn**
 
@@ -14,7 +14,7 @@ In this guide we follow **one real reading** from Avro to the store, see how Hop
 - what Hopwake says when it cannot reach the registry.
 
 <!-- guide:captured -->
-*Values captured from a run on 21 November 2026, the Schema Registry scenario on one machine (`go run ./cmd/guidedoc capture`).*
+*Values captured from a run on 22 November 2026, the Schema Registry scenario on one machine (`go run ./cmd/guidedoc capture`).*
 <!-- /guide -->
 
 > [!NOTE]
@@ -32,6 +32,11 @@ flowchart LR
   KP --> S
   S -->|accepted, JSON| KS[(readings.stored)]
   S -->|refused, with a reason| KR[(readings.rejected)]
+  S -->|latest reading| DB[(readings-db)]
+  DB --> API[readings API]
+  API --> DSH[dashboard]
+  DSH --> V([viewers])
+  HK{{Hopwake hooks}} -. mark .-> API & DSH
   R[(Schema Registry)]
   T{{Hopwake tap}} -. reads .-> KA & KP & KS & KR
   T -. schemas by ID .-> R
@@ -75,7 +80,9 @@ done
 | # | Hop | Seen by | Op | After the first hop |
 | --- | --- | --- | --- | --- |
 | 1 | kafka:readings.avro (`kafka:readings.avro`) | tap | receive | 0 ms |
-| 2 | kafka:readings.stored (`kafka:readings.stored`) | tap | receive | 7 ms |
+| 2 | kafka:readings.stored (`kafka:readings.stored`) | tap | receive | 20 ms |
+| 3 | hook:api.served (`hook:api.served`) | hook in readings-api | serve | 122 ms |
+| 4 | hook:dashboard.served (`hook:dashboard.served`) | hook in dashboard | serve | 123 ms |
 <!-- /guide -->
 
 These readings carry no sequence number; each is known by its device, its message type and its own time:
@@ -86,8 +93,8 @@ These readings carry no sequence number; each is known by its device, its messag
 | project (tenant) | `registry` |
 | device | `dev-01` |
 | message type | `fleet.Reading` |
-| time, as the device gave it | `2026-11-21T06:28:11.673Z` |
-| **journey ID** | **`aa39c5fbd24c9440f9dacf6c307d3768`** |
+| time, as the device gave it | `2026-11-22T04:43:32.447Z` |
+| **journey ID** | **`782c64176d807459063537809b889105`** |
 <!-- /guide -->
 
 ### 1. An Avro record, named by the registry
@@ -112,10 +119,10 @@ What the tap decoded:
 ```json
 {
   "device": "dev-01",
-  "energy_wh": 381.76,
+  "energy_wh": 238.36,
   "firmware": "2.4.1",
-  "power_w": 4890.41,
-  "time": "2026-11-21T06:28:11.673Z"
+  "power_w": 1796.81,
+  "time": "2026-11-22T04:43:32.447Z"
 }
 ```
 <!-- /guide -->
@@ -139,15 +146,57 @@ The store writes what it accepts as JSON, with the message type in a header:
 ```json
 {
   "device": "dev-01",
-  "energy_kwh": 0.38176,
-  "power_kw": 4.89041,
-  "time": "2026-11-21T06:28:11.673Z"
+  "energy_kwh": 0.23836000000000002,
+  "power_kw": 1.79681,
+  "time": "2026-11-22T04:43:32.447Z"
+}
+```
+<!-- /guide -->
+
+### 3. Served by the readings API
+
+The store also keeps each device's latest reading in a database. A small readings API in Go serves a device's latest readings to whoever asks, and marks each reading it serves with Hopwake's Go hook, the first time only. The payload is the reading as served:
+
+<!-- guide:payload hop=hook:api.served -->
+```json
+{
+  "data": {
+    "device": "dev-01",
+    "energy_kwh": 0.23836000000000002,
+    "power_kw": 1.79681,
+    "time": "2026-11-22T04:43:32.447Z"
+  },
+  "device": "dev-01",
+  "time": "2026-11-22T04:43:32.447Z",
+  "type": "fleet.Reading"
+}
+```
+<!-- /guide -->
+
+### 4. Shown on a dashboard
+
+A dashboard asks the API for a device's latest readings and shows one tile per reading. Its hook marks what it showed, with the tile as the payload: the reading's fields now sit under `values`. Viewers keep four devices' dashboards open, refreshed every 2 seconds.
+
+Both hops are on demand: a reading nobody asks for is never served, and Hopwake never counts that as a stop. It shows these hops when they happen.
+
+<!-- guide:payload hop=hook:dashboard.served -->
+```json
+{
+  "device": "dev-01",
+  "time": "2026-11-22T04:43:32.447Z",
+  "type": "fleet.Reading",
+  "values": {
+    "device": "dev-01",
+    "energy_kwh": 0.23836000000000002,
+    "power_kw": 1.79681,
+    "time": "2026-11-22T04:43:32.447Z"
+  }
 }
 ```
 <!-- /guide -->
 
 <!-- guide:verdict device=dev-01 -->
-> dev-01: readings reach every hop, 9ms from first to last.
+> dev-01: readings reach every hop, 125ms from first to last.
 <!-- /guide -->
 
 <!-- guide:screenshot name=device alt="The device page for dev-01: its readings arrive on both channels" -->
@@ -160,7 +209,7 @@ The store writes what it accepts as JSON, with the message type in a header:
 ## How the store changes the fields
 
 <!-- guide:mapping from=kafka:readings.avro to=kafka:readings.stored -->
-From 188 paired readings of 2 watched devices:
+From 63 paired readings of 2 watched devices:
 
 | Field at `kafka:readings.stored` | Proposed from `kafka:readings.avro` | Kind |
 | --- | --- | --- |
@@ -177,8 +226,8 @@ Not passed on: `firmware`.
 <!-- guide:verdicts -->
 | Device | State | What Hopwake says |
 | --- | --- | --- |
-| `dev-03` | stopped | dev-03: readings stop at store. 87 readings since 06:25:07 UTC reached kafka:readings.avro and never arrived at kafka:readings.stored. |
-| `dev-04` | stopped | dev-04: the store rejected 87 readings since 06:25:07 UTC: power out of range. |
+| `dev-03` | stopped | dev-03: readings stop at store. 25 readings since 04:42:34 UTC reached kafka:readings.avro and never arrived at kafka:readings.stored. |
+| `dev-04` | stopped | dev-04: the store rejected 25 readings since 04:42:34 UTC: power out of range. |
 | `dev-05` | stopped | dev-05: readings arrive at kafka:readings.proto but cannot be read: schema 9999 not found in the registry. |
 <!-- /guide -->
 
@@ -201,9 +250,9 @@ A refusal is not a loss: Hopwake reads the dead-letter topic, so it says *why* `
 **A record the registry cannot name.** `dev-05`'s records reach the topics, but name a schema ID the registry does not have, so no reader can decode them. Hopwake says where, and why, at every topic it happened:
 
 <!-- guide:invalid device=dev-05 -->
-> At `kafka:readings.avro`, 93 readings broke the declared schema: schema 9999 not found in the registry.
+> At `kafka:readings.avro`, 30 readings broke the declared schema: schema 9999 not found in the registry.
 >
-> At `kafka:readings.proto`, 93 readings broke the declared schema: schema 9999 not found in the registry.
+> At `kafka:readings.proto`, 30 readings broke the declared schema: schema 9999 not found in the registry.
 <!-- /guide -->
 
 **When the registry is away.** Stop it and restart the tap, so it has no schemas cached:

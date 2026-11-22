@@ -25,6 +25,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/kinesis/types"
 
 	"github.com/psardana/hopwake/pkg/hook"
+	"github.com/psardana/hopwake/reference/latest"
 )
 
 type reading struct {
@@ -37,6 +38,7 @@ func main() {
 	endpoint := flag.String("kinesis-endpoint", "", "Kinesis endpoint, for a local stand-in")
 	region := flag.String("region", "us-east-1", "AWS region")
 	tenant := flag.String("tenant", "aws", "Hopwake tenant")
+	dsn := flag.String("db", os.Getenv("STORE_DB"), "Postgres for the latest readings the readings API serves; none: keep nothing")
 	flag.Parse()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -53,6 +55,13 @@ func main() {
 	hk, err := hook.New(ctx, hook.Config{Tenant: *tenant, Hop: "hook:store.stored", Service: "store"})
 	if err != nil {
 		log.Fatal(err)
+	}
+	var db *latest.Store
+	if *dsn != "" {
+		if db, err = latest.Open(ctx, *dsn); err != nil {
+			log.Fatal(err)
+		}
+		defer db.Close()
 	}
 	defer func() { _ = hk.Close(context.Background()) }()
 
@@ -79,6 +88,12 @@ func main() {
 		stored.Add(1)
 		// The record as the function handled it, sent only for a watched device.
 		_ = hk.Mark(ctx, hook.Store, r.DeviceID, r.Seq, hook.WithPayload(data))
+		if db != nil {
+			// Kept as the device's latest reading, which the readings API serves.
+			if err := db.Put(ctx, latest.Reading{Device: r.DeviceID, Seq: r.Seq, Time: time.Now().UTC(), Data: data}); err != nil {
+				log.Printf("db: %v", err)
+			}
+		}
 	}
 
 	var shards []types.Shard

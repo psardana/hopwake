@@ -6,6 +6,7 @@ All notable changes to Hopwake. The format follows [Keep a Changelog](https://ke
 
 ### Added
 
+- The Schema Registry, Sparkplug B, AWS and Azure scenarios and their guides follow a reading past the store, to a readings API and a dashboard whose hooks mark what they serve.
 - A walkthrough from a first look to Hopwake watching your own pipeline, and a release checklist with `scripts/publish-day.sh`, which checks everything is ready to publish and then publishes step by step.
 - The Azure deployment starts and stops with one script, and a deploy made while it is stopped starts it and stops it again.
 - Guides that follow one real reading through every hop of each published scenario, with values and screenshots captured from a real run (`cmd/guidedoc`, `scripts/guide-capture.sh`) and checked in CI.

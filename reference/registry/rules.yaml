@@ -33,6 +33,14 @@ sources:
     role: dead-letter
     rejects: kafka:readings.stored
     reason_header: reason
+  # The store also keeps each device's latest reading; the readings API serves
+  # it and the dashboard shows it, each marked with the Go hook.
+  - name: the readings API, serving what was stored
+    kind: hook
+    match: api.served
+  - name: the dashboard, showing it
+    kind: hook
+    match: dashboard.served
 routes:
   - name: avro
     types: [fleet.Reading]
@@ -40,9 +48,21 @@ routes:
       - hop: kafka:readings.avro
       - hop: kafka:readings.stored
         via: store
+      - hop: hook:api.served
+        via: readings-api
+        optional: true
+      - hop: hook:dashboard.served
+        via: dashboard
+        optional: true
   - name: protobuf
     types: [fleet.v1.Reading]
     steps:
       - hop: kafka:readings.proto
       - hop: kafka:readings.stored
         via: store
+      - hop: hook:api.served
+        via: readings-api
+        optional: true
+      - hop: hook:dashboard.served
+        via: dashboard
+        optional: true

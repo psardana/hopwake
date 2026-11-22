@@ -1,57 +1,96 @@
 {
   "scenario": "azure",
-  "captured_at": "2026-11-21T13:58:23Z",
-  "note": "Hopwake's own deployment on Azure: real IoT Hub and Event Hubs in germanywestcentral, the devices and the function on a VM beside them",
+  "captured_at": "2026-11-22T05:17:48Z",
+  "note": "real Azure IoT Hub and Event Hubs in germanywestcentral, the devices, the function, the readings API and the dashboard on one machine",
   "tenant": "azure",
   "time_precision": "1s",
   "route": "all",
   "journey": {
-    "id": "0691ea7ca63a802e5d955da45bb21894",
+    "id": "779b335081465fed85f424b3c3a28d24",
     "device": "dev-00001",
-    "seq": 209,
+    "seq": 111,
     "hops": [
       {
         "hop": "eventhub:messages/events",
         "op": "receive",
-        "at": "2026-11-21T13:58:16.441685696Z",
+        "at": "2026-11-22T05:17:38.260299614Z",
         "payload": {
           "device_id": "dev-00001",
-          "pressure_kpa": 100.3,
-          "seq": 209,
+          "pressure_kpa": 99.75,
+          "seq": 111,
           "site": "site-01",
-          "temp_c": 23.7,
-          "ts": "2026-11-21T13:58:14.857185246Z",
-          "vibration_mm_s": 1.014
+          "temp_c": 23.56,
+          "ts": "2026-11-22T05:17:35.947447415Z",
+          "vibration_mm_s": 1.855
         }
       },
       {
         "hop": "kafka:telemetry",
         "via": "iothub-route",
         "op": "receive",
-        "at": "2026-11-21T13:58:15.050448757Z",
+        "at": "2026-11-22T05:17:36.128145349Z",
         "payload": {
           "device_id": "dev-00001",
-          "pressure_kpa": 100.3,
-          "seq": 209,
+          "pressure_kpa": 99.75,
+          "seq": 111,
           "site": "site-01",
-          "temp_c": 23.7,
-          "ts": "2026-11-21T13:58:14.857185246Z",
-          "vibration_mm_s": 1.014
+          "temp_c": 23.56,
+          "ts": "2026-11-22T05:17:35.947447415Z",
+          "vibration_mm_s": 1.855
         }
       },
       {
         "hop": "hook:store.stored",
         "via": "store",
         "op": "store",
-        "at": "2026-11-21T13:58:15.051086087Z",
+        "at": "2026-11-22T05:17:36.127812132Z",
         "payload": {
           "device_id": "dev-00001",
-          "pressure_kpa": 100.3,
-          "seq": 209,
+          "pressure_kpa": 99.75,
+          "seq": 111,
           "site": "site-01",
-          "temp_c": 23.7,
-          "ts": "2026-11-21T13:58:14.857185246Z",
-          "vibration_mm_s": 1.014
+          "temp_c": 23.56,
+          "ts": "2026-11-22T05:17:35.947447415Z",
+          "vibration_mm_s": 1.855
+        }
+      },
+      {
+        "hop": "hook:api.served",
+        "via": "readings-api",
+        "op": "serve",
+        "at": "2026-11-22T05:17:37.176084512Z",
+        "payload": {
+          "data": {
+            "device_id": "dev-00001",
+            "pressure_kpa": 99.75,
+            "seq": 111,
+            "site": "site-01",
+            "temp_c": 23.56,
+            "ts": "2026-11-22T05:17:35.947447415Z",
+            "vibration_mm_s": 1.855
+          },
+          "device": "dev-00001",
+          "seq": 111,
+          "time": "2026-11-22T05:17:36.128018762Z"
+        }
+      },
+      {
+        "hop": "hook:dashboard.served",
+        "via": "dashboard",
+        "op": "serve",
+        "at": "2026-11-22T05:17:37.176201015Z",
+        "payload": {
+          "device": "dev-00001",
+          "time": "2026-11-22T05:17:36.128018762Z",
+          "values": {
+            "device_id": "dev-00001",
+            "pressure_kpa": 99.75,
+            "seq": 111,
+            "site": "site-01",
+            "temp_c": 23.56,
+            "ts": "2026-11-22T05:17:35.947447415Z",
+            "vibration_mm_s": 1.855
+          }
         }
       }
     ]
@@ -60,17 +99,17 @@
     {
       "device": "dev-00001",
       "state": "ok",
-      "sentence": "dev-00001: readings reach every hop, 2.3s from first to last."
+      "sentence": "dev-00001: readings reach every hop, 2s from first to last."
     },
     {
       "device": "dev-00003",
       "state": "stopped",
-      "sentence": "dev-00003: readings stop at iothub-route. 294 readings since 13:43:25 UTC reached eventhub:messages/events and never arrived at kafka:telemetry."
+      "sentence": "dev-00003: readings stop at iothub-route. 64 readings since 05:14:23 UTC reached eventhub:messages/events and never arrived at kafka:telemetry."
     },
     {
       "device": "dev-00004",
       "state": "stopped",
-      "sentence": "dev-00004: readings stop at store. 166 readings since 13:49:51 UTC reached kafka:telemetry and never arrived at hook:store.stored."
+      "sentence": "dev-00004: readings stop at store. 71 readings since 05:14:03 UTC reached kafka:telemetry and never arrived at hook:store.stored."
     }
   ],
   "mappings": [
@@ -78,8 +117,8 @@
       "from": "eventhub:messages/events",
       "to": "kafka:telemetry",
       "via": "iothub-route",
-      "pairs": 137,
-      "devices": 1,
+      "pairs": 26,
+      "devices": 2,
       "relations": [
         {
           "out": "device_id",
@@ -122,8 +161,8 @@
       "from": "kafka:telemetry",
       "to": "hook:store.stored",
       "via": "store",
-      "pairs": 138,
-      "devices": 1,
+      "pairs": 28,
+      "devices": 2,
       "relations": [
         {
           "out": "device_id",
@@ -160,6 +199,120 @@
           "expr": "vibration_mm_s",
           "kind": "equal"
         }
+      ]
+    },
+    {
+      "from": "hook:store.stored",
+      "to": "hook:api.served",
+      "via": "readings-api",
+      "pairs": 29,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "data.device_id",
+          "expr": "device_id",
+          "kind": "equal"
+        },
+        {
+          "out": "data.pressure_kpa",
+          "expr": "pressure_kpa",
+          "kind": "equal"
+        },
+        {
+          "out": "data.seq",
+          "expr": "seq",
+          "kind": "equal"
+        },
+        {
+          "out": "data.site",
+          "expr": "site",
+          "kind": "equal"
+        },
+        {
+          "out": "data.temp_c",
+          "expr": "temp_c",
+          "kind": "equal"
+        },
+        {
+          "out": "data.ts",
+          "expr": "ts",
+          "kind": "equal"
+        },
+        {
+          "out": "data.vibration_mm_s",
+          "expr": "vibration_mm_s",
+          "kind": "equal"
+        },
+        {
+          "out": "device",
+          "expr": "device_id",
+          "kind": "equal"
+        },
+        {
+          "out": "seq",
+          "expr": "seq",
+          "kind": "equal"
+        }
+      ],
+      "new": [
+        "time"
+      ]
+    },
+    {
+      "from": "hook:api.served",
+      "to": "hook:dashboard.served",
+      "via": "dashboard",
+      "pairs": 30,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "device",
+          "expr": "device",
+          "kind": "equal"
+        },
+        {
+          "out": "time",
+          "expr": "time",
+          "kind": "equal"
+        },
+        {
+          "out": "values.device_id",
+          "expr": "data.device_id",
+          "kind": "equal"
+        },
+        {
+          "out": "values.pressure_kpa",
+          "expr": "data.pressure_kpa",
+          "kind": "equal"
+        },
+        {
+          "out": "values.seq",
+          "expr": "data.seq",
+          "kind": "equal"
+        },
+        {
+          "out": "values.site",
+          "expr": "data.site",
+          "kind": "equal"
+        },
+        {
+          "out": "values.temp_c",
+          "expr": "data.temp_c",
+          "kind": "equal"
+        },
+        {
+          "out": "values.ts",
+          "expr": "data.ts",
+          "kind": "equal"
+        },
+        {
+          "out": "values.vibration_mm_s",
+          "expr": "data.vibration_mm_s",
+          "kind": "equal"
+        }
+      ],
+      "dropped": [
+        "seq"
       ]
     }
   ]

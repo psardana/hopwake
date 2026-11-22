@@ -1,43 +1,95 @@
 {
   "scenario": "sparkplug",
-  "captured_at": "2026-11-21T06:40:07Z",
+  "captured_at": "2026-11-22T04:52:55Z",
   "note": "the Sparkplug B scenario on one machine",
   "tenant": "sparkplug",
   "time_precision": "1ms",
   "route": "data",
   "journey": {
-    "id": "89e0ef7cd7e93bead956b481d7cd23df",
+    "id": "9df61d49a8f5295288b27fa5f3c77411",
     "device": "plant/edge-1/pump-1",
     "message_type": "sparkplug.DDATA",
-    "time": "2026-11-21T06:40:04.264Z",
+    "time": "2026-11-22T04:52:49.125Z",
     "hops": [
       {
         "hop": "mqtt:spBv1.0/plant/#",
         "op": "receive",
-        "at": "2026-11-21T06:40:04.265178913Z",
+        "at": "2026-11-22T04:52:49.125763486Z",
         "payload": {
           "metrics": {
-            "flow_lpm": 45.14,
-            "pressure_bar": 3.12,
-            "running": true,
-            "starts": 2
+            "alias:1": 44.67,
+            "alias:2": 2.88,
+            "alias:3": true,
+            "alias:4": 6
           },
-          "seq": 247,
-          "timestamp": 1795243204264
+          "seq": 80,
+          "timestamp": 1795323169125
         }
       },
       {
         "hop": "kafka:plant.metrics",
         "via": "host",
         "op": "receive",
-        "at": "2026-11-21T06:40:04.27865379Z",
+        "at": "2026-11-22T04:52:49.139536158Z",
         "payload": {
           "device": "plant/edge-1/pump-1",
-          "flow_lpm": 45.14,
-          "pressure_bar": 3.12,
+          "flow_lpm": 44.67,
+          "pressure_bar": 2.88,
           "running": true,
-          "starts": 2,
-          "time": "2026-11-21T06:40:04.264Z"
+          "starts": 6,
+          "time": "2026-11-22T04:52:49.125Z"
+        }
+      },
+      {
+        "hop": "hook:store.stored",
+        "via": "store",
+        "op": "store",
+        "at": "2026-11-22T04:52:49.151273578Z",
+        "payload": {
+          "device": "plant/edge-1/pump-1",
+          "flow_lpm": 44.67,
+          "pressure_bar": 2.88,
+          "running": true,
+          "starts": 6,
+          "time": "2026-11-22T04:52:49.125Z"
+        }
+      },
+      {
+        "hop": "hook:api.served",
+        "via": "readings-api",
+        "op": "serve",
+        "at": "2026-11-22T04:52:49.163218418Z",
+        "payload": {
+          "data": {
+            "device": "plant/edge-1/pump-1",
+            "flow_lpm": 44.67,
+            "pressure_bar": 2.88,
+            "running": true,
+            "starts": 6,
+            "time": "2026-11-22T04:52:49.125Z"
+          },
+          "device": "plant/edge-1/pump-1",
+          "time": "2026-11-22T04:52:49.125Z",
+          "type": "sparkplug.DDATA"
+        }
+      },
+      {
+        "hop": "hook:dashboard.served",
+        "via": "dashboard",
+        "op": "serve",
+        "at": "2026-11-22T04:52:49.163496758Z",
+        "payload": {
+          "device": "plant/edge-1/pump-1",
+          "time": "2026-11-22T04:52:49.125Z",
+          "type": "sparkplug.DDATA",
+          "values": {
+            "device": "plant/edge-1/pump-1",
+            "flow_lpm": 44.67,
+            "pressure_bar": 2.88,
+            "running": true,
+            "starts": 6,
+            "time": "2026-11-22T04:52:49.125Z"
+          }
         }
       }
     ]
@@ -46,16 +98,16 @@
     {
       "device": "plant/edge-1/pump-1",
       "state": "ok",
-      "sentence": "plant/edge-1/pump-1: readings reach every hop, 14ms from first to last."
+      "sentence": "plant/edge-1/pump-1: readings reach every hop, 79ms from first to last."
     },
     {
       "device": "plant/edge-2/pump-3",
       "state": "stopped",
-      "sentence": "plant/edge-2/pump-3: readings stop at host. 17 readings since 06:39:18 UTC reached mqtt:spBv1.0/plant/# and never arrived at kafka:plant.metrics. They could not be read at mqtt:spBv1.0/plant/#: sparkplug: unknown metric alias: DDATA plant/edge-2/pump-3 used alias 201, 202, 203, 204, which no birth of this session defined.",
+      "sentence": "plant/edge-2/pump-3: readings stop at host. 98 readings since 04:49:25 UTC reached mqtt:spBv1.0/plant/# and never arrived at kafka:plant.metrics. 87 of them could not be read at mqtt:spBv1.0/plant/#: sparkplug: unknown metric alias: DDATA plant/edge-2/pump-3 used alias 201, 202, 203, 204, which no birth of this session defined.",
       "invalid": [
         {
           "hop": "mqtt:spBv1.0/plant/#",
-          "invalid": 24,
+          "invalid": 94,
           "invalid_reason": "sparkplug: unknown metric alias: DDATA plant/edge-2/pump-3 used alias 201, 202, 203, 204, which no birth of this session defined"
         }
       ]
@@ -63,7 +115,7 @@
     {
       "device": "plant/edge-3/pump-1",
       "state": "stopped",
-      "sentence": "plant/edge-3/pump-1: readings stop at host. 16 readings since 06:39:20 UTC reached mqtt:spBv1.0/plant/# and never arrived at kafka:plant.metrics."
+      "sentence": "plant/edge-3/pump-1: readings stop at host. 98 readings since 04:49:25 UTC reached mqtt:spBv1.0/plant/# and never arrived at kafka:plant.metrics."
     }
   ],
   "mappings": [
@@ -71,37 +123,186 @@
       "from": "mqtt:spBv1.0/plant/#",
       "to": "kafka:plant.metrics",
       "via": "host",
-      "pairs": 141,
+      "pairs": 45,
       "devices": 2,
       "relations": [
         {
           "out": "flow_lpm",
-          "expr": "metrics.flow_lpm",
+          "expr": "metrics.alias:101",
           "kind": "equal"
         },
         {
           "out": "pressure_bar",
-          "expr": "metrics.pressure_bar",
+          "expr": "metrics.alias:102",
           "kind": "equal"
         },
         {
           "out": "running",
-          "expr": "metrics.running",
+          "expr": "metrics.alias:103",
           "kind": "equal"
         },
         {
           "out": "starts",
-          "expr": "metrics.starts",
+          "expr": "metrics.alias:104",
           "kind": "equal"
         }
       ],
       "dropped": [
+        "metrics.alias:1",
+        "metrics.alias:2",
+        "metrics.alias:3",
+        "metrics.alias:4",
         "seq",
         "timestamp"
       ],
       "new": [
         "device",
         "time"
+      ]
+    },
+    {
+      "from": "kafka:plant.metrics",
+      "to": "hook:store.stored",
+      "via": "store",
+      "pairs": 45,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "device",
+          "expr": "device",
+          "kind": "equal"
+        },
+        {
+          "out": "flow_lpm",
+          "expr": "flow_lpm",
+          "kind": "equal"
+        },
+        {
+          "out": "pressure_bar",
+          "expr": "pressure_bar",
+          "kind": "equal"
+        },
+        {
+          "out": "running",
+          "expr": "running",
+          "kind": "equal"
+        },
+        {
+          "out": "starts",
+          "expr": "starts",
+          "kind": "equal"
+        },
+        {
+          "out": "time",
+          "expr": "time",
+          "kind": "equal"
+        }
+      ]
+    },
+    {
+      "from": "hook:store.stored",
+      "to": "hook:api.served",
+      "via": "readings-api",
+      "pairs": 46,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "data.device",
+          "expr": "device",
+          "kind": "equal"
+        },
+        {
+          "out": "data.flow_lpm",
+          "expr": "flow_lpm",
+          "kind": "equal"
+        },
+        {
+          "out": "data.pressure_bar",
+          "expr": "pressure_bar",
+          "kind": "equal"
+        },
+        {
+          "out": "data.running",
+          "expr": "running",
+          "kind": "equal"
+        },
+        {
+          "out": "data.starts",
+          "expr": "starts",
+          "kind": "equal"
+        },
+        {
+          "out": "data.time",
+          "expr": "time",
+          "kind": "equal"
+        },
+        {
+          "out": "device",
+          "expr": "device",
+          "kind": "equal"
+        },
+        {
+          "out": "time",
+          "expr": "time",
+          "kind": "equal"
+        }
+      ],
+      "new": [
+        "type"
+      ]
+    },
+    {
+      "from": "hook:api.served",
+      "to": "hook:dashboard.served",
+      "via": "dashboard",
+      "pairs": 46,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "device",
+          "expr": "device",
+          "kind": "equal"
+        },
+        {
+          "out": "time",
+          "expr": "time",
+          "kind": "equal"
+        },
+        {
+          "out": "type",
+          "expr": "type",
+          "kind": "equal"
+        },
+        {
+          "out": "values.device",
+          "expr": "data.device",
+          "kind": "equal"
+        },
+        {
+          "out": "values.flow_lpm",
+          "expr": "data.flow_lpm",
+          "kind": "equal"
+        },
+        {
+          "out": "values.pressure_bar",
+          "expr": "data.pressure_bar",
+          "kind": "equal"
+        },
+        {
+          "out": "values.running",
+          "expr": "data.running",
+          "kind": "equal"
+        },
+        {
+          "out": "values.starts",
+          "expr": "data.starts",
+          "kind": "equal"
+        },
+        {
+          "out": "values.time",
+          "expr": "data.time",
+          "kind": "equal"
+        }
       ]
     }
   ]

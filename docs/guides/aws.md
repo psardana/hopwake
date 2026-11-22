@@ -2,7 +2,7 @@
 
 **Level:** intermediate · **Time:** about 30 minutes · **Cost:** a few cents · **Scenario:** [`reference/aws`](../../reference/aws/), run by [`scripts/cloud-aws.sh`](../../scripts/cloud-aws.sh)
 
-Ten devices publish JSON readings to AWS IoT Core over TLS with a client certificate. An IoT Core rule writes each reading into a Kinesis stream keyed by the device, and a function, Lambda-like, reads the stream and stores what it gets.
+Ten devices publish JSON readings to AWS IoT Core over TLS with a client certificate. An IoT Core rule writes each reading into a Kinesis stream keyed by the device, and a function, Lambda-like, reads the stream and stores what it gets. A readings API serves what was stored, and a dashboard shows it.
 
 Managed clouds are where a reading most often disappears without a trace: a rule's SQL that no longer matches, a stream that throttles, a function that drops a record. In this guide we follow **one real reading** through real IoT Core and Kinesis, with Hopwake reading both read-only, and then watch the rule and the function each lose a device's readings.
 
@@ -13,7 +13,7 @@ Managed clouds are where a reading most often disappears without a trace: a rule
 - how Hopwake names the managed service where readings stop: the rule, not "somewhere in AWS".
 
 <!-- guide:captured -->
-*Values captured from a run on 21 November 2026, real AWS IoT Core and Kinesis in eu-central-1, devices and function on one machine (`go run ./cmd/guidedoc capture`).*
+*Values captured from a run on 22 November 2026, real AWS IoT Core and Kinesis in eu-central-1, the devices, the function, the readings API and the dashboard on one machine (`go run ./cmd/guidedoc capture`).*
 <!-- /guide -->
 
 > [!NOTE]
@@ -29,11 +29,16 @@ flowchart LR
   I --> R[IoT Core rule<br/>hopwake_telemetry]
   R --> K[(Kinesis<br/>hopwake-telemetry)]
   K --> F[function<br/>store]
+  F --> DB[(readings-db)]
+  DB --> API[readings API]
+  API --> DSH[dashboard]
+  DSH --> V([viewers])
+  HK{{Hopwake hooks}} -. mark .-> F & API & DSH
   T{{Hopwake tap}} -. subscribes, read-only certificate .-> I
   T -. reads, read-only role .-> K
 ```
 
-The devices, the function and Hopwake run on your machine; IoT Core, the rule and the stream are real.
+The devices, the function, the readings API, the dashboard and Hopwake run on your machine; IoT Core, the rule and the stream are real.
 
 ## Before you begin
 
@@ -71,8 +76,10 @@ Open <http://localhost:8090> and sign in as `owner@hopwake.test` with the passwo
 | # | Hop | Seen by | Op | After the first hop |
 | --- | --- | --- | --- | --- |
 | 1 | mqtt:plant/+/+/telemetry (`mqtt:plant/+/+/telemetry`) | tap | receive | 0 ms |
-| 2 | kinesis:hopwake-telemetry (`kinesis:hopwake-telemetry`) | tap | receive | 435 ms |
-| 3 | hook:store.stored (`hook:store.stored`) | hook in store | store | 327 ms |
+| 2 | kinesis:hopwake-telemetry (`kinesis:hopwake-telemetry`) | tap | receive | 340 ms |
+| 3 | hook:store.stored (`hook:store.stored`) | hook in store | store | 23 ms |
+| 4 | hook:api.served (`hook:api.served`) | hook in readings-api | serve | 1032 ms |
+| 5 | hook:dashboard.served (`hook:dashboard.served`) | hook in dashboard | serve | 1032 ms |
 <!-- /guide -->
 
 These devices number their readings, so every hop works out the same journey ID from the device and its sequence number:
@@ -82,8 +89,8 @@ These devices number their readings, so every hop works out the same journey ID 
 | --- | --- |
 | project (tenant) | `aws` |
 | device | `dev-00001` |
-| sequence number | `139` |
-| **journey ID** | **`fa722099698ffe1f1f51e06ea32753e4`** |
+| sequence number | `141` |
+| **journey ID** | **`fcc12b22191bc1d7aacadc70aa18c0fb`** |
 <!-- /guide -->
 
 ### 1. IoT Core's broker
@@ -104,12 +111,12 @@ The tap connects to IoT Core with its own certificate, whose policy lets it subs
 ```json
 {
   "device_id": "dev-00001",
-  "pressure_kpa": 100.54,
-  "seq": 139,
+  "pressure_kpa": 101.78,
+  "seq": 141,
   "site": "site-01",
-  "temp_c": 22.6,
-  "ts": "2026-11-21T07:11:11.456012742Z",
-  "vibration_mm_s": 0.768
+  "temp_c": 26.1,
+  "ts": "2026-11-22T04:59:50.097580976Z",
+  "vibration_mm_s": 1.466
 }
 ```
 <!-- /guide -->
@@ -134,13 +141,13 @@ The rule adds the device name from the topic as `thing`:
 ```json
 {
   "device_id": "dev-00001",
-  "pressure_kpa": 100.54,
-  "seq": 139,
+  "pressure_kpa": 101.78,
+  "seq": 141,
   "site": "site-01",
-  "temp_c": 22.6,
+  "temp_c": 26.1,
   "thing": "dev-00001",
-  "ts": "2026-11-21T07:11:11.456012742Z",
-  "vibration_mm_s": 0.768
+  "ts": "2026-11-22T04:59:50.097580976Z",
+  "vibration_mm_s": 1.466
 }
 ```
 <!-- /guide -->
@@ -153,19 +160,68 @@ The function reads the stream and marks each record it stored with Hopwake's Go 
 ```json
 {
   "device_id": "dev-00001",
-  "pressure_kpa": 100.54,
-  "seq": 139,
+  "pressure_kpa": 101.78,
+  "seq": 141,
   "site": "site-01",
-  "temp_c": 22.6,
+  "temp_c": 26.1,
   "thing": "dev-00001",
-  "ts": "2026-11-21T07:11:11.456012742Z",
-  "vibration_mm_s": 0.768
+  "ts": "2026-11-22T04:59:50.097580976Z",
+  "vibration_mm_s": 1.466
+}
+```
+<!-- /guide -->
+
+### 4. Served by the readings API
+
+The function also keeps each device's latest reading in a database. A small readings API in Go serves it to whoever asks, and marks each reading it serves with Hopwake's Go hook, the first time only. The payload is the reading as served:
+
+<!-- guide:payload hop=hook:api.served -->
+```json
+{
+  "data": {
+    "device_id": "dev-00001",
+    "pressure_kpa": 101.78,
+    "seq": 141,
+    "site": "site-01",
+    "temp_c": 26.1,
+    "thing": "dev-00001",
+    "ts": "2026-11-22T04:59:50.097580976Z",
+    "vibration_mm_s": 1.466
+  },
+  "device": "dev-00001",
+  "seq": 141,
+  "time": "2026-11-22T04:59:50.153378662Z"
+}
+```
+<!-- /guide -->
+
+### 5. Shown on a dashboard
+
+A dashboard asks the API for a device's latest readings and shows one tile per reading. Its hook marks what it showed, with the tile as the payload: the reading's fields now sit under `values`. Viewers keep four devices' dashboards open, refreshed every 2 seconds.
+
+Both hops are on demand: a reading nobody asks for is never served, and Hopwake never counts that as a stop. It shows these hops when they happen.
+
+<!-- guide:payload hop=hook:dashboard.served -->
+```json
+{
+  "device": "dev-00001",
+  "time": "2026-11-22T04:59:50.153378662Z",
+  "values": {
+    "device_id": "dev-00001",
+    "pressure_kpa": 101.78,
+    "seq": 141,
+    "site": "site-01",
+    "temp_c": 26.1,
+    "thing": "dev-00001",
+    "ts": "2026-11-22T04:59:50.097580976Z",
+    "vibration_mm_s": 1.466
+  }
 }
 ```
 <!-- /guide -->
 
 <!-- guide:verdict device=dev-00001 -->
-> dev-00001: readings reach every hop, 542ms from first to last.
+> dev-00001: readings reach every hop, 1s from first to last.
 <!-- /guide -->
 
 <!-- guide:screenshot name=device alt="The device page for dev-00001: every reading reaches the function, through IoT Core and Kinesis" -->
@@ -178,7 +234,7 @@ The function reads the stream and marks each record it stored with Hopwake's Go 
 ## How the rule changes the fields
 
 <!-- guide:mapping from=mqtt:plant/+/+/telemetry to=kinesis:hopwake-telemetry -->
-From 32 paired readings of 2 watched devices:
+From 29 paired readings of 2 watched devices:
 
 | Field at `kinesis:hopwake-telemetry` | Proposed from `mqtt:plant/+/+/telemetry` | Kind |
 | --- | --- | --- |
@@ -197,8 +253,8 @@ From 32 paired readings of 2 watched devices:
 <!-- guide:verdicts -->
 | Device | State | What Hopwake says |
 | --- | --- | --- |
-| `dev-00003` | stopped | dev-00003: readings stop at iot-rule. 75 readings since 07:08:34 UTC reached mqtt:plant/+/+/telemetry and never arrived at kinesis:hopwake-telemetry. |
-| `dev-00004` | stopped | dev-00004: readings stop at store. 76 readings since 07:08:33 UTC reached kinesis:hopwake-telemetry and never arrived at hook:store.stored. |
+| `dev-00003` | stopped | dev-00003: readings stop at iot-rule. 70 readings since 04:57:21 UTC reached mqtt:plant/+/+/telemetry and never arrived at kinesis:hopwake-telemetry. |
+| `dev-00004` | stopped | dev-00004: readings stop at store. 77 readings since 04:57:08 UTC reached kinesis:hopwake-telemetry and never arrived at hook:store.stored. |
 <!-- /guide -->
 
 | Device | What was planted |

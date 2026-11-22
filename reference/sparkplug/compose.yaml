@@ -61,3 +61,62 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
+
+  # The store behind the host's topic: it keeps each device's latest data and
+  # marks it stored with the Go hook (hook:store.stored).
+  store:
+    restart: on-failure
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: kafkastore}}
+    environment:
+      STORE_KAFKA: kafka:29092
+      STORE_TOPIC: plant.metrics
+      STORE_TYPE: sparkplug.DDATA
+      STORE_DB: postgres://readings:readings@readings-db:5432/readings
+      HOPWAKE_TENANT: sparkplug
+      HOPWAKE_TIME_PRECISION: 1ms
+      HOPWAKE_OTLP_ENDPOINT: ${HOPWAKE_OTLP_ENDPOINT:-http://collector:4318}
+      HOPWAKE_TOKEN: ${HOPWAKE_HOOK_TOKEN:-hopwake-dev-tap}
+      HOPWAKE_API: ${HOPWAKE_API:-http://journey:8090}
+    depends_on:
+      kafka: {condition: service_healthy}
+      readings-db: {condition: service_healthy}
+
+  # What the store kept, served on: the store keeps each device's latest
+  # reading in readings-db, the readings API serves it, a dashboard shows it,
+  # and viewers keep some devices' dashboards open. The API and the dashboard
+  # mark what they serve with the Go hook (hook:api.served,
+  # hook:dashboard.served).
+  readings-db:
+    image: postgres:17
+    environment: {POSTGRES_USER: readings, POSTGRES_PASSWORD: readings, POSTGRES_DB: readings}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U readings -d readings"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  readings-api:
+    restart: on-failure
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: readingsapi}}
+    environment: &served
+      API_DB: postgres://readings:readings@readings-db:5432/readings
+      HOPWAKE_TENANT: sparkplug
+      HOPWAKE_TIME_PRECISION: 1ms
+      HOPWAKE_OTLP_ENDPOINT: ${HOPWAKE_OTLP_ENDPOINT:-http://collector:4318}
+      HOPWAKE_TOKEN: ${HOPWAKE_HOOK_TOKEN:-hopwake-dev-tap}
+      HOPWAKE_API: ${HOPWAKE_API:-http://journey:8090}
+    depends_on:
+      readings-db: {condition: service_healthy}
+  dashboard:
+    restart: on-failure
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: dashboard}}
+    environment:
+      <<: *served
+      DASHBOARD_API: http://readings-api:8081
+    depends_on: [readings-api]
+  viewers:
+    restart: on-failure
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: viewers}}
+    environment:
+      VIEWERS_DASHBOARD: http://dashboard:8082
+      VIEWERS_DEVICES: plant/edge-1/pump-1,plant/edge-1/pump-2,plant/edge-2/pump-1,plant/edge-3/pump-2
+    depends_on: [dashboard]

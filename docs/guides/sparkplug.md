@@ -1,10 +1,10 @@
-# Follow a Sparkplug B metric from an edge node to Kafka
+# Follow a Sparkplug B metric from an edge node to a dashboard
 
 **Level:** intermediate · **Time:** about 15 minutes · **Scenario:** [`reference/sparkplug`](../../reference/sparkplug/)
 
-Three Sparkplug B edge nodes, each with three pumps behind it, publish over MQTT the way the Sparkplug 3.0 specification has them: a birth certificate naming every metric with an alias, then data messages that carry only the aliases. A host application keeps the births, names the metrics of each data message and writes them to Kafka as JSON.
+Three Sparkplug B edge nodes, each with three pumps behind it, publish over MQTT the way the Sparkplug 3.0 specification has them: a birth certificate naming every metric with an alias, then data messages that carry only the aliases. A host application keeps the births, names the metrics of each data message and writes them to Kafka as JSON. A store keeps each device's latest data, a readings API serves it, and a dashboard shows it.
 
-In this guide we follow **one real data message** of one pump from the broker to Kafka, see how Hopwake reads Sparkplug's own namespace and aliases, and then look at two faults that are hard to see from either end alone: a host that stops writing one device, and a device whose data names aliases no birth defined.
+In this guide we follow **one real data message** of one pump from the broker to the dashboard, see how Hopwake reads Sparkplug's own namespace and aliases, and then look at two faults that are hard to see from either end alone: a host that stops writing one device, and a device whose data names aliases no birth defined.
 
 **What you'll learn**
 
@@ -13,7 +13,7 @@ In this guide we follow **one real data message** of one pump from the broker to
 - how Hopwake says that data could not be named, rather than calling it lost.
 
 <!-- guide:captured -->
-*Values captured from a run on 21 November 2026, the Sparkplug B scenario on one machine (`go run ./cmd/guidedoc capture`).*
+*Values captured from a run on 22 November 2026, the Sparkplug B scenario on one machine (`go run ./cmd/guidedoc capture`).*
 <!-- /guide -->
 
 > [!NOTE]
@@ -30,6 +30,12 @@ flowchart LR
   E3[plant/edge-3] --> M
   M --> H[host application]
   H -->|DDATA as JSON| K[(Kafka<br/>plant.metrics)]
+  K --> S[store]
+  S --> DB[(readings-db)]
+  DB --> API[readings API]
+  API --> DSH[dashboard]
+  DSH --> V([viewers])
+  HK{{Hopwake hooks}} -. mark .-> S & API & DSH
   T{{Hopwake tap}} -. reads .-> M
   T -. reads .-> K
 ```
@@ -79,6 +85,9 @@ done
 | --- | --- | --- | --- | --- |
 | 1 | mqtt:spBv1.0/plant/# (`mqtt:spBv1.0/plant/#`) | tap | receive | 0 ms |
 | 2 | kafka:plant.metrics (`kafka:plant.metrics`) | tap | receive | 13 ms |
+| 3 | hook:store.stored (`hook:store.stored`) | hook in store | store | 25 ms |
+| 4 | hook:api.served (`hook:api.served`) | hook in readings-api | serve | 37 ms |
+| 5 | hook:dashboard.served (`hook:dashboard.served`) | hook in dashboard | serve | 37 ms |
 <!-- /guide -->
 
 Sparkplug data carries no reading number Hopwake can rely on across the host (its `seq` counts 0 to 255 per edge node), so a reading is known by the device and its own timestamp, to the millisecond:
@@ -89,8 +98,8 @@ Sparkplug data carries no reading number Hopwake can rely on across the host (it
 | project (tenant) | `sparkplug` |
 | device | `plant/edge-1/pump-1` |
 | message type | `sparkplug.DDATA` |
-| time, rounded down to `1ms` | `2026-11-21T06:40:04.264Z` |
-| **journey ID** | **`89e0ef7cd7e93bead956b481d7cd23df`** |
+| time, rounded down to `1ms` | `2026-11-22T04:52:49.125Z` |
+| **journey ID** | **`9df61d49a8f5295288b27fa5f3c77411`** |
 <!-- /guide -->
 
 ### 1. The Sparkplug namespace
@@ -112,13 +121,13 @@ A data message, with its metrics named:
 ```json
 {
   "metrics": {
-    "flow_lpm": 45.14,
-    "pressure_bar": 3.12,
-    "running": true,
-    "starts": 2
+    "alias:1": 44.67,
+    "alias:2": 2.88,
+    "alias:3": true,
+    "alias:4": 6
   },
-  "seq": 247,
-  "timestamp": 1795243204264
+  "seq": 80,
+  "timestamp": 1795323169125
 }
 ```
 <!-- /guide -->
@@ -144,17 +153,80 @@ The host application writes each device's data as JSON:
 ```json
 {
   "device": "plant/edge-1/pump-1",
-  "flow_lpm": 45.14,
-  "pressure_bar": 3.12,
+  "flow_lpm": 44.67,
+  "pressure_bar": 2.88,
   "running": true,
-  "starts": 2,
-  "time": "2026-11-21T06:40:04.264Z"
+  "starts": 6,
+  "time": "2026-11-22T04:52:49.125Z"
+}
+```
+<!-- /guide -->
+
+### 3. Kept by the store
+
+A store reads the host's topic and keeps each device's latest data in a database, marking each reading stored with Hopwake's Go hook. It works out the journey ID from the device and the time, as the Kafka rule above does:
+
+<!-- guide:payload hop=hook:store.stored -->
+```json
+{
+  "device": "plant/edge-1/pump-1",
+  "flow_lpm": 44.67,
+  "pressure_bar": 2.88,
+  "running": true,
+  "starts": 6,
+  "time": "2026-11-22T04:52:49.125Z"
+}
+```
+<!-- /guide -->
+
+### 4. Served by the readings API
+
+The store's database is what the rest of the platform reads. A small readings API in Go serves a device's latest readings to whoever asks, and marks each reading it serves with Hopwake's Go hook, the first time only. The payload is the reading as served:
+
+<!-- guide:payload hop=hook:api.served -->
+```json
+{
+  "data": {
+    "device": "plant/edge-1/pump-1",
+    "flow_lpm": 44.67,
+    "pressure_bar": 2.88,
+    "running": true,
+    "starts": 6,
+    "time": "2026-11-22T04:52:49.125Z"
+  },
+  "device": "plant/edge-1/pump-1",
+  "time": "2026-11-22T04:52:49.125Z",
+  "type": "sparkplug.DDATA"
+}
+```
+<!-- /guide -->
+
+### 5. Shown on a dashboard
+
+A dashboard asks the API for a device's latest readings and shows one tile per reading. Its hook marks what it showed, with the tile as the payload: the reading's fields now sit under `values`. Viewers keep four devices' dashboards open, refreshed every 2 seconds.
+
+Both hops are on demand: a reading nobody asks for is never served, and Hopwake never counts that as a stop. It shows these hops when they happen.
+
+<!-- guide:payload hop=hook:dashboard.served -->
+```json
+{
+  "device": "plant/edge-1/pump-1",
+  "time": "2026-11-22T04:52:49.125Z",
+  "type": "sparkplug.DDATA",
+  "values": {
+    "device": "plant/edge-1/pump-1",
+    "flow_lpm": 44.67,
+    "pressure_bar": 2.88,
+    "running": true,
+    "starts": 6,
+    "time": "2026-11-22T04:52:49.125Z"
+  }
 }
 ```
 <!-- /guide -->
 
 <!-- guide:verdict device=plant/edge-1/pump-1 -->
-> plant/edge-1/pump-1: readings reach every hop, 14ms from first to last.
+> plant/edge-1/pump-1: readings reach every hop, 79ms from first to last.
 <!-- /guide -->
 
 <!-- guide:screenshot name=device alt="The device page for plant/edge-1/pump-1: its data reaches Kafka" -->
@@ -167,16 +239,16 @@ The host application writes each device's data as JSON:
 ## How the host changes the fields
 
 <!-- guide:mapping from=mqtt:spBv1.0/plant/# to=kafka:plant.metrics -->
-From 141 paired readings of 2 watched devices:
+From 45 paired readings of 2 watched devices:
 
 | Field at `kafka:plant.metrics` | Proposed from `mqtt:spBv1.0/plant/#` | Kind |
 | --- | --- | --- |
-| `flow_lpm` | `metrics.flow_lpm` | equal |
-| `pressure_bar` | `metrics.pressure_bar` | equal |
-| `running` | `metrics.running` | equal |
-| `starts` | `metrics.starts` | equal |
+| `flow_lpm` | `metrics.alias:101` | equal |
+| `pressure_bar` | `metrics.alias:102` | equal |
+| `running` | `metrics.alias:103` | equal |
+| `starts` | `metrics.alias:104` | equal |
 
-Not passed on: `seq`, `timestamp`.
+Not passed on: `metrics.alias:1`, `metrics.alias:2`, `metrics.alias:3`, `metrics.alias:4`, `seq`, `timestamp`.
 
 Added at this hop: `device`, `time`.
 <!-- /guide -->
@@ -186,8 +258,8 @@ Added at this hop: `device`, `time`.
 <!-- guide:verdicts -->
 | Device | State | What Hopwake says |
 | --- | --- | --- |
-| `plant/edge-2/pump-3` | stopped | plant/edge-2/pump-3: readings stop at host. 17 readings since 06:39:18 UTC reached mqtt:spBv1.0/plant/# and never arrived at kafka:plant.metrics. They could not be read at mqtt:spBv1.0/plant/#: sparkplug: unknown metric alias: DDATA plant/edge-2/pump-3 used alias 201, 202, 203, 204, which no birth of this session defined. |
-| `plant/edge-3/pump-1` | stopped | plant/edge-3/pump-1: readings stop at host. 16 readings since 06:39:20 UTC reached mqtt:spBv1.0/plant/# and never arrived at kafka:plant.metrics. |
+| `plant/edge-2/pump-3` | stopped | plant/edge-2/pump-3: readings stop at host. 98 readings since 04:49:25 UTC reached mqtt:spBv1.0/plant/# and never arrived at kafka:plant.metrics. 87 of them could not be read at mqtt:spBv1.0/plant/#: sparkplug: unknown metric alias: DDATA plant/edge-2/pump-3 used alias 201, 202, 203, 204, which no birth of this session defined. |
+| `plant/edge-3/pump-1` | stopped | plant/edge-3/pump-1: readings stop at host. 98 readings since 04:49:25 UTC reached mqtt:spBv1.0/plant/# and never arrived at kafka:plant.metrics. |
 <!-- /guide -->
 
 | Device | What was planted |
@@ -206,7 +278,7 @@ Added at this hop: `device`, `time`.
 **Data no birth can name.** After `plant/edge-2`'s rebirth, `pump-3`'s data carries aliases its new session never defined. A host cannot name the metrics, and neither can the tap; Hopwake reports it as data that could not be read, with why:
 
 <!-- guide:invalid device=plant/edge-2/pump-3 -->
-> At `mqtt:spBv1.0/plant/#`, 24 readings broke the declared schema: sparkplug: unknown metric alias: DDATA plant/edge-2/pump-3 used alias 201, 202, 203, 204, which no birth of this session defined.
+> At `mqtt:spBv1.0/plant/#`, 94 readings broke the declared schema: sparkplug: unknown metric alias: DDATA plant/edge-2/pump-3 used alias 201, 202, 203, 204, which no birth of this session defined.
 <!-- /guide -->
 
 ## Make it yours

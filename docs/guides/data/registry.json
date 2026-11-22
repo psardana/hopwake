@@ -1,38 +1,72 @@
 {
   "scenario": "registry",
-  "captured_at": "2026-11-21T06:28:16Z",
+  "captured_at": "2026-11-22T04:43:38Z",
   "note": "the Schema Registry scenario on one machine",
   "tenant": "registry",
   "time_precision": "0s",
   "route": "avro",
   "journey": {
-    "id": "aa39c5fbd24c9440f9dacf6c307d3768",
+    "id": "782c64176d807459063537809b889105",
     "device": "dev-01",
     "message_type": "fleet.Reading",
-    "time": "2026-11-21T06:28:11.673Z",
+    "time": "2026-11-22T04:43:32.447Z",
     "hops": [
       {
         "hop": "kafka:readings.avro",
         "op": "receive",
-        "at": "2026-11-21T06:28:11.68978906Z",
+        "at": "2026-11-22T04:43:32.462154531Z",
         "payload": {
           "device": "dev-01",
-          "energy_wh": 381.76,
+          "energy_wh": 238.36,
           "firmware": "2.4.1",
-          "power_w": 4890.41,
-          "time": "2026-11-21T06:28:11.673Z"
+          "power_w": 1796.81,
+          "time": "2026-11-22T04:43:32.447Z"
         }
       },
       {
         "hop": "kafka:readings.stored",
         "via": "store",
         "op": "receive",
-        "at": "2026-11-21T06:28:11.697780507Z",
+        "at": "2026-11-22T04:43:32.482744723Z",
         "payload": {
           "device": "dev-01",
-          "energy_kwh": 0.38176,
-          "power_kw": 4.89041,
-          "time": "2026-11-21T06:28:11.673Z"
+          "energy_kwh": 0.23836000000000002,
+          "power_kw": 1.79681,
+          "time": "2026-11-22T04:43:32.447Z"
+        }
+      },
+      {
+        "hop": "hook:api.served",
+        "via": "readings-api",
+        "op": "serve",
+        "at": "2026-11-22T04:43:32.584925098Z",
+        "payload": {
+          "data": {
+            "device": "dev-01",
+            "energy_kwh": 0.23836000000000002,
+            "power_kw": 1.79681,
+            "time": "2026-11-22T04:43:32.447Z"
+          },
+          "device": "dev-01",
+          "time": "2026-11-22T04:43:32.447Z",
+          "type": "fleet.Reading"
+        }
+      },
+      {
+        "hop": "hook:dashboard.served",
+        "via": "dashboard",
+        "op": "serve",
+        "at": "2026-11-22T04:43:32.585310973Z",
+        "payload": {
+          "device": "dev-01",
+          "time": "2026-11-22T04:43:32.447Z",
+          "type": "fleet.Reading",
+          "values": {
+            "device": "dev-01",
+            "energy_kwh": 0.23836000000000002,
+            "power_kw": 1.79681,
+            "time": "2026-11-22T04:43:32.447Z"
+          }
         }
       }
     ]
@@ -41,17 +75,17 @@
     {
       "device": "dev-01",
       "state": "ok",
-      "sentence": "dev-01: readings reach every hop, 9ms from first to last."
+      "sentence": "dev-01: readings reach every hop, 125ms from first to last."
     },
     {
       "device": "dev-03",
       "state": "stopped",
-      "sentence": "dev-03: readings stop at store. 87 readings since 06:25:07 UTC reached kafka:readings.avro and never arrived at kafka:readings.stored."
+      "sentence": "dev-03: readings stop at store. 25 readings since 04:42:34 UTC reached kafka:readings.avro and never arrived at kafka:readings.stored."
     },
     {
       "device": "dev-04",
       "state": "stopped",
-      "sentence": "dev-04: the store rejected 87 readings since 06:25:07 UTC: power out of range."
+      "sentence": "dev-04: the store rejected 25 readings since 04:42:34 UTC: power out of range."
     },
     {
       "device": "dev-05",
@@ -60,12 +94,12 @@
       "invalid": [
         {
           "hop": "kafka:readings.avro",
-          "invalid": 93,
+          "invalid": 30,
           "invalid_reason": "schema 9999 not found in the registry"
         },
         {
           "hop": "kafka:readings.proto",
-          "invalid": 93,
+          "invalid": 30,
           "invalid_reason": "schema 9999 not found in the registry"
         }
       ]
@@ -76,7 +110,7 @@
       "from": "kafka:readings.avro",
       "to": "kafka:readings.stored",
       "via": "store",
-      "pairs": 188,
+      "pairs": 63,
       "devices": 2,
       "relations": [
         {
@@ -102,6 +136,92 @@
       ],
       "dropped": [
         "firmware"
+      ]
+    },
+    {
+      "from": "kafka:readings.stored",
+      "to": "hook:api.served",
+      "via": "readings-api",
+      "pairs": 62,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "data.device",
+          "expr": "device",
+          "kind": "equal"
+        },
+        {
+          "out": "data.energy_kwh",
+          "expr": "energy_kwh",
+          "kind": "equal"
+        },
+        {
+          "out": "data.power_kw",
+          "expr": "power_kw",
+          "kind": "equal"
+        },
+        {
+          "out": "data.time",
+          "expr": "time",
+          "kind": "equal"
+        },
+        {
+          "out": "device",
+          "expr": "device",
+          "kind": "equal"
+        },
+        {
+          "out": "time",
+          "expr": "time",
+          "kind": "equal"
+        }
+      ],
+      "new": [
+        "type"
+      ]
+    },
+    {
+      "from": "hook:api.served",
+      "to": "hook:dashboard.served",
+      "via": "dashboard",
+      "pairs": 66,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "device",
+          "expr": "device",
+          "kind": "equal"
+        },
+        {
+          "out": "time",
+          "expr": "time",
+          "kind": "equal"
+        },
+        {
+          "out": "type",
+          "expr": "type",
+          "kind": "equal"
+        },
+        {
+          "out": "values.device",
+          "expr": "data.device",
+          "kind": "equal"
+        },
+        {
+          "out": "values.energy_kwh",
+          "expr": "data.energy_kwh",
+          "kind": "equal"
+        },
+        {
+          "out": "values.power_kw",
+          "expr": "data.power_kw",
+          "kind": "equal"
+        },
+        {
+          "out": "values.time",
+          "expr": "data.time",
+          "kind": "equal"
+        }
       ]
     }
   ]

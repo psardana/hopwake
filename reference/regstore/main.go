@@ -24,11 +24,13 @@ import (
 	"github.com/twmb/franz-go/pkg/kgo"
 
 	"github.com/psardana/hopwake/internal/schemareg"
+	"github.com/psardana/hopwake/reference/latest"
 )
 
 func main() {
 	brokers := flag.String("kafka", env("REGSTORE_KAFKA", "localhost:9092"), "Kafka bootstrap servers")
 	registry := flag.String("registry", env("REGSTORE_REGISTRY", "http://localhost:8081"), "schema registry URL")
+	dsn := flag.String("db", env("STORE_DB", ""), "Postgres for the latest readings the readings API serves; none: keep nothing")
 	flag.Parse()
 	after, _ := time.ParseDuration(env("FAULT_AFTER", "0s"))
 	reject, drop := strings.Split(os.Getenv("REJECT_DEVICES"), ","), strings.Split(os.Getenv("DROP_DEVICES"), ",")
@@ -42,6 +44,13 @@ func main() {
 	}
 	defer kc.Close()
 	reg := schemareg.New(*registry, "", "")
+	var db *latest.Store
+	if *dsn != "" {
+		if db, err = latest.Open(ctx, *dsn); err != nil {
+			log.Fatal(err)
+		}
+		defer db.Close()
+	}
 	start := time.Now()
 	var stored, refused, failed int
 	report := time.NewTicker(10 * time.Second)
@@ -88,6 +97,15 @@ func main() {
 			stored++
 			kc.Produce(ctx, &kgo.Record{Topic: "readings.stored", Key: rec.Key, Value: b,
 				Headers: []kgo.RecordHeader{{Key: "MessageType", Value: []byte(res.Type)}}}, nil)
+			if db != nil {
+				ts, _ := r["time"].(string)
+				at, err := time.Parse(time.RFC3339Nano, ts)
+				if err == nil {
+					if err := db.Put(ctx, latest.Reading{Device: dev, Type: res.Type, Time: at, Data: b}); err != nil {
+						log.Printf("db: %v", err)
+					}
+				}
+			}
 		})
 	}
 }

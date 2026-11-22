@@ -2,7 +2,7 @@
 
 **Level:** intermediate · **Time:** about 30 minutes · **Cost:** about a dollar · **Scenario:** [`reference/azure`](../../reference/azure/), run by [`scripts/cloud-azure.sh`](../../scripts/cloud-azure.sh)
 
-Ten devices send JSON readings to Azure IoT Hub over MQTT and TLS, each as its own device identity. A message route, `telemetry`, delivers each reading to an event hub of that name, and a function reads that event hub over its Kafka endpoint and stores what it gets.
+Ten devices send JSON readings to Azure IoT Hub over MQTT and TLS, each as its own device identity. A message route, `telemetry`, delivers each reading to an event hub of that name, and a function reads that event hub over its Kafka endpoint and stores what it gets. A readings API serves what was stored, and a dashboard shows it.
 
 IoT Hub is no broker a tap can subscribe to. It does keep everything it received in its **built-in endpoint**, readable like an event hub. In this guide we follow **one real reading** from that endpoint, through the route's event hub, to the function. Then we watch the route and the function each lose a device's readings.
 
@@ -13,11 +13,11 @@ IoT Hub is no broker a tap can subscribe to. It does keep everything it received
 - how Hopwake names the hub's route as the place readings stop.
 
 <!-- guide:captured -->
-*Values captured from a run on 21 November 2026, Hopwake's own deployment on Azure: real IoT Hub and Event Hubs in germanywestcentral, the devices and the function on a VM beside them (`go run ./cmd/guidedoc capture`).*
+*Values captured from a run on 22 November 2026, real Azure IoT Hub and Event Hubs in germanywestcentral, the devices, the function, the readings API and the dashboard on one machine (`go run ./cmd/guidedoc capture`).*
 <!-- /guide -->
 
 > [!NOTE]
-> Every value below was captured from Hopwake's own deployment on Azure, which runs this pipeline whenever it is started, by `cmd/guidedoc`, and CI checks the guide still matches it. Your run will show other numbers and times, in the same shape.
+> Every value below was captured from a real run on Azure by `cmd/guidedoc`, and CI checks the guide still matches it. Your run will show other numbers and times, in the same shape.
 
 ## The pipeline
 
@@ -30,11 +30,16 @@ flowchart LR
   H --> R[route<br/>telemetry]
   R --> E[(Event Hubs<br/>telemetry)]
   E -->|Kafka endpoint| F[function<br/>store]
+  F --> DB[(readings-db)]
+  DB --> API[readings API]
+  API --> DSH[dashboard]
+  DSH --> V([viewers])
+  HK{{Hopwake hooks}} -. mark .-> F & API & DSH
   T{{Hopwake tap}} -. AMQP, read-only policy .-> B
   T -. Kafka, listen-only rule .-> E
 ```
 
-The devices, the function and Hopwake run on your machine; IoT Hub, its route and the event hub are real.
+The devices, the function, the readings API, the dashboard and Hopwake run on your machine; IoT Hub, its route and the event hub are real.
 
 ## Before you begin
 
@@ -71,12 +76,14 @@ Open <http://localhost:8090> and sign in as `owner@hopwake.test` with the passwo
 <!-- guide:hops -->
 | # | Hop | Seen by | Op | After the first hop |
 | --- | --- | --- | --- | --- |
-| 1 | eventhub:messages/events (`eventhub:messages/events`) | tap | receive | 1391 ms |
+| 1 | eventhub:messages/events (`eventhub:messages/events`) | tap | receive | 2132 ms |
 | 2 | kafka:telemetry (`kafka:telemetry`) | tap | receive | 0 ms |
 | 3 | hook:store.stored (`hook:store.stored`) | hook in store | store | 0 ms |
+| 4 | hook:api.served (`hook:api.served`) | hook in readings-api | serve | 1048 ms |
+| 5 | hook:dashboard.served (`hook:dashboard.served`) | hook in dashboard | serve | 1048 ms |
 <!-- /guide -->
 
-The times are when Hopwake saw each hop, not when Azure handled the message. Here the tap's reader of the built-in endpoint saw this reading about a second after the route's event hub and the function did. Hopwake still puts the hops in the order of the route, because it ties them by journey ID, not by time.
+The times are when Hopwake saw each hop, not when Azure handled the message. Here the tap's reader of the built-in endpoint saw this reading about two seconds after the route's event hub and the function did. Hopwake still puts the hops in the order of the route, because it ties them by journey ID, not by time.
 
 These devices number their readings, so every hop works out the same journey ID from the device and its sequence number:
 
@@ -85,8 +92,8 @@ These devices number their readings, so every hop works out the same journey ID 
 | --- | --- |
 | project (tenant) | `azure` |
 | device | `dev-00001` |
-| sequence number | `209` |
-| **journey ID** | **`0691ea7ca63a802e5d955da45bb21894`** |
+| sequence number | `111` |
+| **journey ID** | **`779b335081465fed85f424b3c3a28d24`** |
 <!-- /guide -->
 
 ### 1. IoT Hub's built-in endpoint
@@ -107,12 +114,12 @@ The tap reads the built-in endpoint over AMQP with the `hopwake-read` policy, in
 ```json
 {
   "device_id": "dev-00001",
-  "pressure_kpa": 100.3,
-  "seq": 209,
+  "pressure_kpa": 99.75,
+  "seq": 111,
   "site": "site-01",
-  "temp_c": 23.7,
-  "ts": "2026-11-21T13:58:14.857185246Z",
-  "vibration_mm_s": 1.014
+  "temp_c": 23.56,
+  "ts": "2026-11-22T05:17:35.947447415Z",
+  "vibration_mm_s": 1.855
 }
 ```
 <!-- /guide -->
@@ -137,12 +144,12 @@ The route hands the body over unchanged:
 ```json
 {
   "device_id": "dev-00001",
-  "pressure_kpa": 100.3,
-  "seq": 209,
+  "pressure_kpa": 99.75,
+  "seq": 111,
   "site": "site-01",
-  "temp_c": 23.7,
-  "ts": "2026-11-21T13:58:14.857185246Z",
-  "vibration_mm_s": 1.014
+  "temp_c": 23.56,
+  "ts": "2026-11-22T05:17:35.947447415Z",
+  "vibration_mm_s": 1.855
 }
 ```
 <!-- /guide -->
@@ -155,18 +162,65 @@ The function reads the event hub over Kafka and marks each record it stored with
 ```json
 {
   "device_id": "dev-00001",
-  "pressure_kpa": 100.3,
-  "seq": 209,
+  "pressure_kpa": 99.75,
+  "seq": 111,
   "site": "site-01",
-  "temp_c": 23.7,
-  "ts": "2026-11-21T13:58:14.857185246Z",
-  "vibration_mm_s": 1.014
+  "temp_c": 23.56,
+  "ts": "2026-11-22T05:17:35.947447415Z",
+  "vibration_mm_s": 1.855
+}
+```
+<!-- /guide -->
+
+### 4. Served by the readings API
+
+The function also keeps each device's latest reading in a database. A small readings API in Go serves it to whoever asks, and marks each reading it serves with Hopwake's Go hook, the first time only. The payload is the reading as served:
+
+<!-- guide:payload hop=hook:api.served -->
+```json
+{
+  "data": {
+    "device_id": "dev-00001",
+    "pressure_kpa": 99.75,
+    "seq": 111,
+    "site": "site-01",
+    "temp_c": 23.56,
+    "ts": "2026-11-22T05:17:35.947447415Z",
+    "vibration_mm_s": 1.855
+  },
+  "device": "dev-00001",
+  "seq": 111,
+  "time": "2026-11-22T05:17:36.128018762Z"
+}
+```
+<!-- /guide -->
+
+### 5. Shown on a dashboard
+
+A dashboard asks the API for a device's latest readings and shows one tile per reading. Its hook marks what it showed, with the tile as the payload: the reading's fields now sit under `values`. Viewers keep four devices' dashboards open, refreshed every 2 seconds.
+
+Both hops are on demand: a reading nobody asks for is never served, and Hopwake never counts that as a stop. It shows these hops when they happen.
+
+<!-- guide:payload hop=hook:dashboard.served -->
+```json
+{
+  "device": "dev-00001",
+  "time": "2026-11-22T05:17:36.128018762Z",
+  "values": {
+    "device_id": "dev-00001",
+    "pressure_kpa": 99.75,
+    "seq": 111,
+    "site": "site-01",
+    "temp_c": 23.56,
+    "ts": "2026-11-22T05:17:35.947447415Z",
+    "vibration_mm_s": 1.855
+  }
 }
 ```
 <!-- /guide -->
 
 <!-- guide:verdict device=dev-00001 -->
-> dev-00001: readings reach every hop, 2.3s from first to last.
+> dev-00001: readings reach every hop, 2s from first to last.
 <!-- /guide -->
 
 <!-- guide:screenshot name=device alt="The device page for dev-00001: every reading reaches the function, through IoT Hub and Event Hubs" -->
@@ -179,7 +233,7 @@ The function reads the event hub over Kafka and marks each record it stored with
 ## How the route changes the fields
 
 <!-- guide:mapping from=eventhub:messages/events to=kafka:telemetry -->
-From 137 paired readings of 1 watched device:
+From 26 paired readings of 2 watched devices:
 
 | Field at `kafka:telemetry` | Proposed from `eventhub:messages/events` | Kind |
 | --- | --- | --- |
@@ -197,8 +251,8 @@ From 137 paired readings of 1 watched device:
 <!-- guide:verdicts -->
 | Device | State | What Hopwake says |
 | --- | --- | --- |
-| `dev-00003` | stopped | dev-00003: readings stop at iothub-route. 294 readings since 13:43:25 UTC reached eventhub:messages/events and never arrived at kafka:telemetry. |
-| `dev-00004` | stopped | dev-00004: readings stop at store. 166 readings since 13:49:51 UTC reached kafka:telemetry and never arrived at hook:store.stored. |
+| `dev-00003` | stopped | dev-00003: readings stop at iothub-route. 64 readings since 05:14:23 UTC reached eventhub:messages/events and never arrived at kafka:telemetry. |
+| `dev-00004` | stopped | dev-00004: readings stop at store. 71 readings since 05:14:03 UTC reached kafka:telemetry and never arrived at hook:store.stored. |
 <!-- /guide -->
 
 | Device | What was planted |
