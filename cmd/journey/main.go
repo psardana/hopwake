@@ -1437,6 +1437,22 @@ func quietSince(device string, v verdict.Verdict, js []verdict.Journey, now time
 }
 
 func (s *server) judge(device string, rt journey.TypedRoute, js []verdict.Journey, now time.Time, lastSeen *verdict.HopTime, blind map[string]*verdict.Blind) verdict.Verdict {
+	// A dead letter that rejects another route's hop, such as another
+	// sink's, is no reason on this route.
+	onRoute := map[string]bool{}
+	for _, h := range rt.Hops() {
+		onRoute[h] = true
+	}
+	rejects := map[string]string{}
+	for _, dl := range s.rules.DeadLetters() {
+		rejects[dl.HopName()] = dl.Rejects
+	}
+	js = append([]verdict.Journey(nil), js...)
+	for k := range js {
+		if r, ok := rejects[js[k].RejectedAt]; ok && !onRoute[r] {
+			js[k].Reason = ""
+		}
+	}
 	// A device that marks its own sends is judged from the device.
 	reported := map[string]bool{}
 	for _, j := range js {

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/psardana/hopwake/internal/journey"
+	"github.com/psardana/hopwake/internal/verdict"
 )
 
 func TestMarkMissing(t *testing.T) {
@@ -104,5 +105,32 @@ func TestSilentSinceNamesTheLastReading(t *testing.T) {
 	// Older than a day: the date too, so "since 05:50" is not read as today.
 	if got := silentSince("SN00000036", now.Add(-50*time.Hour), now); got != "SN00000036: no readings on this channel since 19 November 2026, 04:10 UTC." {
 		t.Errorf("%q", got)
+	}
+}
+
+// A reading one sink sent to its dead-letter topic is rejected on that sink's
+// channel only; on another sink's channel, a slow commit is not that reason.
+func TestDeadLetterReasonStaysOnItsRoute(t *testing.T) {
+	rules, err := journey.LoadConfig("../../reference/sinks/rules.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &server{rules: rules, grace: 15 * time.Second, span: time.Minute}
+	now := time.Now()
+	first := now.Add(-30 * time.Second)
+	js := []verdict.Journey{{ID: "j", First: first, Reason: "Invalid null value for required FLOAT64 field", RejectedAt: "kafka:readings.dlq.jdbc",
+		Hops: []verdict.HopTime{{Hop: "kafka:readings", At: first}, {Hop: "kafka:readings.dlq.jdbc", At: first.Add(time.Second)}}}}
+	routes := map[string]journey.TypedRoute{}
+	for _, r := range rules.AllRoutes() {
+		routes[r.Name] = r
+	}
+	if v := s.judge("dev-07", routes["database"], js, now, nil, nil); v.State != verdict.Stopped || v.Rejected != 1 {
+		t.Fatalf("database: %+v", v)
+	}
+	if v := s.judge("dev-07", routes["averages"], js, now, nil, nil); v.Rejected != 0 || strings.Contains(v.Sentence, "rejected") {
+		t.Fatalf("averages took the JDBC sink's reason: %+v", v)
+	}
+	if js[0].Reason == "" {
+		t.Fatal("judge changed the caller's journeys")
 	}
 }

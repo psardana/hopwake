@@ -30,14 +30,16 @@ type HopTime struct {
 
 // Journey is what was seen of one reading.
 type Journey struct {
-	ID      string            `json:"journey_id"`
-	Seq     uint64            `json:"seq"`
-	First   time.Time         `json:"first"`
-	Hops    []HopTime         `json:"hops"`
-	Reached int               `json:"reached"`            // index in the route of the furthest hop seen, -1 if none
-	Reason  string            `json:"rejected,omitempty"` // set when a service rejected the reading: why
-	Invalid map[string]string `json:"invalid,omitempty"`  // hops where the reading broke the declared schema, with why
-	Type    string            `json:"type,omitempty"`     // the message type, for sources that name one
+	ID      string    `json:"journey_id"`
+	Seq     uint64    `json:"seq"`
+	First   time.Time `json:"first"`
+	Hops    []HopTime `json:"hops"`
+	Reached int       `json:"reached"`            // index in the route of the furthest hop seen, -1 if none
+	Reason  string    `json:"rejected,omitempty"` // set when a service rejected the reading: why
+	// RejectedAt is the hop that said so, such as a dead-letter topic.
+	RejectedAt string            `json:"rejected_at,omitempty"`
+	Invalid    map[string]string `json:"invalid,omitempty"` // hops where the reading broke the declared schema, with why
+	Type       string            `json:"type,omitempty"`    // the message type, for sources that name one
 }
 
 // Verdict is the answer for one device.
@@ -447,7 +449,7 @@ func Assemble(events []Event, maxSpan time.Duration) []Journey {
 		}
 		switch e.Op {
 		case "drop":
-			j.Reason = e.Reason
+			j.Reason, j.RejectedAt = e.Reason, e.Hop
 		case "error":
 			if j.Invalid == nil {
 				j.Invalid = map[string]string{}
