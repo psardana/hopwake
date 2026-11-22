@@ -16,3 +16,4 @@ Hopwake runs against its own reference scenarios and once on real AWS and Azure;
 | 7. Hopwake as a service | Sign-in through any OIDC provider, every credential scoped to one project, several projects in one Hopwake, deployed in Azure | Built; on Azure, started when in use |
 | 8. Telling people | Alerts by webhook, Slack, Teams or e-mail; payload samples from every hook so services' fields can be mapped; access by Entra ID or Google Workspace group | Built; live on Azure |
 | 9. Ready to publish | Guides that follow a real reading through every scenario, a README to open-source standards, an install bundle and a Helm chart, alert and mapping follow-ups | In progress |
+| 10. Published, and wider | Publish everything at once; LoRaWAN through a network server, edge gateways that store and forward, readings written by Kafka Connect and Flink sinks; a first outside team | Planned |
