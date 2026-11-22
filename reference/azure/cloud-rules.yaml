@@ -1,7 +1,7 @@
 # Hopwake rules for the real Azure runs (scripts/cloud-azure.sh, and the
 # azure project of scripts/azure-live.sh). IoT Hub is no broker a tap can
 # subscribe to, so the first hop is the hub's built-in endpoint: everything
-# the hub received, read over AMQP (ADR 0031). The pipeline's own route
+# the hub received, read over AMQP. The pipeline's own route
 # delivers to telemetry, read over the namespace's Kafka endpoint. The device
 # comes from the system property the hub adds.
 tenant: azure

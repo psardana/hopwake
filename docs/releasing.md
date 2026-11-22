@@ -1,6 +1,6 @@
 # Releasing Hopwake
 
-Hopwake is published all at once (ADR 0038): the images, the Helm chart, the install bundle, the hooks and the repository itself, on one day, after every queued change has landed on `main`. `scripts/publish-day.sh` does the checking and the publishing steps; this page is the checklist around it.
+Hopwake is published all at once: the images, the Helm chart, the install bundle, the hooks and the repository itself, on one day, after every queued change has landed on `main`. `scripts/publish-day.sh` does the checking and the publishing steps; this page is the checklist around it.
 
 ## Before the day
 

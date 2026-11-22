@@ -1,4 +1,4 @@
-# Who may do what in the local reference pipelines (ADR 0032). Test values
+# Who may do what in the local reference pipelines. Test values
 # only: the users are the local Dex users (deploy/dex.dev.yaml), and the two
 # tokens are throwaway values for this machine:
 #   hopwake-dev-tap     taps: write hop events, read the watch list and aliases

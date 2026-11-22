@@ -40,7 +40,7 @@ if (!served.MarkTimeAlias(HopOp.Serve, "assetId", "100042", messageType, at))
 ### Payload samples
 
 While someone watches a device in Hopwake, a mark can carry what the service
-holds of the reading at that hop (ADR 0035). Every mark method has two more
+holds of the reading at that hop. Every mark method has two more
 overloads, taking the payload as JSON text or as a function that builds it:
 
 ```csharp

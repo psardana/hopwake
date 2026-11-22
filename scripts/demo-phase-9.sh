@@ -55,7 +55,7 @@ CHECKS=$(az keyvault secret show --vault-name "$VAULT" -n checks-token --query v
 API=$URL/p/mqtt-kafka
 get() { curl -s -H "Authorization: Bearer $CHECKS" "$API$1"; }
 
-step "2. Alerts that say the right thing (ADR 0037)"
+step "2. Alerts that say the right thing"
 echo "Silence a device for 10 minutes, as for a firmware rollout. A stop it holds back is told"
 echo "when the silence ends, if it still lasts:"
 id=$(curl -s -X POST -H "Authorization: Bearer $CHECKS" -H 'Content-Type: application/json' \

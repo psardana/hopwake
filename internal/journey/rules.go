@@ -66,7 +66,7 @@ type Config struct {
 	ProfileFiles []string     `yaml:"profiles"`
 	Devices      []DeviceKind `yaml:"devices"`
 
-	// Alerts tells people when a device stops (ADR 0034); nil sends nothing.
+	// Alerts tells people when a device stops; nil sends nothing.
 	Alerts *Alerts `yaml:"alerts"`
 
 	Dir      string              `yaml:"-"` // the rules file's directory; schema paths are relative to it

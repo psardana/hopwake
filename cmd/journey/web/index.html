@@ -308,7 +308,7 @@ const BASE = (location.pathname.match(/^\/p\/[^/]+/) || [''])[0];
 // A session that has ended sends the person to sign in again, back to this view.
 const signIn = () => { location.href = '/auth/login?next=' + encodeURIComponent(BASE + '/' + location.hash); };
 const get = async p => { const r = await fetch(p.startsWith('/api/') ? BASE + p : p); if (r.status === 401) { signIn(); throw new Error('sign in'); } if (!r.ok) throw new Error(`${r.status} ${await r.text()}`); return r.json(); };
-// Who is signed in and what they may do here (ADR 0032).
+// Who is signed in and what they may do here.
 let me = { user: '', roles: [] };
 const canWatch = () => me.roles.includes('watcher');
 fetch(BASE + '/api/me').then(r => r.ok ? r.json() : null).then(m => { if (m) { me = m; renderMe(); if (location.hash.startsWith('#/device/') && canWatch()) route(); } }).catch(() => {});

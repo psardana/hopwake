@@ -13,7 +13,7 @@ import (
 	"github.com/psardana/hopwake/internal/signin"
 )
 
-// guard decides who is asking and what they may do (ADR 0032). A request
+// guard decides who is asking and what they may do. A request
 // carries either a machine token (Authorization: Bearer) or a sign-in
 // session cookie; with neither, or without the role a route needs, it is
 // refused. Nothing is open by default.
@@ -31,7 +31,7 @@ type principalKey struct{}
 // service does not start without an access file: nothing is open by default.
 func newGuard(ctx context.Context, path string) (*guard, error) {
 	if path == "" {
-		return nil, errors.New("no access file: set HOPWAKE_ACCESS (ADR 0032); nothing is open without one")
+		return nil, errors.New("no access file: set HOPWAKE_ACCESS; nothing is open without one")
 	}
 	f, err := access.Load(path)
 	if err != nil {

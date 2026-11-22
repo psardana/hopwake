@@ -16,7 +16,7 @@ import (
 	"golang.org/x/oauth2/jwt"
 )
 
-// How a person's groups are found at sign-in (ADR 0036), from
+// How a person's groups are found at sign-in, from
 // HOPWAKE_OIDC_GROUPS:
 //
 //	claim   the ID token's groups claim (HOPWAKE_OIDC_GROUPS_CLAIM); the default

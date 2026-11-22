@@ -1,5 +1,5 @@
 #cloud-config
-# The data VM's first boot (ADR 0033): Docker, and two helpers that use the
+# The data VM's first boot: Docker, and two helpers that use the
 # VM's managed identity, so no password or key is ever stored for them.
 package_update: true
 packages: [docker.io, docker-compose-v2, jq]

@@ -1,4 +1,4 @@
-# Two reference pipelines as two projects in one journey service (ADR 0032),
+# Two reference pipelines as two projects in one journey service,
 # each under /p/<name>/. Paths are relative to this file.
 projects:
   - {name: aws, rules: aws/rules.yaml, fleet: aws/fleet.txt}

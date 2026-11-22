@@ -1,5 +1,5 @@
 // Command webhooksink stands in for a team's webhook endpoint, to check
-// Hopwake's alerts end to end (ADR 0034): it keeps the last 200 JSON bodies
+// Hopwake's alerts end to end: it keeps the last 200 JSON bodies
 // posted to /hook and lists them at GET /received.
 package main
 

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Two least-privilege users (ADR 0032): the collector may create its span
+# Two least-privilege users: the collector may create its span
 # tables and write to them, and read nothing else (not the payload samples); the journey service owns the hopwake database. The
 # admin user from CLICKHOUSE_USER is for setting them up only.
 set -euo pipefail

@@ -8,7 +8,7 @@ using System.Text.Json.Nodes;
 namespace Hopwake;
 
 /// <summary>
-/// The hook's copy of the journey service's capture list (ADR 0035): the
+/// The hook's copy of the journey service's capture list: the
 /// project's redact list and the devices watched, each until a time. A hook
 /// holds none until the first list arrives, and then nothing is watched.
 /// </summary>

@@ -9,7 +9,7 @@ import (
 )
 
 func TestResolverFollowsTheList(t *testing.T) {
-	// The list is served only to the bearer of the token (ADR 0032).
+	// The list is served only to the bearer of the token.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer tap-secret" {
 			http.Error(w, "sign in", http.StatusUnauthorized)

@@ -41,8 +41,7 @@ hook.flush(); // dropping the hook flushes too
 ### Payload samples
 
 While someone watches a device in Hopwake, a mark can carry what the service
-holds of the reading at its hop: the row it stored, the response it served
-(ADR 0035). Every mark has a `*_with_payload` twin taking one more argument,
+holds of the reading at its hop: the row it stored, the response it served. Every mark has a `*_with_payload` twin taking one more argument,
 the payload as JSON text (`&str`, `String`, `&[u8]`, `Vec<u8>`) or as
 `Payload::lazy(closure)`, which is called only when the device is watched:
 

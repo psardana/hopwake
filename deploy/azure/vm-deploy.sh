@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs on the Azure data VM, sent by scripts/azure-live.sh with
-# az vm run-command (ADR 0033):
+# az vm run-command:
 #
 #   vm-deploy.sh <registry> <tag> <vault> <public url> <name>
 #

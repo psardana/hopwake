@@ -1,5 +1,5 @@
 // Package signin signs people in through any OpenID Connect provider
-// (ADR 0032): the authorization code flow with PKCE, then a session cookie,
+// : the authorization code flow with PKCE, then a session cookie,
 // signed and encrypted with a key of the service's own.
 //
 // Settings, from the environment:
@@ -69,7 +69,7 @@ type Config struct {
 	Scopes                         []string
 	Backchannel                    string
 
-	// Groups (ADR 0036).
+	// Groups.
 	GroupsFrom       string // claim, entra or google
 	GraphURL         string // Microsoft Graph, for Entra overage
 	CloudIdentityURL string // Cloud Identity, for Google
@@ -252,7 +252,7 @@ func (s *Signin) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A directory that fails costs the person their groups, never the
-	// sign-in: entries naming them directly still work (ADR 0036).
+	// sign-in: entries naming them directly still work.
 	if person.Groups, err = s.groups(ctx, claims, person.User, tok); err != nil {
 		log.Printf("sign-in: groups of %s: %v", person.User, err)
 	}

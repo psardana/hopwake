@@ -15,7 +15,7 @@ time_precision: 1s
 profiles: [profiles/meter.yaml, profiles/gateway.yaml]
 devices:
   - {match: "SN*", profile: gateway}
-# Tell the team when a device stops (ADR 0034). Short times, so the
+# Tell the team when a device stops. Short times, so the
 # faults planted at 150 s show within minutes; a fleet would keep the
 # defaults (5m, 10m). The URL comes from the environment; the scenario's
 # webhook-sink stands in for the team's endpoint.

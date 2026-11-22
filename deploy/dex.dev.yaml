@@ -1,4 +1,4 @@
-# A local OpenID Connect provider for development and demos (ADR 0032).
+# A local OpenID Connect provider for development and demos.
 # Test users only; the passwords are throwaway values for this machine:
 #   owner@hopwake.test  / hopwake-owner   (viewer and watcher everywhere)
 #   viewer@hopwake.test / hopwake-viewer  (viewer only)

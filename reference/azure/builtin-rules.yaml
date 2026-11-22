@@ -1,5 +1,5 @@
 # Hopwake rules for the Azure IoT Hub pipeline, read from IoT Hub's built-in
-# endpoint (ADR 0031). The first hop is what the hub received, read over AMQP
+# endpoint. The first hop is what the hub received, read over AMQP
 # from the built-in endpoint (messages/events), so no copy of the messages
 # goes to an event hub of Hopwake's; the pipeline's own route delivers to
 # telemetry, read over the namespace's Kafka endpoint. Locally the emulator's

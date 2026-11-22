@@ -41,10 +41,10 @@ import (
 func main() {
 	rulesPath := flag.String("rules", env("INGEST_RULES", "reference/journey-rules.yaml"), "rules file with a spans section")
 	listen := flag.String("listen", env("INGEST_LISTEN", ":4319"), "OTLP/HTTP address to accept spans on")
-	accessPath := flag.String("access", env("HOPWAKE_ACCESS", ""), "access file (ADR 0032): senders need a token with the writer role in the rules file's project; required")
+	accessPath := flag.String("access", env("HOPWAKE_ACCESS", ""), "access file: senders need a token with the writer role in the rules file's project; required")
 	flag.Parse()
 	if *accessPath == "" {
-		log.Fatal("no access file: set HOPWAKE_ACCESS (ADR 0032); nothing is open without one")
+		log.Fatal("no access file: set HOPWAKE_ACCESS; nothing is open without one")
 	}
 	acc, err := access.Load(*accessPath)
 	if err != nil {
@@ -118,7 +118,7 @@ type ingester struct {
 }
 
 func (in *ingester) serve(w http.ResponseWriter, r *http.Request) {
-	// Only a sender with the writer role in this project's tenant (ADR 0032).
+	// Only a sender with the writer role in this project's tenant.
 	scheme, tok, _ := strings.Cut(r.Header.Get("Authorization"), " ")
 	p, ok := in.access.Token(strings.TrimSpace(tok))
 	if !ok || !strings.EqualFold(scheme, "Bearer") {

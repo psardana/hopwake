@@ -1,7 +1,6 @@
 # Hopwake on Azure
 
-One deployment of Hopwake on Azure watches two pipelines as two projects
-(ADR 0033): the Azure IoT Hub pipeline (`/p/azure/`) and the mqtt-kafka
+One deployment of Hopwake on Azure watches two pipelines as two projects: the Azure IoT Hub pipeline (`/p/azure/`) and the mqtt-kafka
 pipeline (`/p/mqtt-kafka/`). People open it at Azure's default address and
 sign in with Google; nothing that holds data is reachable from the internet.
 
@@ -11,7 +10,7 @@ sign in with Google; nothing that holds data is reachable from the internet.
 | --- | --- |
 | Container App `hopwake` | The journey service with both projects; HTTPS at `https://hopwake.<environment's default domain>` |
 | VM `hopwake-data` (D2ps v6, Arm, 8 GiB) | ClickHouse, the collector (one receiver per project), a tap per project, the MQTT and Kafka pipeline, the IoT Hub device simulators and the store function, each stack with `docker compose` |
-| IoT Hub (B1) and Event Hubs (Standard) | The Azure project's managed services: the pipeline's `telemetry` route, and a route keeping every message in the hub's built-in endpoint, which the tap reads over AMQP (ADR 0031) |
+| IoT Hub (B1) and Event Hubs (Standard) | The Azure project's managed services: the pipeline's `telemetry` route, and a route keeping every message in the hub's built-in endpoint, which the tap reads over AMQP |
 | Key Vault | Every secret: tokens, passwords, the session key, the Google client, the access file |
 | Container Registry (Basic) | The images, and a files image with the VM's compose and configuration files |
 
@@ -26,7 +25,7 @@ tagged `app=hopwake`. It runs while someone uses it and is stopped otherwise
 | Stopped | The IoT hub ($10.00 a month), the Event Hubs throughput unit ($21.90), the VM's disk ($11.23), its public IP ($3.65) and the registry ($5.37) | about $52 a month |
 | Running | The same, and the VM ($0.084 an hour) and the app (free for its first 200 hours a month, then $0.027 an hour) | about 8 cents more an hour |
 
-Running all month would be about $128 (ADR 0033 has the line items). A
+Running all month would be about $128. A
 smaller VM saves little: the stacks use about 3.4 GiB of the VM's 8 GiB, so
 the 4 GiB sizes are too small, and an 8 GiB burstable one costs $5 a month
 less while running. A Standard SSD costs less to keep but bills each disk

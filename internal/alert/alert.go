@@ -1,4 +1,4 @@
-// Package alert sends Hopwake's alerts (ADR 0034): a group of devices whose
+// Package alert sends Hopwake's alerts: a group of devices whose
 // readings stopped, or recovered, to a generic webhook, a Slack or Teams
 // incoming webhook, or by e-mail. Judging and grouping happen in the journey
 // service; this package only formats and delivers.

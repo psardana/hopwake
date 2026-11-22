@@ -1,4 +1,4 @@
-# Hopwake's data side on the Azure VM (ADR 0033): ClickHouse, the collector
+# Hopwake's data side on the Azure VM: ClickHouse, the collector
 # with one receiver per project, and one tap per project. The journey service
 # runs as a Container App and reaches ClickHouse on the VM's private address.
 # scripts/azure-live.sh writes the .env beside this file on the VM from the
@@ -58,7 +58,7 @@ services:
       clickhouse: {condition: service_healthy}
 
   # The Azure IoT Hub project: what the hub received, from its built-in
-  # endpoint over AMQP with a ServiceConnect-only policy (ADR 0031), and what
+  # endpoint over AMQP with a ServiceConnect-only policy, and what
   # the pipeline's route delivered, over Event Hubs' Kafka endpoint with a
   # listen-only rule.
   tap-azure:

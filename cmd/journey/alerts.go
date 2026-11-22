@@ -14,7 +14,7 @@ import (
 	"github.com/psardana/hopwake/internal/verdict"
 )
 
-// The alerter tells people when a device stops (ADR 0034). Every round it
+// The alerter tells people when a device stops. Every round it
 // judges the fleet exactly as the fleet page does, and sends one message per
 // group of devices whose readings on one channel stopped at the same place:
 // once the stop has lasted Alerts.After, never in the first

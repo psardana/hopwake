@@ -4,8 +4,8 @@ Hopwake follows a managed IoT cloud from what the cloud delivers, read-only:
 on AWS it reads IoT Core's broker and the Kinesis stream a rule writes to; on
 Azure it reads event hubs that IoT Hub's routes deliver to. Devices, rules and
 the pipeline's own routes do not change. This page says what each cloud needs,
-how the tap reads it, what one reading looks like at each hop, and what was
-learned running both for real (19 November 2026).
+how the tap reads it, what one reading looks like at each hop, and what
+running both for real showed.
 
 ## AWS IoT Core with a Kinesis rule
 
@@ -125,8 +125,7 @@ The built-in endpoint holds everything the hub received and becomes the
 route's first hop. It is part of the hub's price: IoT Hub bills a device
 message once, on the way in, however many routes it takes. A copy in an event
 hub of Hopwake's would double the Event Hubs ingress and throughput instead,
-which at fleet scale costs about as much as the pipeline's own event hub
-(ADR 0031). Once a hub has routes, the built-in endpoint gets messages only
+which at fleet scale costs about as much as the pipeline's own event hub. Once a hub has routes, the built-in endpoint gets messages only
 through a route to it (`builtin` here) or the fallback route.
 
 ### What the tap reads
@@ -236,17 +235,9 @@ pipelines once on the real clouds, each with `up`, `run` and `down`:
 | `run` | devices, consumer and Hopwake locally against the cloud, faults at 120 s, the shared checks | the same |
 | `down` deletes | everything `up` made, then lists anything still tagged | the resource group (refused unless tagged) |
 | Tagged | `app=hopwake` on every taggable piece | `app=hopwake` on the group and every resource |
-| Region | `AWS_REGION`, default `eu-central-1` | `AZURE_LOCATION`, default `germanywestcentral` (West Europe refused new customers) |
+| Region | `AWS_REGION`, default `eu-central-1` | `AZURE_LOCATION`, default `germanywestcentral` |
 
-Results of the run on 19 November 2026:
-
-| | AWS | Azure |
-| --- | --- | --- |
-| Checks that apply | 1, 2, 7 pass | 1, 2, 7 pass |
-| Stop found | dev-00003 at `iot-rule`, dev-00004 at `store` | dev-00003 at `iothub-route`, dev-00004 at `store` |
-| Tap, after about 5 minutes | 1,198 seen at MQTT, 1,125 on Kinesis, 0 missed | 879 on the intake copy, 792 on telemetry, 0 missed (19 Nov, before the built-in endpoint) |
-| Cost | under 1 US cent (IoT Core 0.0039, Kinesis 0.0037, provisional) | the S1 hub for the day (about 0.83) and the namespace for an hour |
-| Left after `down` | nothing tagged | no group tagged |
+The [AWS](guides/aws.md) and [Azure](guides/azure.md) guides each follow one reading through a captured run, hop by hop, with what Hopwake said about the planted faults and what the run cost.
 
 The local variants (`reference/aws` on kinesis-mock, `reference/azure` on
 the Event Hubs emulator) pass the same checks. The Azure stand-in now delivers

@@ -20,7 +20,7 @@ cd "$(dirname "$0")/.."
 # shellcheck disable=SC1090
 set -a; . "$1"; set +a
 API=${API:-http://localhost:8090}
-# A token with the viewer and watcher roles (ADR 0032); by default the test
+# A token with the viewer and watcher roles; by default the test
 # token of deploy/access.dev.yaml.
 HOPWAKE_CHECKS_TOKEN=${HOPWAKE_CHECKS_TOKEN:-hopwake-dev-checks}
 results=()

@@ -10,7 +10,7 @@
 //! ```
 //!
 //! While someone watches a device in Hopwake, a mark can carry what the
-//! service holds of the reading (ADR 0035). Give it as JSON text, or as a
+//! service holds of the reading. Give it as JSON text, or as a
 //! closure that is called only while the device is watched:
 //!
 //! ```no_run
@@ -538,7 +538,7 @@ fn span_id() -> String {
 mod tests;
 
 /// The hook's token (`HOPWAKE_TOKEN`), when set: the writer and tap roles for
-/// its project (ADR 0032).
+/// its project.
 pub(crate) fn token() -> Option<String> {
     std::env::var("HOPWAKE_TOKEN").ok().filter(|t| !t.is_empty())
 }

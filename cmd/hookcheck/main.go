@@ -61,7 +61,7 @@ const (
 	msgType = "telemetry.measurements.Measurement"
 )
 
-// The payload sample of step 9 (ADR 0035): the hook is told to watch
+// The payload sample of step 9: the hook is told to watch
 // SN00000042 and to redact two fields, and must send the payload of that
 // device redacted, and none for SN00000043.
 const (

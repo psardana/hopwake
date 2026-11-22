@@ -123,7 +123,7 @@ The journey service treats a hop as not fully watched while reports say the tap 
 
 ## Watched payloads
 
-For devices on the watch list (set in the journey view, for an hour by default and at most a day, every change logged), the tap adds `hopwake.payload`: the payload as compact JSON, at most 16 KB, with the rules file's `redact` fields blanked. Payloads are kept 24 hours. Without a watch, nothing but the shape leaves the tap. Hooks send the same attribute for watched devices when the service hands them a payload, redacted with the same list, and leave out a payload over 16 KB rather than cut it ([hooks.md](hooks.md#payload-samples), ADR 0035).
+For devices on the watch list (set in the journey view, for an hour by default and at most a day, every change logged), the tap adds `hopwake.payload`: the payload as compact JSON, at most 16 KB, with the rules file's `redact` fields blanked. Payloads are kept 24 hours. Without a watch, nothing but the shape leaves the tap. Hooks send the same attribute for watched devices when the service hands them a payload, redacted with the same list, and leave out a payload over 16 KB rather than cut it ([hooks.md](hooks.md#payload-samples)).
 
 ## Counters
 

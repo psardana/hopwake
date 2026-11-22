@@ -106,7 +106,7 @@ func TestShippedTestFileLoads(t *testing.T) {
 
 func TestGroupsMatchWithoutCaseAndOnlyNamedOnesAreKept(t *testing.T) {
 	f := file(t)
-	// Entra object IDs and Google group addresses ignore case (ADR 0036).
+	// Entra object IDs and Google group addresses ignore case.
 	if r := f.Roles(Principal{Person: true, Name: "x@example.org", Groups: []string{"South-Team"}}, "south"); !r[Viewer] {
 		t.Errorf("South-Team in south: %v", r)
 	}

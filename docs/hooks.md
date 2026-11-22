@@ -57,7 +57,7 @@ hook.close()
 
 While someone watches a device, a mark can carry what the service holds of
 the reading at that hop, so the mapping page can propose how the service's
-fields follow from the hop before (ADR 0035). Every mark call takes an
+fields follow from the hop before. Every mark call takes an
 optional payload: JSON text of the row the service stored, the response it
 served. In Go:
 

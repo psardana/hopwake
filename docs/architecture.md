@@ -1,62 +1,61 @@
-# Architecture
+# How Hopwake works
 
-Hopwake sits beside an IoT pipeline. Capture points emit small hop events, a collector normalises them, and a journey service stitches them into one journey per device.
+Hopwake sits beside an IoT pipeline and changes nothing in it. A read-only tap reads the brokers and streams, and a few lines of hook code mark the hops no tap can see. Each sighting of a reading becomes a small hop event. The journey service puts each reading's hop events together and says, per device, where its readings stop and why.
 
-```
-Devices ──► MQTT broker ──► bridge ──► Kafka ──► services / stream jobs ──► DB / API ──► apps
-   ┆             ┆                       ┆                 ┆                      ┆
- device SDK   MQTT tap               Kafka tap      service SDK / job plugin   API hook
- (optional)
-   └─────────────┴───────────── hop events (OTLP) ─────────┴──────────────────────┘
-                                         ▼
-                                     Collector
-                                         ▼
-                ClickHouse  ◄──  Journey service  ◄──  Web UI
-                                         ▲
-                                   Control plane
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/architecture-dark.svg">
+  <img alt="Hopwake's parts: a read-only tap reads brokers and streams, and hooks in services and devices mark the hops no tap can see; both send hop events through an OpenTelemetry Collector into ClickHouse. The journey service reads them with the rules, fleet and access files, and serves people on its page, the team through alerts, and other tools through its API. The tap and hooks ask it what to watch, what to capture and redact, and which aliases a device has." src="img/architecture-light.svg" width="900">
+</picture>
+
+## The parts
+
+| Part | What it does | Read more |
+| --- | --- | --- |
+| **Tap** | Subscribes to MQTT topics, Kafka topics, Kinesis streams and Event Hubs with read-only rights, beside the pipeline's own readers. Decodes JSON, Protobuf, Avro and Sparkplug B, works out each reading's journey ID, and reports its own health, so a gap in its view is never taken for a loss. | [tap.md](tap.md) |
+| **Hooks** | A few lines in a service, in Go, Java (with a Spring Boot starter), Python, .NET, Rust or Node, or in a device's firmware in C. They mark a reading received, stored or served, and send its payload while someone watches the device. They never block or fail the service. | [hooks.md](hooks.md) |
+| **Collector** | A standard OpenTelemetry Collector. One receiver per project; every tap and hook sends with a token, and the collector stamps the project the token belongs to. | [access.md](access.md) |
+| **ClickHouse** | Keeps hop events ordered by project, device and time, so one device's history is one lookup. Also counters, tap health, payload samples, alerts and silences. | [hop-event.md](hop-event.md) |
+| **Journey service** | Judges every device against the route in the rules file, proposes how services map fields, and sends alerts. Serves the page and the HTTP API, with sign-in through your OpenID Connect provider and roles per project. | [rules.md](rules.md), [alerts.md](alerts.md), [api.md](api.md) |
+
+## Following one reading
+
+Every hop works out the same **journey ID** on its own, from the project, the device and the reading's sequence number, or its message type and time when it has none. Nothing is added to your messages, so this works over MQTT 3.1.1, which has no headers. Where a pipeline carries a W3C `traceparent`, Hopwake can use it instead.
+
+- **A device that changes its name on the way**, a serial that becomes an asset ID, is followed through an alias pair that a hook teaches once.
+- **A device that counts again after a restart** repeats its IDs. A boot counter in the reading keeps them apart; without one, readings far apart in time are told apart.
+- **Devices behind a gateway** are judged on their own, through their gateway.
+
+## Judging a device
+
+The rules file declares the **route** a reading should take, per message type. For each device and channel the journey service compares the hops its readings reached with that route:
+
+| Verdict | Means |
+| --- | --- |
+| ok | Readings reach every hop of the route |
+| stopped | Readings stop at a named hop: lost, refused with a reason, or unreadable because they break the schema |
+| silent | Nothing from the device on that channel for longer than its kind allows |
+| unknown | A device the fleet list expects has never been seen |
+
+Hops that happen only on demand, such as a reading served to someone who asks, are shown when they happen and never count as a stop. While a tap is not fully watching a hop, verdicts there wait for it rather than blame the pipeline.
+
+## What it keeps
+
+| Data | Kept |
+| --- | --- |
+| Hop events and counters | 30 days by default (`HOPWAKE_RETENTION`) |
+| Raw spans they are made from | 1 day by default (`HOPWAKE_RAW_RETENTION`) |
+| Payload samples, only for watched devices, redacted | 24 hours |
+| Alerts sent | 30 days |
 
 ## Principles
 
-1. **Out of band, fail open.** Losing Hopwake never blocks or slows the pipeline it watches.
-2. **Derived journey IDs.** A hop that has the device ID and the device's sequence number or timestamp computes the journey ID on its own, so passive taps can join a journey without any header. W3C `traceparent` is used when present.
-3. **Device-first index.** Stored events are ordered by tenant, device and time.
-4. **Sample devices, not messages.** A device is in or out of the sample by a hash of its ID, so every sampled device has complete journeys. Counters cover all traffic.
-5. **Aggregates resolve at query time.** A window record stores the operator, group key and window bounds; the inputs are found when someone asks.
-6. **Standard plumbing.** OTLP on the wire, the OpenTelemetry Collector for ingest, ClickHouse for storage.
+1. **Beside the pipeline, fail open.** A tap reads like any other reader; a hook that cannot send drops its marks. Hopwake being down never slows the pipeline.
+2. **IDs worked out, not carried.** Every hop derives the journey ID from what the reading already holds.
+3. **Device first.** The store is ordered by device, because the question is always about one device.
+4. **Sample readings, count everything.** A tap can send one reading in N, chosen by journey ID so a sampled reading is complete at every hop. Counters cover all traffic, and watched devices, rejections and schema breaks are always sent.
+5. **Payloads only when asked.** Hopwake keeps payloads only while someone watches a device, redacts the fields you name at the tap and the hook, and keeps them for a day.
+6. **Standard parts.** OTLP on the wire, the OpenTelemetry Collector for ingest, ClickHouse for storage.
 
-## Components
+## Scale
 
-| Component | Responsibility |
-| --- | --- |
-| MQTT tap | Shared subscription on chosen topics; emits a hop event or a counter per message |
-| Kafka tap | Its own consumer group, or none (read rights only, see [tap.md](tap.md)); header aware; emits hop events |
-| Job plugins | Emit a window record for each aggregate a stream job produces |
-| Service SDK | Adds device ID and journey ID to ordinary OpenTelemetry spans |
-| API hook | Records that a device's data was served to an app |
-| Collector | Extracts device IDs, derives journey IDs, samples, redacts payloads, batches |
-| Store | Hop events, counters, window records, short-lived payload samples |
-| Journey service | Stitches hops into a graph, resolves aggregate inputs, compares with expected routes |
-| Control plane | Watch lists, sampling rules, expected routes |
-| Web UI | Device journey view, fleet map, aggregation drill-down, watch mode |
-
-## Targets for the first version
-
-| Area | Target |
-| --- | --- |
-| Scale | 100,000 devices, 5,000 messages a second, 8 hops per route |
-| Freshness | A hop visible within 10 seconds (p95) |
-| Query | A device's journeys load in under 2 seconds (p95) |
-| Overhead | Passive taps add none to the data path |
-| Capture | Counters for all messages; full journeys for sampled and watched devices and for errors |
-
-## Hard cases
-
-| Case | Approach |
-| --- | --- |
-| No headers (MQTT 3.1.1) | Derived journey ID from device ID plus sequence or timestamp |
-| Managed hubs that emit logs, not traces | Tap before and after the hub; ingest its logs as hop events marked as such |
-| A hop that drops the device ID | Needs the SDK or a plugin; until then shown as a blind hop between two taps |
-| Duplicates from QoS 1 or at-least-once delivery | Events are idempotent per journey, component and operation; repeats are counted and shown |
-| Devices without a reliable clock | Broker receive time is authoritative; device time is kept and skew is flagged |
-| Personal or commercial payloads | Payload capture off by default, redaction at the tap, short retention |
+One tap reads 20,000 Protobuf readings a second on each side, MQTT and Kafka, with nothing missed, on about 1.8 cores (measured with `scripts/qa-tap.sh` against a broker and cluster locked down like production). More taps share a load by topic or partition.

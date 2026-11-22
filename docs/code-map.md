@@ -1,10 +1,10 @@
 # Code map
 
-Where things are in the repository, for contributors. For how the parts fit together, see [architecture.md](architecture.md).
+Where things are in the repository, for contributors. For how the parts fit together, see [How it works](architecture.md).
 
 | Path | What |
 | --- | --- |
-| `docs/` | Architecture and data model; the rules file (`rules.md`), the tap (`tap.md`), hooks (`hooks.md`), sign-in and access (`access.md`), and AWS IoT Core and Azure IoT Hub end to end (`clouds.md`) |
+| `docs/` | How it works (`architecture.md`), the rules file, the tap, hooks, alerts, sign-in and access, managed clouds, the HTTP API, hop events, the walkthrough and the guides (`guides/`) |
 | `internal/journey/` | Journey IDs and the per-source rules file: where each source keeps the device and sequence number, and the expected route |
 | `internal/hop/` | Hop events as OTLP spans whose trace ID is the journey ID |
 | `internal/fleet/` | The list of devices that should report, so one that never does is a problem rather than absent |
@@ -15,12 +15,12 @@ Where things are in the repository, for contributors. For how the parts fit toge
 | `pkg/hook/` | Hooks for hops a tap cannot see, such as a database write or an API response: Go, `java/` (with a Spring Boot starter), `python/`, `dotnet/`, `rust/`, `node/`, and `c/` for devices that mark their own sends. One contract, [docs/hooks.md](docs/hooks.md), checked by `scripts/check-hooks.sh` |
 | `cmd/hookcheck/` | Stands in for Hopwake to check a hook on the wire |
 | `internal/devmark/` | Reads the marks devices publish about their own sends |
-| `cmd/tap/` | Passive MQTT and Kafka tap: hop events, shapes, schema checks, dead letters, aggregates, counters and its own health |
-| `cmd/journey/` | Journey service and view: verdicts, shapes, watch mode, mappings and aggregates |
+| `cmd/tap/` | The read-only tap: MQTT, Kafka, Kinesis and Event Hubs; decoding, hop events, shapes, schema checks, dead letters, aggregates, counters and its own health |
+| `cmd/journey/` | The journey service and its page: verdicts, fleet, mappings, alerts, silences, watch mode, sign-in and the HTTP API |
 | `cmd/ingest/` | Turns spans from services that already trace into hop events |
-| `cmd/journeyprobe/` | The Phase 0 prototype: compares two hops in memory |
+| `cmd/journeyprobe/` | A small prototype that compares two hops in memory, kept as the simplest example of a journey |
 | `deploy/` | Hopwake's own stack: tap, OpenTelemetry Collector, ClickHouse, journey service |
-| `deploy/azure/` | Hopwake on Azure, started when in use, with both projects: Bicep, the VM's stacks, and `scripts/azure-live.sh` ([docs/azure-live.md](docs/azure-live.md)) |
+| `deploy/azure/` | An example deployment on Azure, started when in use: Bicep, the VM's stacks and `scripts/azure-live.sh` (its README) |
 | `reference/` | A self-contained IoT pipeline with a simulated fleet, used to develop and test Hopwake |
 | `reference/qa/` | A broker and cluster locked down like a production one, to check the tap needs only read rights and to measure it (`scripts/qa-tap.sh`, also with Protobuf: `--protobuf reference/qa/protobuf`, and over mutual TLS: `--mtls`) |
 | `reference/azure/` | A pipeline shaped like Azure IoT Hub routing to Event Hubs: devices on IoT Hub's MQTT topics, a route (`reference/hubroute`) onto the Event Hubs emulator with IoT Hub's system properties, and a Function-like consumer (`reference/ehstore`) that marks what it stores. `scripts/cloud-azure.sh` runs it once on real Azure |

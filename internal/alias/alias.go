@@ -39,7 +39,7 @@ type Resolver struct {
 }
 
 // NewResolver follows the alias list at base + "/api/aliases" until ctx ends,
-// sending token as a bearer token when it is set (ADR 0032).
+// sending token as a bearer token when it is set.
 func NewResolver(ctx context.Context, base, token string, every time.Duration) *Resolver {
 	r := &Resolver{url: strings.TrimRight(base, "/") + "/api/aliases", token: token, pairs: map[string]string{}}
 	go r.follow(ctx, every)

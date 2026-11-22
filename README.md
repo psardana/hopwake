@@ -21,7 +21,7 @@ Hopwake sits beside that pipeline and follows **each device's readings across ev
 
 ## Works with
 
-| | Today | Next ([roadmap](docs/roadmap.md)) |
+| | Today | Next ([features and status](docs/roadmap.md)) |
 | --- | --- | --- |
 | **Devices** | MQTT 3.1.1 and 5, Sparkplug B edge nodes, devices behind a gateway, devices that mark their own sends (C hook) | LoRaWAN through a network server; edge gateways that store and forward |
 | **Brokers and ingest** | Any MQTT broker, AWS IoT Core, Azure IoT Hub | |
@@ -42,7 +42,7 @@ Hopwake sits beside that pipeline and follows **each device's readings across ev
   <img alt="Hopwake sits beside a pipeline of devices, a broker or IoT ingest, a bridge or rule, a stream, services and apps, and changes none of it. A read-only tap reads the broker and the stream; hooks mark hops inside services and on devices. Both send hop events through an OpenTelemetry Collector into ClickHouse, and the journey service says per device where readings stop and why, on its page, through its API and as alerts." src="docs/img/how-it-works-light.svg" width="900">
 </picture>
 
-Each time a tap or a hook sees a reading, it sends a small **hop event**: a standard OpenTelemetry span whose trace ID is the reading's journey ID. ClickHouse keeps them ordered by device and time, so one device's history is one lookup. The journey service compares what each device's readings reached with the **route** you declared in a [rules file](docs/rules.md), and says what it finds. More in [docs/architecture.md](docs/architecture.md).
+Each time a tap or a hook sees a reading, it sends a small **hop event**: a standard OpenTelemetry span whose trace ID is the reading's journey ID. ClickHouse keeps them ordered by device and time, so one device's history is one lookup. The journey service compares what each device's readings reached with the **route** you declared in a [rules file](docs/rules.md), and says what it finds. More in [How it works](docs/architecture.md).
 
 ## Quickstart
 
@@ -91,20 +91,20 @@ Pick the guide closest to your pipeline. Each runs a scenario on your machine, o
 | [AWS IoT Core](docs/guides/aws.md) | IoT Core, a rule into Kinesis, a function, a readings API and a dashboard | real AWS, a few cents |
 | [Azure IoT Hub](docs/guides/azure.md) | IoT Hub's built-in endpoint, a route into Event Hubs, a function, a readings API and a dashboard | real Azure, about a dollar |
 
-Coming next ([roadmap](docs/roadmap.md)): LoRaWAN through a network server, edge gateways that store and forward, and readings written by Kafka Connect and Flink sinks, each with a guide of its own.
+Coming next ([features and status](docs/roadmap.md)): LoRaWAN through a network server, edge gateways that store and forward, and readings written by Kafka Connect and Flink sinks, each with a guide of its own.
 
 ## Documentation
 
 | | |
 | --- | --- |
 | **Learn** | [Walkthrough](docs/walkthrough.md): from first look to your own pipeline · [Guides](docs/guides/README.md): one scenario each, hop by hop |
-| **Do** | [Describe a pipeline](docs/rules.md) · [Run a tap](docs/tap.md) · [Add a hook](docs/hooks.md) · [Set up alerts](docs/alerts.md) · [Sign-in and access](docs/access.md) · [Managed clouds](docs/clouds.md) · [Run it on Azure](docs/azure-live.md) |
+| **Do** | [Install it](deploy/bundle/README.md) · [Describe a pipeline](docs/rules.md) · [Run a tap](docs/tap.md) · [Add a hook](docs/hooks.md) · [Set up alerts](docs/alerts.md) · [Sign-in and access](docs/access.md) · [Managed clouds](docs/clouds.md) |
 | **Look up** | [Rules file](docs/rules.md) · [Hook contract](docs/hooks.md) · [Hop events](docs/hop-event.md) · [HTTP API](docs/api.md) |
-| **Understand** | [Architecture](docs/architecture.md) · [Compared with plain OpenTelemetry](docs/baseline-opentelemetry.md) · [Roadmap and status](docs/roadmap.md) |
+| **Understand** | [How it works](docs/architecture.md) · [Compared with plain OpenTelemetry](docs/baseline-opentelemetry.md) · [Features and status](docs/roadmap.md) |
 
 ## Status
 
-Hopwake runs against its own reference scenarios, on Azure, and once on real AWS. It has not yet run against a production fleet: if you try it on yours, we would like to hear how it went. See the [roadmap](docs/roadmap.md).
+Hopwake has been tried on six reference pipelines, two of them on real AWS and Azure, and has not yet watched a production fleet: if you try it on yours, we would like to hear how it went. [Features and status](docs/roadmap.md) lists what it does today and what comes next.
 
 ## Contributing
 

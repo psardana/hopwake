@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Alerts says whom to tell when a device stops (ADR 0034): a stop is sent
+// Alerts says whom to tell when a device stops: a stop is sent
 // once it has lasted After, never in the first QuietAfterStart after the
 // journey service starts, and grouped by channel, state and the hop where
 // readings stop.

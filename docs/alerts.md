@@ -1,7 +1,7 @@
 # Alerts when a device stops
 
 Hopwake can tell a team when a device's readings stop, or go silent, and
-when they are back (ADR 0034). The alerts say exactly what the fleet page
+when they are back. The alerts say exactly what the fleet page
 says: the journey service judges each project's fleet every 30 seconds, as
 the page does, and sends on changes.
 

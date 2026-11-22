@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" width="1200" height="720" role="img" aria-label="Hopwake's parts: a read-only tap and hooks send hop events through an OpenTelemetry Collector into ClickHouse; the journey service reads them with the rules, fleet and access files and serves people, team channels and other tools">
+<title>Hopwake's parts and how they fit</title><defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8c959f"/></marker>
+<marker id="aarrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0d7a6f"/></marker>
+<marker id="harrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8250df"/></marker>
+</defs><rect width="1200" height="720" fill="#ffffff"/><g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif">
+<rect x="24" y="24" width="300" height="672" rx="14" fill="#f6f8fa" stroke="#d0d7de"/>
+<text x="44" y="56" font-size="15" font-weight="600" fill="#59636e" letter-spacing=".04em">YOUR PIPELINE</text>
+<rect x="44" y="80" width="260" height="120" rx="10" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="62" y="110" font-size="17" font-weight="600" fill="#1f2328">Brokers and streams</text>
+<text x="62" y="134" font-size="13.5" fill="#59636e">MQTT, Sparkplug B, AWS IoT Core,</text>
+<text x="62" y="154" font-size="13.5" fill="#59636e">Azure IoT Hub; Kafka, Kinesis,</text>
+<text x="62" y="174" font-size="13.5" fill="#59636e">Event Hubs</text>
+<rect x="44" y="300" width="260" height="120" rx="10" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="62" y="330" font-size="17" font-weight="600" fill="#1f2328">Services and devices</text>
+<text x="62" y="354" font-size="13.5" fill="#59636e">store, serve, aggregate;</text>
+<text x="62" y="374" font-size="13.5" fill="#59636e">devices that mark their</text>
+<text x="62" y="394" font-size="13.5" fill="#59636e">own sends</text>
+<rect x="44" y="520" width="260" height="140" rx="10" fill="#fff8e6" stroke="#9a6700" stroke-width="1.25"/>
+<text x="62" y="550" font-size="17" font-weight="600" fill="#1f2328">Your configuration</text>
+<text x="62" y="574" font-size="13.5" fill="#59636e">rules.yaml: sources, routes</text>
+<text x="62" y="594" font-size="13.5" fill="#59636e">fleet.txt: who should report</text>
+<text x="62" y="614" font-size="13.5" fill="#59636e">profiles: device kinds</text>
+<text x="62" y="634" font-size="13.5" fill="#59636e">access file: who sees what</text>
+<rect x="352" y="24" width="824" height="672" rx="14" fill="none" stroke="#0d7a6f" stroke-width="1.5"/>
+<text x="372" y="56" font-size="15" font-weight="600" fill="#0d7a6f" letter-spacing=".04em">HOPWAKE</text>
+<rect x="372" y="80" width="280" height="120" rx="10" fill="#e3f4f1" stroke="#0d7a6f" stroke-width="1.5"/>
+<text x="390" y="110" font-size="17" font-weight="600" fill="#1f2328">Tap, read-only</text>
+<text x="390" y="134" font-size="13.5" fill="#59636e">subscribes beside other readers,</text>
+<text x="390" y="154" font-size="13.5" fill="#59636e">decodes JSON, Protobuf, Avro,</text>
+<text x="390" y="174" font-size="13.5" fill="#59636e">numbers readings, reports its health</text>
+<rect x="372" y="300" width="280" height="120" rx="10" fill="#f3eefc" stroke="#8250df" stroke-width="1.5"/>
+<text x="390" y="330" font-size="17" font-weight="600" fill="#1f2328">Hooks</text>
+<text x="390" y="354" font-size="13.5" fill="#59636e">a few lines in a service or device:</text>
+<text x="390" y="374" font-size="13.5" fill="#59636e">marks a reading stored or served;</text>
+<text x="390" y="394" font-size="13.5" fill="#59636e">payloads for watched devices</text>
+<rect x="712" y="190" width="200" height="120" rx="10" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="730" y="220" font-size="17" font-weight="600" fill="#1f2328">Collector</text>
+<text x="730" y="244" font-size="13.5" fill="#59636e">OpenTelemetry Collector,</text>
+<text x="730" y="264" font-size="13.5" fill="#59636e">one receiver per project,</text>
+<text x="730" y="284" font-size="13.5" fill="#59636e">checks every token</text>
+<rect x="950" y="190" width="206" height="120" rx="10" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="968" y="220" font-size="17" font-weight="600" fill="#1f2328">ClickHouse</text>
+<text x="968" y="244" font-size="13.5" fill="#59636e">hop events by device</text>
+<text x="968" y="264" font-size="13.5" fill="#59636e">and time, counters, tap</text>
+<text x="968" y="284" font-size="13.5" fill="#59636e">health, alerts, silences</text>
+<rect x="712" y="400" width="444" height="120" rx="10" fill="#e3f4f1" stroke="#0d7a6f" stroke-width="1.5"/>
+<text x="730" y="430" font-size="17" font-weight="600" fill="#1f2328">Journey service</text>
+<text x="730" y="454" font-size="13.5" fill="#59636e">judges every device against its route, proposes</text>
+<text x="730" y="474" font-size="13.5" fill="#59636e">mappings, sends alerts; serves the page and API;</text>
+<text x="730" y="494" font-size="13.5" fill="#59636e">sign-in with your OpenID Connect provider</text>
+<rect x="712" y="580" width="136" height="96" rx="10" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="730" y="610" font-size="17" font-weight="600" fill="#1f2328">People</text>
+<text x="730" y="634" font-size="13.5" fill="#59636e">the page, by</text>
+<text x="730" y="654" font-size="13.5" fill="#59636e">sign-in</text>
+<rect x="866" y="580" width="136" height="96" rx="10" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="884" y="610" font-size="17" font-weight="600" fill="#1f2328">Your team</text>
+<text x="884" y="634" font-size="13.5" fill="#59636e">Slack, Teams,</text>
+<text x="884" y="654" font-size="13.5" fill="#59636e">e-mail, webhook</text>
+<rect x="1020" y="580" width="136" height="96" rx="10" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="1038" y="610" font-size="17" font-weight="600" fill="#1f2328">Your tools</text>
+<text x="1038" y="634" font-size="13.5" fill="#59636e">the HTTP API,</text>
+<text x="1038" y="654" font-size="13.5" fill="#59636e">by token</text>
+<path d="M306 140H368" fill="none" stroke="#0d7a6f" stroke-width="1.5" stroke-dasharray="5 4" marker-start="url(#aarrow)"/>
+<text x="314" y="130" font-size="12.5" fill="#0d7a6f">reads</text>
+<path d="M306 360H368" fill="none" stroke="#8250df" stroke-width="1.5" stroke-dasharray="5 4" marker-start="url(#harrow)"/>
+<text x="314" y="350" font-size="12.5" fill="#8250df">in</text>
+<path d="M654 140H684V230H708" fill="none" stroke="#8c959f" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M654 360H684V270H708" fill="none" stroke="#8c959f" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="662" y="252" font-size="12.5" fill="#59636e">hop</text><text x="662" y="267" font-size="12.5" fill="#59636e">events</text>
+<path d="M914 250H946" fill="none" stroke="#8c959f" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M1053 312V396" fill="none" stroke="#8c959f" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M306 600H680V500H708" fill="none" stroke="#9a6700" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="560" y="590" font-size="12.5" fill="#9a6700">rules, fleet, access</text>
+<path d="M780 522V576" fill="none" stroke="#8c959f" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M934 522V576" fill="none" stroke="#8c959f" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M1088 522V576" fill="none" stroke="#8c959f" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M512 422V470H708" fill="none" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+<text x="384" y="496" font-size="12.5" fill="#59636e">the tap and hooks ask what to watch, what</text>
+<text x="384" y="514" font-size="12.5" fill="#59636e">to capture and redact, and alias pairs</text>
+</g></svg>

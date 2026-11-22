@@ -28,7 +28,7 @@ func Prepare(payload []byte, redact []string) (string, bool) {
 	return string(b), true
 }
 
-// PrepareWhole is Prepare for hooks (ADR 0035): a payload larger than
+// PrepareWhole is Prepare for hooks: a payload larger than
 // MaxBytes once redacted is not captured at all, since a cut payload cannot
 // be mapped and every language would cut it differently.
 func PrepareWhole(payload []byte, redact []string) (string, bool) {

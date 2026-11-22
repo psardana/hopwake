@@ -54,7 +54,7 @@ func (s *server) watches(w http.ResponseWriter, r *http.Request) {
 	s.serveList(w, r, "watches", func(ctx context.Context) (any, error) { return s.activeWatches(ctx, "") })
 }
 
-// capture is what a hook needs to attach payload samples (ADR 0035): the
+// capture is what a hook needs to attach payload samples: the
 // project's redact list and the devices watched now. Hooks redact before a
 // payload leaves the service, so they read the same list the taps load.
 func (s *server) capture(w http.ResponseWriter, r *http.Request) {

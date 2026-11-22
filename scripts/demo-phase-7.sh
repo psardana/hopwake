@@ -80,7 +80,7 @@ scripts/azure-live.sh status 2>/dev/null | grep -E 'hopwake|load average|/dev/ro
 echo
 echo "Cost so far this month (Azure prices usage a day or so late):"
 scripts/azure-live.sh cost 2>/dev/null | tail -12
-echo "Estimate at list prices: \$128.12 a month (ADR 0033); the budget alert is at \$150."
+echo "Estimate at list prices: \$128.12 a month; the budget alert is at \$150."
 wait_key
 
 if [ "$LOCAL" = 1 ]; then

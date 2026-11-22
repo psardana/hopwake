@@ -162,7 +162,7 @@ func main() {
 	defer stop()
 
 	// Hop events go to OTEL_EXPORTER_OTLP_ENDPOINT (default http://localhost:4318),
-	// with the tap's token (ADR 0032).
+	// with the tap's token.
 	var expOpts []otlptracehttp.Option
 	if t := os.Getenv("TAP_TOKEN"); t != "" {
 		expOpts = append(expOpts, otlptracehttp.WithHeaders(map[string]string{"Authorization": "Bearer " + t}))
@@ -213,7 +213,7 @@ func main() {
 	var announced sync.Map // hop + fingerprint → struct{}: shapes whose fields were already sent
 	// header returns a message header by name; nil for MQTT.
 	// One resolver per source reads its format: JSON, Protobuf by type, a
-	// schema registry's records, or Sparkplug B (ADR-0025).
+	// schema registry's records, or Sparkplug B.
 	resolvers, err := resolve.NewSet(rules, log.Printf)
 	if err != nil {
 		log.Fatal(err)

@@ -83,7 +83,7 @@ services:
       TAP_EVENTHUB: ${TAP_EVENTHUB:-}
       TAP_EVENTHUB_GROUP: ${TAP_EVENTHUB_GROUP:-}
       TAP_CONTROL: ${TAP_CONTROL:-http://journey:8090}
-      # The tap's token for the watch list and aliases (ADR 0032); the
+      # The tap's token for the watch list and aliases; the
       # default is the test token in access.dev.yaml.
       TAP_TOKEN: ${TAP_TOKEN:-hopwake-dev-tap}
       TAP_SAMPLE: ${TAP_SAMPLE:-1}
@@ -142,7 +142,7 @@ services:
       # Several projects in one service: a projects file under
       # HOPWAKE_PROJECTS_DIR, mounted at /etc/hopwake/projects.
       JOURNEY_PROJECTS: ${JOURNEY_PROJECTS:-}
-      # Who may do what (ADR 0032), and sign-in through the local Dex. All
+      # Who may do what, and sign-in through the local Dex. All
       # defaults are test values for this machine.
       HOPWAKE_ACCESS: /etc/hopwake/access.yaml
       HOPWAKE_OIDC_ISSUER: ${HOPWAKE_OIDC_ISSUER:-http://localhost:5556/dex}
@@ -152,7 +152,7 @@ services:
       HOPWAKE_PUBLIC_URL: ${HOPWAKE_PUBLIC_URL:-http://localhost:8090}
       HOPWAKE_SESSION_KEY: ${HOPWAKE_SESSION_KEY:-bG9jYWwtdGVzdC1zZXNzaW9uLWtleS0zMi1ieXRlcyE=}
       # Where a project's alerts go when its rules send them to a webhook
-      # (ADR 0034); the mqtt-kafka scenario's stand-in by default.
+      #; the mqtt-kafka scenario's stand-in by default.
       HOPWAKE_ALERT_WEBHOOK_URL: ${HOPWAKE_ALERT_WEBHOOK_URL:-http://webhook-sink:8099/hook}
       # How long the store keeps hop events (and the longest window the view
       # offers), and the raw spans they are copied from.

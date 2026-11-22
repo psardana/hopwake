@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hopwake on Azure (ADR 0033): the journey service as a Container
+# Hopwake on Azure: the journey service as a Container
 # App at Azure's default address, a data VM with ClickHouse, the collector,
 # the taps and both projects' pipelines, the Azure IoT Hub project's hub and
 # Event Hubs namespace, a registry and a Key Vault, all in one resource group
@@ -66,7 +66,7 @@ secrets() {
   has oidc-client-secret || printf unset | put oidc-client-secret
   az eventhubs namespace authorization-rule keys list -g "$GROUP" --namespace-name "$(name)" --authorization-rule-name hopwake-listen \
     --query primaryConnectionString -o tsv | tr -d '\n' | put eventhubs-listen
-  # The built-in endpoint reads only with a ServiceConnect policy (ADR 0031):
+  # The built-in endpoint reads only with a ServiceConnect policy:
   # Hopwake gets one of its own, with that right alone, never iothubowner.
   local n; n=$(name)
   az iot hub policy show --hub-name "$n" -g "$GROUP" -n hopwake-read -o none 2>/dev/null ||
@@ -82,7 +82,7 @@ secrets() {
   fi
   local owner; owner=$(get owner)
   cat <<EOF | put access-yaml
-# Who may do what in Hopwake on Azure (ADR 0032, 0033). Made by
+# Who may do what in Hopwake on Azure. Made by
 # scripts/azure-live.sh; lives only in the Key Vault.
 projects:
   azure: {viewers: ["user:$owner"], watchers: ["user:$owner"]}

@@ -96,7 +96,7 @@ check "compose: files are valid" sh -c '
   done'
 
 # No real person's e-mail address in tracked files: deployments keep theirs
-# in their secrets (ADR 0032, 0033). Test and example domains are fine.
+# in their secrets. Test and example domains are fine.
 check "e-mail: only test addresses" sh -c '
   hits=$(git grep -n -I -o -E "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}" -- . ":!*.lock" ":!*-lock.json" ":!go.sum" \
     | grep -v -E "@([A-Za-z0-9-]+\.)*(hopwake\.test|example\.(org|com|net))$" || true)

@@ -1,5 +1,5 @@
 # Stock OpenTelemetry Collector: hop events in over OTLP, out to ClickHouse.
-# Only senders with a token get in (ADR 0032): taps, hooks and the ingest.
+# Only senders with a token get in: taps, hooks and the ingest.
 # This local file takes the one test token every local project shares; a
 # deployment with several projects has one receiver per project, each with
 # its own tokens, that sets hopwake.tenant to its project

@@ -18,7 +18,7 @@ metadata:
 data:
   collector.yaml: |
     # Stock OpenTelemetry Collector: hop events in over OTLP, out to ClickHouse;
-    # only senders with the machine token get in (ADR 0032).
+    # only senders with the machine token get in.
     extensions:
       bearertokenauth:
         tokens: ["${env:HOPWAKE_WRITER_TOKEN}"]

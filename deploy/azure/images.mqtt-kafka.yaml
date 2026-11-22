@@ -1,6 +1,6 @@
 # Image names for the mqtt-kafka project's own programs
 # (reference/mqtt-kafka/compose.yaml) in the deployment's registry: built
-# for linux/arm64 on the owner's machine, pulled on the VM (ADR 0033).
+# for linux/arm64 on the owner's machine, pulled on the VM.
 x-img: &restart {restart: unless-stopped}
 services:
   devices: {<<: *restart, image: "${REGISTRY:?}/mk-devices:${TAG:?}"}

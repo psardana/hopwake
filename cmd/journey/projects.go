@@ -18,7 +18,7 @@ import (
 // A project is one tenant's pipeline: its rules (which name the tenant) and,
 // optionally, the devices that should report. One journey service serves
 // several, each under /p/<name>/, each scoped to its own tenant in every
-// query (ADR 0032).
+// query.
 type projectSpec struct {
 	Name  string `yaml:"name"`
 	Rules string `yaml:"rules"`

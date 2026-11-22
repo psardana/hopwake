@@ -106,7 +106,7 @@ func New(ctx context.Context, c Config) (*Hook, error) {
 	}
 	opts := []otlptracehttp.Option{otlptracehttp.WithEndpointURL(c.Endpoint + "/v1/traces")}
 	if t := os.Getenv("HOPWAKE_TOKEN"); t != "" {
-		// The hook's token, with the writer role for its project (ADR 0032).
+		// The hook's token, with the writer role for its project.
 		opts = append(opts, otlptracehttp.WithHeaders(map[string]string{"Authorization": "Bearer " + t}))
 	}
 	exp, err := otlptracehttp.New(ctx, opts...)
@@ -142,8 +142,8 @@ type markOpts struct {
 
 // WithPayload hands the hook the reading as the service holds it at this
 // hop, as JSON: the row it stored, the response it served. The hook sends
-// it only while the device is watched, redacted as the project says
-// (ADR 0035); otherwise it is ignored.
+// it only while the device is watched, redacted as the project says;
+// otherwise it is ignored.
 func WithPayload(payload []byte) Option {
 	return func(o *markOpts) { o.payload = func() []byte { return payload } }
 }

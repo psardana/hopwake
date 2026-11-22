@@ -95,7 +95,7 @@ A `kinesis` source reads an Amazon Kinesis data stream, for example the one an A
 - How long a record sat in the stream (its arrival time) is the delay the tap reports in its health.
 - `reference/aws` is a pipeline shaped like IoT Core with a Kinesis rule action and a Lambda consumer, run locally; `scripts/check-scenario.sh reference/aws/checks.env` runs the shared checks on it.
 
-An `eventhub` source reads one event hub over AMQP. Its main use is Azure IoT Hub's built-in endpoint (`messages/events`), which speaks AMQP only: reading it there needs no copy of the messages in an event hub of Hopwake's (ADR 0031). `match` is the hop's name; the event hub itself is the one the connection string names (`EntityPath`), given in `TAP_EVENTHUB`, with the consumer group in `TAP_EVENTHUB_GROUP`. A rules file has at most one.
+An `eventhub` source reads one event hub over AMQP. Its main use is Azure IoT Hub's built-in endpoint (`messages/events`), which speaks AMQP only: reading it there needs no copy of the messages in an event hub of Hopwake's. `match` is the hop's name; the event hub itself is the one the connection string names (`EntityPath`), given in `TAP_EVENTHUB`, with the consumer group in `TAP_EVENTHUB_GROUP`. A rules file has at most one.
 
 ```yaml
   - name: what IoT Hub received, from its built-in endpoint
@@ -370,7 +370,7 @@ Dotted field paths a tap blanks out before it sends a watched device's payload a
 ## Alerts
 
 `alerts:` tells people when a device stops or goes silent, and when it is
-back (ADR 0034): after the stop has lasted `after` (default `5m`), never in
+back: after the stop has lasted `after` (default `5m`), never in
 the first `quiet_after_start` (default `10m`) after the journey service
 starts, one message per channel, state and place, to a generic `webhook`,
 `slack`, `teams` or `email`. URLs and passwords come from environment

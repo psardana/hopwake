@@ -2,7 +2,7 @@
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
   "metadata": {
-    "description": "The real Azure run of the IoT Hub pipeline (scripts/cloud-azure.sh): an S1 IoT hub whose telemetry route delivers every device message to an event hub in a Standard Event Hubs namespace (Kafka needs Standard), and whose builtin route keeps a copy in the hub's own built-in endpoint, part of the hub's price, which Hopwake reads over AMQP in its own consumer group (ADR 0031). stopDevice narrows the telemetry route for the fault."
+    "description": "The real Azure run of the IoT Hub pipeline (scripts/cloud-azure.sh): an S1 IoT hub whose telemetry route delivers every device message to an event hub in a Standard Event Hubs namespace (Kafka needs Standard), and whose builtin route keeps a copy in the hub's own built-in endpoint, part of the hub's price, which Hopwake reads over AMQP in its own consumer group. stopDevice narrows the telemetry route for the fault."
   },
   "parameters": {
     "name": {

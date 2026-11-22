@@ -17,7 +17,7 @@ import (
 // without a group: every partition from its newest event on, committing
 // nothing. Its main use is Azure IoT Hub's built-in endpoint
 // (messages/events), which speaks AMQP only: reading it there needs no
-// copy of the messages in an event hub of Hopwake's (ADR 0031).
+// copy of the messages in an event hub of Hopwake's.
 //
 // The connection string names the event hub (EntityPath). For IoT Hub's
 // built-in endpoint it is the hub's Event Hub-compatible endpoint with a

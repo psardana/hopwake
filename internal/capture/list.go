@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// List is a hook's copy of the journey service's capture list (ADR 0035):
+// List is a hook's copy of the journey service's capture list:
 // the project's redact list and the devices watched now. Until the first
 // list arrives nothing is watched, so a hook that cannot reach Hopwake sends
 // no payloads.

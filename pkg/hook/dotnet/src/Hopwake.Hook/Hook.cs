@@ -401,7 +401,7 @@ public sealed class Hook : IDisposable, IAsyncDisposable
         }
     }
 
-    // The hook's token, when it has one: the writer and tap roles for its project (ADR 0032).
+    // The hook's token, when it has one: the writer and tap roles for its project.
     private void Authorize(HttpRequestMessage req)
     {
         if (!string.IsNullOrEmpty(_token))

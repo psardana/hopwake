@@ -1,4 +1,4 @@
-// Hopwake on Azure (ADR 0033): the journey service as one Container
+// Hopwake on Azure: the journey service as one Container
 // App at Azure's default address, and one Arm VM, reachable only from the
 // Container Apps subnet, running ClickHouse, the collector, the taps and both
 // projects' pipelines with docker compose. The Azure IoT Hub project's hub and
@@ -52,7 +52,7 @@ resource dataNsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {
         }
       }
       {
-        // The mqtt-kafka project's stand-in webhook (ADR 0034), where
+        // The mqtt-kafka project's stand-in webhook, where
         // the journey service's alerts go in this deployment.
         name: 'alerts-from-apps'
         properties: {
@@ -219,7 +219,7 @@ resource appReads 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   properties: {roleDefinitionId: secretsUser, principalId: appIdentity.properties.principalId, principalType: 'ServicePrincipal'}
 }
 
-// --- The Azure IoT Hub project: hub and namespace (as in ADR 0031) ----------
+// --- The Azure IoT Hub project: hub and namespace ----------
 
 resource ns 'Microsoft.EventHub/namespaces@2024-01-01' = {
   name: name
@@ -269,7 +269,7 @@ resource hub 'Microsoft.Devices/IotHubs@2023-06-30' = {
       }
       routes: [
         // Hopwake's, without a copy: everything the hub received, into the
-        // hub's own built-in endpoint, read there over AMQP (ADR 0031). The
+        // hub's own built-in endpoint, read there over AMQP. The
         // built-in endpoint is part of the hub's price.
         {name: 'builtin', source: 'DeviceMessages', condition: 'true', endpointNames: ['events'], isEnabled: true}
         // The pipeline's own route.
@@ -338,7 +338,7 @@ resource journey 'Microsoft.App/containerApps@2024-03-01' = if (withApp) {
             {name: 'HOPWAKE_OIDC_CLIENT_SECRET', secretRef: 'oidc-client-secret'}
             {name: 'HOPWAKE_PUBLIC_URL', value: 'https://hopwake.${env.properties.defaultDomain}'}
             {name: 'HOPWAKE_SESSION_KEY', secretRef: 'session-key'}
-            // Alerts from projects whose rules send to a webhook (ADR 0034):
+            // Alerts from projects whose rules send to a webhook:
             // here the stand-in on the data VM.
             {name: 'HOPWAKE_ALERT_WEBHOOK_URL', value: 'http://${dataIp}:8099/hook'}
           ]

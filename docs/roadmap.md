@@ -1,19 +1,33 @@
-# Roadmap and status
+# Features and status
 
-Hopwake is built in phases; each ends with a review of what was built and the architecture decisions it took ([architecture.md](architecture.md)).
+What Hopwake does today, what it has been tried on, and what comes next.
 
-Hopwake runs against its own reference scenarios and once on real AWS and Azure; it has not yet run against a production fleet.
+## Today
 
-| Phase | Goal | State |
+| Feature | What you get | Read more |
 | --- | --- | --- |
-| 0. Validate | Reference pipeline with a simulated fleet, baseline with plain OpenTelemetry | Done |
-| 1. Core journey | MQTT and Kafka taps, journey IDs, storage, a device journey view | Done |
-| 2. Transforms and aggregates | Why a reading stopped, schemas and mappings, aggregates, readings followed to the portal | Done; the gate needs outside teams |
-| 3. Real fleets, many formats | Protobuf sources named by a message-type header, routes per message type, readings followed across a change of device ID | Done for the first scenario |
-| 4. Hooks in every language, a read-only tap | One hook contract in Go, Java (with a Spring Boot starter), Python, .NET, Rust, Node and C for devices; device marks over MQTT; a tap that needs only read rights | Built locally |
-| 5. Device kinds, aggregates, registries | Device kinds and channels as configuration, devices behind a gateway, aggregated outputs judged against what their devices sent, a Confluent Schema Registry, one command for every check | Built locally |
-| 6. Clouds, Sparkplug B, scale | AWS IoT Core with Kinesis and Azure IoT Hub with Event Hubs, also run once on each real cloud; Sparkplug B; one tap reading 20,000 Protobuf messages a second per side; mutual TLS; one resolver per payload format | Built locally; the real clouds run once |
-| 7. Hopwake as a service | Sign-in through any OIDC provider, every credential scoped to one project, several projects in one Hopwake, deployed in Azure | Built; on Azure, started when in use |
-| 8. Telling people | Alerts by webhook, Slack, Teams or e-mail; payload samples from every hook so services' fields can be mapped; access by Entra ID or Google Workspace group | Built; live on Azure |
-| 9. Ready to publish | Guides that follow a real reading through every scenario, a README to open-source standards, an install bundle and a Helm chart, alert and mapping follow-ups | In progress |
-| 10. Published, and wider | Publish everything at once; LoRaWAN through a network server, edge gateways that store and forward, readings written by Kafka Connect and Flink sinks; a first outside team | Planned |
+| **Follow every reading** | Each reading followed across every hop by a journey ID each hop works out on its own; across a device's change of name; through gateways; past restarts | [How it works](architecture.md) |
+| **Read-only taps** | MQTT 3.1.1 and 5, Sparkplug B, Kafka (with a Confluent Schema Registry), Amazon Kinesis, Azure Event Hubs and IoT Hub's built-in endpoint; JSON, Protobuf and Avro; mutual TLS; its own health | [Tap](tap.md), [Managed clouds](clouds.md) |
+| **Hooks** | Go, Java with a Spring Boot starter, Python, .NET, Rust, Node; C for devices; services' own OpenTelemetry spans | [Hooks](hooks.md) |
+| **Verdicts** | Per device and channel: ok, stopped at a named hop with the reason, silent, never seen; device kinds and expected cadence; aggregates judged against what their devices sent | [Rules file](rules.md) |
+| **Mappings** | While you watch a device, how each service changes the fields, proposed from its payloads; a confirmed mapping becomes a check | [Rules file](rules.md#route) |
+| **Alerts** | Webhook, Slack, Teams, e-mail; one message per cause, after a grace period; blind taps; wrong values; silences and maintenance windows | [Alerts](alerts.md) |
+| **Sign-in and access** | Any OpenID Connect provider; roles per project, for people, groups and tokens; several projects in one installation | [Sign-in and access](access.md) |
+| **Install** | Docker Compose from published images, or a Helm chart for Kubernetes | [Bundle](../deploy/bundle/README.md), [Chart](../deploy/helm/hopwake/) |
+
+## Tried on
+
+Six reference pipelines, each with a guide captured from a real run: MQTT and Kafka with services in five languages, plant telemetry, a Schema Registry, Sparkplug B, and real AWS IoT Core and Azure IoT Hub. Hopwake has not yet watched a production fleet; if you try it on yours, we would like to hear how it went.
+
+Measured: one tap reads 20,000 Protobuf readings a second on each side, MQTT and Kafka, with nothing missed, on about 1.8 cores.
+
+## Next
+
+| Feature | What it adds |
+| --- | --- |
+| **LoRaWAN** | Readings through gateways and a network server (ChirpStack), including the same reading heard by several gateways |
+| **Edge store-and-forward** | Gateways that buffer while offline and send hours late: late readings told apart from lost ones |
+| **Connector sinks** | Readings written by Kafka Connect and Flink to databases and object storage, where no hook fits |
+| **A first-run walkthrough in the page** | A new project with no data yet walks you to its first journey |
+
+Later: RabbitMQ and NATS taps, Google Cloud Pub/Sub, OPC UA gateways, HTTP and CoAP ingest.

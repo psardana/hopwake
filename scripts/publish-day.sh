@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publish day (ADR 0038): everything goes public at once, after every queued
+# Publish day: everything goes public at once, after every queued
 # change has landed on main. docs/releasing.md is the checklist this follows.
 #
 #   scripts/publish-day.sh check [version]     read-only: is everything ready to publish?

@@ -22,7 +22,7 @@ tokens:                               # machine tokens, kept only as SHA-256
 | `viewer` | Read the journey view and every read API of the project |
 | `watcher` | Also turn payload capture on and off for a device (a watcher is a viewer too) |
 | `tap` | Read the watch list, the capture list and the alias pairs (taps and hooks) |
-| `writer` | Send hop events and spans (the collector and ingest check it; see ADR 0032) |
+| `writer` | Send hop events and spans (the collector and ingest check it) |
 
 - People are named `user:<value>` by the claim the provider names them with
   (`HOPWAKE_OIDC_USER_CLAIM`, by default `email`, which must be verified), or
@@ -108,7 +108,7 @@ file names people by.
 ## Groups
 
 Rather than name every person, an access file can name the groups a company
-already keeps in its directory (ADR 0036). Groups are read once, at sign-in,
+already keeps in its directory. Groups are read once, at sign-in,
 and kept for the session (8 hours): someone removed from a group keeps
 access until they sign in again. Only groups some project names are kept. If
 the directory cannot be asked, or refuses, the person still signs in, with

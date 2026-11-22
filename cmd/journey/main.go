@@ -143,7 +143,7 @@ var schema = []string{
 		at DateTime64(3)
 	) ENGINE = MergeTree
 	ORDER BY (tenant, device, at)`,
-	// Alerts (ADR 0034): every device's stop or recovery that was told, by
+	// Alerts: every device's stop or recovery that was told, by
 	// group, so a restarted service neither repeats nor forgets one.
 	`CREATE TABLE IF NOT EXISTS alerts (
 		tenant LowCardinality(String),
@@ -327,7 +327,7 @@ func main() {
 	keepFlag := flag.String("retention", env("HOPWAKE_RETENTION", "30d"), "how long hop events, counters and tap health are kept, and the longest window the view offers: 30d, 72h, …")
 	rawFlag := flag.String("raw-retention", env("HOPWAKE_RAW_RETENTION", "1d"), "how long the raw spans are kept; only the views that copy them into hop events read them, so a day is enough")
 	projectsPath := flag.String("projects", env("JOURNEY_PROJECTS", ""), "projects file: several projects (tenants) in one service, each with its rules and fleet; without it, one project from -rules and -fleet")
-	accessPath := flag.String("access", env("HOPWAKE_ACCESS", ""), "access file: who may read and watch which project, and the machine tokens (ADR 0032); required")
+	accessPath := flag.String("access", env("HOPWAKE_ACCESS", ""), "access file: who may read and watch which project, and the machine tokens; required")
 	payloadFlag := flag.String("payload-retention", env("HOPWAKE_PAYLOAD_RETENTION", "24h"), "how long payloads captured in watch mode are kept")
 	flag.Parse()
 	keep, err := parseRetention(*keepFlag)
@@ -1875,7 +1875,7 @@ func unroutedTypes(rules *journey.Config, typed map[string]map[string]map[string
 }
 
 // projectMux serves one project's view and API, each route needing its role
-// in that project (ADR 0032).
+// in that project.
 func projectMux(s *server, g *guard, static http.Handler) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /", g.page(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

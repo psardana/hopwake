@@ -44,7 +44,7 @@ type aliasVector struct {
 	Formatted string `json:"formatted"`
 }
 
-// redactVector is one payload sample (ADR 0035): Want is the payload as a
+// redactVector is one payload sample: Want is the payload as a
 // hook sends it for a watched device, or null when it sends none. Hooks
 // compare Want as JSON, not as text: key order and escaping may differ.
 type redactVector struct {

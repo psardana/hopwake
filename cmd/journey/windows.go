@@ -34,7 +34,7 @@ type windowRecord struct {
 	// began partway through it, so it is not judged short.
 	First bool `json:"first,omitempty"`
 	// Short: built from less than 90% of the readings its device should have
-	// sent (ADR 0029).
+	// sent.
 	Short bool `json:"short,omitempty"`
 }
 

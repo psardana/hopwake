@@ -1,4 +1,4 @@
-# The two projects of the Azure deployment (ADR 0033), served by one journey
+# The two projects of the Azure deployment, served by one journey
 # service under /p/azure/ and /p/mqtt-kafka/. Paths are relative to this
 # file inside the journey image (deploy/azure/journey.Dockerfile).
 projects:

@@ -1,4 +1,4 @@
-# The journey service for the Azure deployment (ADR 0033), with both projects'
+# The journey service for the Azure deployment, with both projects'
 # rules, fleets, protos and profiles inside. Container Apps runs linux/amd64;
 # Go cross-compiles, so this builds quickly on any machine:
 #   docker buildx build --platform linux/amd64 -f deploy/azure/journey.Dockerfile .

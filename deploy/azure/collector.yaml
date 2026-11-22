@@ -1,4 +1,4 @@
-# The collector on the Azure VM (ADR 0033): one OTLP receiver per project,
+# The collector on the Azure VM: one OTLP receiver per project,
 # each taking only that project's tokens, and a pipeline that sets
 # hopwake.tenant to the project, so a token cannot write into the other one.
 # Tokens and the ClickHouse password come from the environment (.env on the

@@ -1,4 +1,4 @@
-//! Payload samples (ADR 0035): the capture list a hook follows, and how a
+//! Payload samples: the capture list a hook follows, and how a
 //! payload of a watched device is prepared before it is sent.
 
 use std::collections::HashMap;

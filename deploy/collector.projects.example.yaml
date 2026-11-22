@@ -1,4 +1,4 @@
-# The collector for several projects in one deployment (ADR 0032): one OTLP
+# The collector for several projects in one deployment: one OTLP
 # receiver per project, each with its own tokens, and a pipeline that sets
 # hopwake.tenant to that project, so a token cannot write events that claim
 # another project. Tokens come from the environment, never from this file.

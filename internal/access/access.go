@@ -1,4 +1,4 @@
-// Package access says who may do what in which project (ADR 0032). It reads
+// Package access says who may do what in which project. It reads
 // the access file: per project, which people (by the user claim of their
 // OIDC sign-in, usually a verified e-mail) and groups are viewers or
 // watchers, and which machine tokens hold which roles. Nothing is allowed
@@ -211,7 +211,7 @@ func (p Principal) matches(entries []string) bool {
 }
 
 // NamesGroup reports whether any project names the group, so sign-in keeps
-// only the groups that can matter (ADR 0036).
+// only the groups that can matter.
 func (f *File) NamesGroup(group string) bool {
 	for _, p := range f.Projects {
 		for _, e := range append(append([]string{}, p.Viewers...), p.Watchers...) {

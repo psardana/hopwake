@@ -67,7 +67,7 @@ services:
   # IoT Hub's built-in endpoint (messages/events): every device message, with
   # the same system properties, in an event hub read over AMQP. Here a second
   # route stand-in writes to the emulator's messages-events hub; in Azure the
-  # hub's own built-in endpoint holds them, at no extra cost (ADR 0031).
+  # hub's own built-in endpoint holds them, at no extra cost.
   iothub-builtin:
     <<: *go
     build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: hubroute}}

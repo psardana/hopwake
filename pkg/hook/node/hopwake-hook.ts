@@ -563,7 +563,7 @@ function readCapture(body: unknown): { redact: string[]; until: Map<string, numb
 }
 
 // The hook's token (HOPWAKE_TOKEN), when set: the writer and tap roles for
-// its project (ADR 0032).
+// its project.
 function authHeader(): Record<string, string> {
   const token = process.env.HOPWAKE_TOKEN;
   return token ? { authorization: `Bearer ${token}` } : {};
