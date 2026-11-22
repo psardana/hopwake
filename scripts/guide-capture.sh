@@ -10,6 +10,9 @@
 # Needs Docker, Go and uv (for the screenshots; set CHROME to a Chromium
 # binary if Playwright's own is not installed). Takes about 12 minutes.
 set -euo pipefail
+# The whole script is one block, so bash reads it all before running any of
+# it, and an edit to this file during a run cannot break that run.
+{
 cd "$(dirname "$0")/.."
 # One block, read whole before it runs, so editing this file mid-run cannot
 # change what a running capture does.
@@ -272,8 +275,68 @@ case $scenario in
     note="the HTTP and CoAP scenario on one machine"
     alerts="" also="" precision=0s
     stop() { docker compose -f deploy/compose.yaml down -v; docker compose -f "$compose" down -v; } ;;
+  plants)
+    compose=reference/plants/compose.yaml
+    # 120 s in, plant P-07's link is cut, and three sensors of P-03 go quiet.
+    HOPWAKE_OTLP_ENDPOINT=http://collector:4318 HOPWAKE_API=http://journey:8090 FAULT_AFTER=120s \
+      docker compose -f "$compose" up -d --build
+    HOPWAKE_RULES=../reference/plants/rules.yaml HOPWAKE_FLEET=../reference/plants/fleet.txt \
+    HOPWAKE_NETWORK=hopwake-plants_default docker compose -f deploy/compose.yaml up -d --build
+    started=$SECONDS
+    device=dev-0001 stopped=dev-0241
+    wait_for "Hopwake" curl -sf -o /dev/null -H "Authorization: Bearer $token" "$api/api/fleet"
+    curl -s -o /dev/null -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+      -d '{"minutes":120,"note":"guide capture"}' "$api/api/devices/dev-0002/watch"
+    past_faults 170
+    wait_for "the planted faults" sh -c "[ \"\$(\"$0\" --state dev-0241)\" = silent ] && [ \"\$(\"$0\" --state dev-0081)\" = silent ]"
+    export RECEIVED_NET=hopwake-plants_default
+    wait_for "the plant's alert" sh -c "\"$0\" --received | grep -q 'plant:P-07'"
+    sleep 30
+    "$0" --received >/tmp/guide-alerts.json
+    note="the plants scenario on one machine"
+    alerts=/tmp/guide-alerts.json also="" precision=0s
+    stop() { docker compose -f deploy/compose.yaml down -v; docker compose -f "$compose" down -v; } ;;
+  stores)
+    compose=reference/stores/compose.yaml
+    # EXPLORER_URL: the emulator on another (x86-64) machine, instead of here.
+    [ -n "${EXPLORER_URL:-}" ] && export EXPLORER_HERE=0
+    # 120 s in, Data Explorer's ingestion leaves dev-05 out, the warehouse's dev-06.
+    ACCEPT_EULA=Y HOPWAKE_OTLP_ENDPOINT=http://collector:4318 HOPWAKE_API=http://journey:8090 FAULT_AFTER=120s \
+      docker compose -f "$compose" up -d --build
+    HOPWAKE_RULES=../reference/stores/rules.yaml HOPWAKE_FLEET=../reference/stores/fleet.txt \
+    HOPWAKE_STORE_POSTGRES=postgres://hopwake_read:hopwake-read@warehouse-db:5432/warehouse \
+    HOPWAKE_STORE_ADX="Data Source=${EXPLORER_URL:-http://explorer:8080}" \
+    HOPWAKE_NETWORK=hopwake-stores_default docker compose -f deploy/compose.yaml up -d --build
+    started=$SECONDS
+    device=dev-01 stopped=dev-05
+    wait_for "Hopwake" curl -sf -o /dev/null -H "Authorization: Bearer $token" "$api/api/fleet"
+    curl -s -o /dev/null -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+      -d '{"minutes":120,"note":"guide capture"}' "$api/api/devices/dev-02/watch"
+    past_faults 200
+    wait_for "the planted faults" sh -c "[ \"\$(\"$0\" --state dev-05)\" = stopped ] && [ \"\$(\"$0\" --state dev-06)\" = stopped ]"
+    sleep 30
+    note="the stores scenario on one machine, Data Explorer on Microsoft's emulator"
+    alerts="" also="" precision=0s
+    stop() { docker compose -f deploy/compose.yaml down -v; ACCEPT_EULA=Y docker compose -f "$compose" down -v; } ;;
+  opcua)
+    compose=reference/opcua/compose.yaml
+    # 120 s in, plc-2/SlowUInt3 falls out of the gateway, and plc-1/SlowUInt5 is forwarded as text.
+    FAULT_AFTER=120s docker compose -f "$compose" up -d --build
+    HOPWAKE_RULES=../reference/opcua/rules.yaml HOPWAKE_FLEET=../reference/opcua/fleet.txt HOPWAKE_OPCUA_PASSWORD=hopwake-tap \
+    HOPWAKE_NETWORK=hopwake-opcua_default docker compose -f deploy/compose.yaml up -d --build
+    started=$SECONDS
+    device=plc-1/SlowUInt1 stopped=plc-2/SlowUInt3
+    wait_for "Hopwake" curl -sf -o /dev/null -H "Authorization: Bearer $token" "$api/api/fleet"
+    curl -s -o /dev/null -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+      -d '{"minutes":120,"note":"guide capture"}' "$api/api/devices/plc-1%2FSlowUInt2/watch"
+    past_faults 170
+    wait_for "the planted faults" sh -c "[ \"\$(\"$0\" --state plc-2/SlowUInt3)\" = stopped ] && [ \"\$(\"$0\" --state plc-1/SlowUInt5)\" = stopped ]"
+    sleep 30
+    note="the OPC UA scenario on one machine"
+    alerts="" also="" precision=0s
+    stop() { docker compose -f deploy/compose.yaml down -v; docker compose -f "$compose" down -v; } ;;
   --state) fleet_state "$2"; exit 0 ;;
-  --received) docker run --rm --network hopwake-mqtt-kafka_default curlimages/curl:8.11.1 -s webhook-sink:8099/received; exit 0 ;;
+  --received) docker run --rm --network "${RECEIVED_NET:-hopwake-mqtt-kafka_default}" curlimages/curl:8.11.1 -s webhook-sink:8099/received; exit 0 ;;
   *) echo "no capture recipe for $scenario yet" >&2; exit 2 ;;
 esac
 
@@ -286,5 +349,7 @@ uv run --quiet scripts/guide-screens.py "$scenario" device="$device" stopped="$s
 go run ./cmd/guidedoc render -scenario "$scenario"
 [ -n "${KEEP:-}" ] || stop
 echo "done: review git diff docs/guides"
+exit
+}
 exit
 }

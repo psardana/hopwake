@@ -19,11 +19,18 @@ RATES=${RATES:-1000 5000 10000}
 ch() { docker exec hopwake-clickhouse-1 clickhouse-client -q "$1"; }
 rows() { ch "SELECT sum(rows) FROM system.parts WHERE active AND database = 'hopwake' AND table = '$1'"; }
 
+# It removes Hopwake's stack and its data before it starts: refuse while one
+# is running that it did not start, unless REPLACE=1.
+if [ -z "${REPLACE:-}" ] && [ -n "$(docker compose -f deploy/compose.yaml ps -q 2>/dev/null)" ]; then
+  echo "Hopwake is running here already; this would remove it and its data. Stop it (scripts/try.sh stop), or run with REPLACE=1." >&2
+  exit 1
+fi
 echo "Starting the broker, the cluster and Hopwake"
 "${HOP[@]}" down -v >/dev/null 2>&1
 DEVICES=100 INTERVAL=2s "${QA[@]}" up -d --build --wait mosquitto kafka kafka-setup bridge devices >/dev/null 2>&1 || true
-"${HOP[@]}" up -d --build collector clickhouse journey tap >/dev/null 2>&1
-until curl -sf -H 'Authorization: Bearer hopwake-dev-checks' localhost:8090/api/fleet >/dev/null; do sleep 2; done
+"${HOP[@]}" up -d --build dex collector clickhouse journey tap >/dev/null 2>&1
+for i in $(seq 1 150); do curl -sf -H 'Authorization: Bearer hopwake-dev-checks' localhost:8090/api/fleet >/dev/null && break; sleep 2; done
+curl -sf -o /dev/null -H 'Authorization: Bearer hopwake-dev-checks' localhost:8090/api/fleet || { echo "Hopwake did not start:" >&2; docker logs --tail 5 hopwake-journey-1 >&2; exit 1; }
 
 out=()
 for rate in $RATES; do

@@ -1,0 +1,27 @@
+# Hopwake rules for the fleet-scale test (scripts/scale-test.sh): sensors over
+# MQTT, each plant a group, one hop. What grows here is the number of
+# distinct devices, not the number of readings.
+tenant: scale
+# Each sensor reads every five minutes, so it is silent only after 15.
+profiles: [profiles/sensor.yaml]
+devices:
+  - {match: "*", profile: sensor}
+groups:
+  - name: plant
+    from_topic: plant/{group}/+/telemetry
+sources:
+  - name: readings from the sensors
+    kind: mqtt
+    match: plant/+/+/telemetry
+    device_from_topic: plant/+/{device}/telemetry
+    seq_field: seq
+  - name: a store, on demand (none runs in this test; a route needs two hops)
+    kind: hook
+    match: store.stored
+route:
+  - hop: mqtt:plant/+/+/telemetry
+    label: Sensors
+  - hop: hook:store.stored
+    label: Store
+    via: store
+    optional: true

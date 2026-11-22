@@ -17,7 +17,7 @@ Each source is something a tap reads, or a hop a service marks itself. A source'
 | Field | Meaning |
 | --- | --- |
 | `name` | For people |
-| `kind` | `mqtt`, `kafka`, `kinesis`, `eventhub`, `rabbitmq`, `nats`, `jetstream`, `pubsub`, `hook`, `device` or `group` |
+| `kind` | `mqtt`, `kafka`, `kinesis`, `eventhub`, `rabbitmq`, `nats`, `jetstream`, `pubsub`, `store`, `opcua`, `hook`, `device` or `group` |
 | `match` | MQTT topic filter (`+`, `#`), Kafka topic, Kinesis stream name, RabbitMQ exchange, NATS subject (`*`, `>`), JetStream stream name, Pub/Sub topic ID, a hook's or device hop's name, or a consumer group's ID |
 | `topic` | Device sources: the MQTT topic filter the device marks arrive on. Group sources: the Kafka topic the group reads |
 | `device_from_topic` | MQTT and device sources: the topic with `{device}` in place of the device level |
@@ -31,7 +31,7 @@ Each source is something a tap reads, or a hop a service marks itself. A source'
 | `time_field` | No sequence number: the field holding the reading's own time; a comma-separated list is tried in order |
 | `format` | `json` (default), `protobuf`, `sparkplug` or `lorawan` (see below), or `registry`: records in a schema registry's wire format (a zero byte and the schema's ID before the payload), Avro, Protobuf or JSON Schema |
 | `registry` | Registry only: `url`, and `user` and `password_env` (the environment variable holding the password) for a registry that needs them. The tap reads each schema once, by ID, with read-only access; the record's type is the Avro record's or Protobuf message's full name |
-| `type_from` | JSON only: the Kafka header or MQTT 5 user property naming each message's type, for routes by type |
+| `type_from` | JSON only: the Kafka header or MQTT 5 user property naming each message's type, for routes by type. Without it a reading's type is empty, and a hook marking the same reading passes an empty type, so both work out one journey ID |
 | `proto` | Protobuf only: `path` (a directory of `.proto` files, relative to the rules file) and either `type_from` (the header or user property naming each message's type) or `type` (one fixed type) |
 | `as_type` | The message type to count readings as, where this hop no longer carries the original one |
 | `device_alias` | The device found above is an alias of this kind, such as `assetId`; see [Readings that change identity](#readings-that-change-identity) |
@@ -387,6 +387,7 @@ route:
 | `label` | The hop's name in the journey view, in plain words ("Measurements topic"); the hop name is shown beneath it. Optional: without one the view shortens the hop name |
 | `optional` | At the end of a route: happens only on demand (serving a reading to someone who asks); shown when it happens, never a reason for a stop. At the start: a hop only some devices report, such as their own marks; a device that reports it is judged from it. Optional hops come first or last, around at least one required hop. |
 | `holds` | How long readings may wait at this hop before they go on, such as `30m` at an edge gateway that keeps readings while it cannot send. See below |
+| `takes` | How much longer than usual readings may take to reach this hop, such as `1m` at a store that takes them in in batches. Readings on the route are judged that much later. A hop a store source reads already allows for its `every` and `lag` |
 
 A step may also be written as just the hop name.
 
@@ -442,7 +443,7 @@ devices:
 profile: gateway
 role: gateway             # device (default), gateway or child
 silent_after: 1m          # the least a channel may stay quiet
-channels:                 # named after routes; their message types are the routes'
+channels:                 # named after routes; a single route: is the channel all
   measurements: {every: 5s}
   status: {on_change: true, heartbeat: 30s}
   meter: {every: 10s, optional: true}
@@ -501,6 +502,85 @@ redact: [owner.email, readings.gps]
 ```
 
 Dotted field paths a tap blanks out before it sends a watched device's payload anywhere.
+
+## Groups
+
+`groups:` names where a reading says which group its device belongs to, such as its plant, site or building. A group is a label beside the device, never part of the journey ID. The fleet page then shows the fleet by group, and a group whose devices fail together gets one verdict and one alert, instead of hundreds of device names.
+
+```yaml
+groups:
+  - name: plant
+    from_topic: plants/{group}/sensors/+/telemetry   # or field: plant_id
+    alert_when: {share: 0.8, min_devices: 20, within: 5m}
+```
+
+- `from_topic` is written like the source's topic, `{group}` once (NATS subjects with dots); `field` reads a field of a JSON payload. Set exactly one.
+- A device keeps the group it was last seen in. The tap reads the group from each reading it records, and the journey service keeps the latest per device.
+- The fleet file can say it too, after each device: `dev-0001 plant=P-0142 line=L2`. A device the file groups stays in that group whatever its readings say, and a device that never reported counts in its group as never seen. A group only the fleet file names needs no entry here; it is judged with the default `alert_when`.
+- A group fails together when at least `share` of its devices (default 0.8), and at least `min_devices` of them (default 20), stopped at the same place or went silent, all starting within `within` of each other (default 5m). That group gets one verdict, "plant P-0142 is silent: 846 of its 850 devices since 03:10:00 UTC", and its devices one alert. Devices of the group that fail on their own are told as before.
+- A silence can name a group: `plant:P-0142`, or `plant:P-01*` ([alerts.md](alerts.md)).
+- `reference/plants` runs twelve plants of 40 sensors; [the plants guide](guides/plants.md) cuts one plant's link.
+
+## Store sources
+
+Some stores take readings by themselves, with no code of the team's in between: Azure Data Explorer pulling from Event Hubs through its own data connection, or a database's own ingestion. A `store` source asks such a store, read-only, which readings arrived:
+
+```yaml
+  - name: rows Data Explorer ingested
+    kind: store
+    match: explorer                       # the hop: store:explorer
+    store:
+      driver: adx                         # postgres, sqlserver or adx
+      dsn_env: HOPWAKE_STORE_ADX          # the variable holding a read-only connection string
+      database: Telemetry                 # adx only
+      query: Readings | where ingestion_time() > {from} and ingestion_time() <= {to} | project device, seq, at = ingestion_time()
+      every: 30s                          # how often to ask (default 30s)
+      lag: 30s                            # ask for windows that ended this long ago (default 30s)
+    device_field: device
+    seq_field: seq
+```
+
+- The query takes one window of arrival time: `{from}` and `{to}` are its ends, as the store's own parameters. It returns one row per reading, with the columns `device_field` and `seq_field` (or `time_field`) name, and optionally `at`, when the row arrived, which times the hop.
+- Ask by arrival time, not by the reading's own time, so late readings are found: `ingestion_time()` in Data Explorer, a column the database stamps in Postgres or SQL Server.
+- `lag` leaves rows still being written to the next window; a window the store does not answer is asked again with the next.
+- The tap sees a row up to `every` + `lag` after it arrived, so a route through the store is judged that much later; a store that takes readings in in batches, such as Data Explorer's data connections (minutes by default), needs `takes` on its step as well ([route steps](#route)).
+- Connection strings: Postgres and SQL Server take their usual URL; Data Explorer takes a Kusto connection string. With no credentials in it, the tap signs in the usual Azure way (its workload's identity or `az` login); `Data Source=http://…` (the local emulator) takes no sign-in.
+- `reference/stores` runs a warehouse on Postgres and Data Explorer on Microsoft's emulator; [the stores guide](guides/stores.md) follows one reading into both.
+
+## OPC UA sources
+
+An `opcua` source reads controllers' OPC UA servers directly, read-only: one session per server, a subscription with a monitored item per node. Each change of a node's value is a reading, `{"device": "<server>/<node>", "value": …, "source_time": …}`, read with the usual fields:
+
+```yaml
+  - name: what the controllers hold
+    kind: opcua
+    match: controllers                      # the hop: opcua:controllers
+    opcua:
+      servers:
+        - {name: plc-1, endpoint: "opc.tcp://plc-1:4840"}
+      nodes: ["ns=3;s=SlowUInt1", "ns=3;s=SlowUInt2"]
+      user: hopwake-tap                     # empty: anonymous
+      password_env: HOPWAKE_OPCUA_PASSWORD
+      interval: 1s                          # how often the server samples each node
+      security: sign_and_encrypt            # none (default), sign or sign_and_encrypt
+      policy: Basic256Sha256                # the default; or Aes128_Sha256_RsaOaep, Aes256_Sha256_RsaPss
+    device_field: device
+    seq_field: value                        # a counter; or time_field: source_time
+```
+
+- The tap browses, reads and subscribes; it never writes or calls methods. Give it a user with those rights only ([tap](tap.md)).
+- A node's name in the device is the last part of its ID: `ns=3;s=SlowUInt1` → `SlowUInt1`.
+- A gateway that forwards the same values over MQTT or Kafka is then followed hop by hop when it forwards the same fields.
+- With `security: sign` or `sign_and_encrypt`, the tap shows each server its application certificate, `urn:hopwake:tap`, from `TAP_OPCUA_CERT` and `TAP_OPCUA_KEY` ([tap](tap.md)); the server's admin trusts it once. Without them the tap makes a certificate for each run, which a server must trust again after every restart: for trying things out. The user's password is then sent encrypted.
+- Make a certificate to keep with OpenSSL (RSA 2048, the application URI as a subject alternative name):
+
+  ```bash
+  openssl req -x509 -newkey rsa:2048 -nodes -days 730 -keyout tap-key.pem -out tap-cert.pem \
+    -subj "/O=Hopwake/CN=Hopwake tap" -addext "subjectAltName=URI:urn:hopwake:tap" \
+    -addext "keyUsage=digitalSignature,nonRepudiation,keyEncipherment,dataEncipherment" \
+    -addext "extendedKeyUsage=clientAuth,serverAuth"
+  ```
+- `reference/opcua` runs two simulated controllers and a gateway; [the OPC UA guide](guides/opcua.md) follows one value through it.
 
 ## Alerts
 

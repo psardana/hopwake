@@ -41,7 +41,8 @@ type alerter struct {
 type alertStop struct {
 	group  string // channel, state, the last hop reached and the service after it
 	device string
-	g      alert.Group // the group's details, without devices
+	g      alert.Group       // the group's details, without devices
+	groups map[string]string // the device's groups (rules: groups), for silences
 }
 
 func startAlerter(ctx context.Context, s *server, base string, getenv func(string) string) error {
@@ -70,7 +71,7 @@ func (a *alerter) run(ctx context.Context) {
 			return
 		case <-t.C:
 		}
-		view, err := a.s.fleetView(ctx, alertWindow)
+		view, err := a.s.fleetView(ctx, alertWindow, false)
 		if err != nil {
 			log.Printf("alerts: judging the fleet: %v", err)
 			continue
@@ -93,6 +94,14 @@ func (a *alerter) run(ctx context.Context) {
 // or the device's own when it has no channels. A device behind a silent
 // gateway is told with its gateway, not on its own.
 func stopsOf(fd fleetDevice) []alertStop {
+	out := stopsOfDevice(fd)
+	for i := range out {
+		out[i].groups = fd.Groups
+	}
+	return out
+}
+
+func stopsOfDevice(fd fleetDevice) []alertStop {
 	if fd.BehindSilent {
 		return nil
 	}
@@ -113,6 +122,9 @@ func stopsOf(fd fleetDevice) []alertStop {
 	// per channel.
 	if fd.State == verdict.Silent {
 		g := alert.Group{State: string(verdict.Silent)}
+		if fd.GroupEvent != "" {
+			g.Group, g.GroupSize = fd.GroupEvent, fd.GroupSize
+		}
 		return append(out, alertStop{group: groupKey(g), device: fd.Device, g: g})
 	}
 	type state struct {
@@ -150,6 +162,10 @@ func stopsOf(fd fleetDevice) []alertStop {
 			after, at = "", ""
 		}
 		g := alert.Group{Channel: st.route, State: string(st.st), StopsAt: after, Service: at, Reason: st.reason}
+		if fd.GroupEvent != "" && st.st == fd.State && st.after == fd.StoppedAfter && st.at == fd.StoppedAt {
+			// Most of its group fails here together: one message for the group.
+			g.Group, g.GroupSize = fd.GroupEvent, fd.GroupSize
+		}
 		out = append(out, alertStop{group: groupKey(g), device: fd.Device, g: g})
 	}
 	return out
@@ -186,7 +202,7 @@ func blindAsDevices(bs []*verdict.Blind, now time.Time) []fleetDevice {
 // stop and why. Two devices stopping at one place for different reasons are
 // two messages.
 func groupKey(g alert.Group) string {
-	return strings.Join([]string{g.Channel, g.State, g.StopsAt, g.Service, g.Reason}, "|")
+	return strings.Join([]string{g.Channel, g.State, g.StopsAt, g.Service, g.Reason, g.Group}, "|")
 }
 
 // told is one message and the stops it tells, each kept by its own channel.
@@ -199,7 +215,7 @@ type told struct {
 // why, whatever the channel. A device stopping at one place on several
 // channels is one message naming them all (HW-110).
 func messageKey(g alert.Group) string {
-	return strings.Join([]string{g.State, g.StopsAt, g.Service, g.Reason}, "|")
+	return strings.Join([]string{g.State, g.StopsAt, g.Service, g.Reason, g.Group}, "|")
 }
 
 // round compares this round's stops with what was told and returns the
@@ -306,7 +322,7 @@ func (a *alerter) held(st alertStop, now time.Time) bool {
 		if device == blindTap {
 			device = "tap"
 		}
-		if sl.holds(device, st.g.Channel, now) {
+		if sl.holds(device, st.groups, st.g.Channel, now) {
 			return true
 		}
 	}

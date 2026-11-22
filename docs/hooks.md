@@ -255,7 +255,10 @@ sent; they are ignored for hooks.
 
 - **Never in the way.** A mark returns at once. Marks wait in a bounded
   queue of at least 10,000 and are sent in batches at least once a second.
-  When the queue is full, new marks are dropped. A send that fails or takes
+  When the queue is full, new marks are dropped; a service that marks many
+  readings at once, such as a job that checks a store every minute, needs a
+  queue larger than one batch (in Java, `HookConfig.queueSize`, 50,000 by
+  default). A send that fails or takes
   longer than 3 seconds is given up on. Nothing a hook does throws into the
   service, apart from a missing tenant or hop when the hook is made.
 - **Served once.** A `serve` mark is sent only the first time for a journey

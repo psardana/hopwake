@@ -256,7 +256,7 @@ func TestASilenceHoldsAStopUntilItEnds(t *testing.T) {
 		{silence{Devices: "*", Until: t0.Add(time.Hour)}, "tap", "", t0, true},
 		{silence{Devices: "plant/edge-2/*", Until: t0.Add(time.Hour)}, "plant/edge-2/pump-3", "", t0, true},
 	} {
-		if got := c.sl.holds(c.dev, c.ch, c.at); got != c.want {
+		if got := c.sl.holds(c.dev, nil, c.ch, c.at); got != c.want {
 			t.Errorf("%+v holds %s %q at %s = %v", c.sl, c.dev, c.ch, c.at, got)
 		}
 	}

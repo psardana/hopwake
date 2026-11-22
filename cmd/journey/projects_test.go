@@ -148,3 +148,29 @@ func TestShippedExampleRulesLoadAsAProject(t *testing.T) {
 		t.Errorf("chart defaults: %v", err)
 	}
 }
+
+// The fleet file can give devices their groups; a group only it names is
+// judged like one the rules name.
+func TestFleetFileGivesGroups(t *testing.T) {
+	dir := t.TempDir()
+	f := filepath.Join(dir, "fleet.txt")
+	if err := os.WriteFile(f, []byte("dev-01 site=S-1\ndev-02 site=S-1\ndev-03\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p, err := (projectSpec{Rules: "../../deploy/bundle/config/rules.yaml", Fleet: f}).load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.expected) != 3 || p.groups["site"]["dev-02"] != "S-1" {
+		t.Fatalf("%v %v", p.expected, p.groups)
+	}
+	if g := p.rules.Groups[len(p.rules.Groups)-1]; g.Name != "site" || g.When().MinDevices != 20 {
+		t.Fatalf("groups: %+v", p.rules.Groups)
+	}
+	s := &server{fleetGroups: p.groups}
+	sg := newSightings()
+	sg.setGroup("site", sg.dev("dev-01"), "S-9")
+	if s.groupOf(sg, "site", "dev-01") != "S-1" || s.groupOf(sg, "site", "dev-03") != "" {
+		t.Fatal("the fleet file's group stands over the one seen")
+	}
+}

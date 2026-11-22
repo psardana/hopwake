@@ -23,11 +23,11 @@ Hopwake sits beside that pipeline and follows **each device's readings across ev
 
 | | Today | Next ([features and status](docs/roadmap.md)) |
 | --- | --- | --- |
-| **Devices** | MQTT 3.1.1 and 5, Sparkplug B edge nodes, LoRaWAN sensors through gateways and a network server (ChirpStack), devices behind a gateway, edge gateways that store and forward, devices that mark their own sends (C hook) | OPC UA gateways |
+| **Devices** | MQTT 3.1.1 and 5, Sparkplug B edge nodes, LoRaWAN sensors through gateways and a network server (ChirpStack), controllers over OPC UA, devices behind a gateway, edge gateways that store and forward, devices that mark their own sends (C hook); devices grouped by plant or site | |
 | **Brokers and ingest** | Any MQTT broker, AWS IoT Core, Azure IoT Hub, HTTP and CoAP ingest services (with a hook) | |
 | **Streams** | Kafka, with or without a Confluent Schema Registry; RabbitMQ; NATS and JetStream; Google Cloud Pub/Sub; Amazon Kinesis; Azure Event Hubs | |
 | **Payloads** | JSON, Protobuf, Avro, Sparkplug B | |
-| **Services** | Hooks in Go, Java (with a Spring Boot starter), Python, .NET, Rust and Node; services' own OpenTelemetry spans; sinks with no place for a hook, such as Kafka Connect and Flink, by their consumer groups | |
+| **Services and stores** | Hooks in Go, Java (with a Spring Boot starter), Python, .NET, Rust and Node; services' own OpenTelemetry spans; sinks with no place for a hook, such as Kafka Connect and Flink, by their consumer groups; stores that take readings by themselves, such as Azure Data Explorer, Postgres and SQL Server, asked read-only | |
 | **Runs on** | Docker Compose, Kubernetes (Helm), Azure; tried on real AWS and Azure pipelines | |
 
 <picture>
@@ -65,6 +65,9 @@ scripts/try.sh mqtt-kafka
 | `nats` | NATS subjects, a queue group, a JetStream stream, a store that refuses with a reason | JSON | ~2 GB |
 | `pubsub` | Google Cloud Pub/Sub on Google's emulator, a filtered subscription, a dead-letter topic | JSON | ~2 GB |
 | `http-coap` | Devices posting over HTTP and CoAP to an ingest service that marks each reading | JSON | ~2 GB |
+| `plants` | Twelve plants of 40 sensors; one plant's link is cut and gets one alert | JSON | ~2 GB |
+| `stores` | A warehouse and Azure Data Explorer (Microsoft's emulator, `ACCEPT_EULA=Y`) that take readings by themselves | JSON | ~4 GB |
+| `opcua` | Two OPC UA controllers (Microsoft's OPC PLC) behind a gateway to MQTT | OPC UA, JSON | ~2 GB |
 | `aws` | Shaped like AWS IoT Core into Kinesis (kinesis-mock), a function | JSON | ~2 GB |
 | `azure` | Shaped like Azure IoT Hub into Event Hubs (Microsoft's emulator, `ACCEPT_EULA=Y`) | JSON | ~3 GB |
 
@@ -95,17 +98,20 @@ Pick the guide closest to your pipeline. Each runs a scenario on your machine, o
 | [NATS](docs/guides/nats.md) | NATS core subjects, a queue group, a JetStream stream, a store, a readings API and a dashboard | your machine |
 | [Google Cloud Pub/Sub](docs/guides/pubsub.md) | Pub/Sub topics, a filtered subscription, a dead-letter topic, a store, a readings API and a dashboard | your machine, on Google's emulator |
 | [HTTP and CoAP ingest](docs/guides/http-coap.md) | Devices posting over HTTP and CoAP, an ingest service, MQTT, a store, a readings API and a dashboard | your machine |
+| [Plants](docs/guides/plants.md) | Twelve plants of sensors over MQTT, a store; a plant that fails as a whole | your machine |
+| [Stores that take readings by themselves](docs/guides/stores.md) | Sensors, a warehouse on Postgres and Azure Data Explorer, each ingesting by itself | your machine, on Microsoft's emulator |
+| [OPC UA](docs/guides/opcua.md) | Controllers over OPC UA, a gateway to MQTT | your machine |
 | [AWS IoT Core](docs/guides/aws.md) | IoT Core, a rule into Kinesis, a function, a readings API and a dashboard | real AWS, a few cents |
 | [Azure IoT Hub](docs/guides/azure.md) | IoT Hub's built-in endpoint, a route into Event Hubs, a function, a readings API and a dashboard | real Azure, about a dollar |
 
-Coming next ([features and status](docs/roadmap.md)): OPC UA gateways, with a guide of its own.
+What comes next is in [features and status](docs/roadmap.md).
 
 ## Documentation
 
 | | |
 | --- | --- |
 | **Learn** | [Walkthrough](docs/walkthrough.md): from first look to your own pipeline · [Guides](docs/guides/README.md): one scenario each, hop by hop |
-| **Do** | [Install it](deploy/bundle/README.md) · [Describe a pipeline](docs/rules.md) · [Run a tap](docs/tap.md) · [Add a hook](docs/hooks.md) · [Set up alerts](docs/alerts.md) · [Sign-in and access](docs/access.md) · [Managed clouds](docs/clouds.md) |
+| **Do** | [Install it](deploy/bundle/README.md) · [Describe a pipeline](docs/rules.md) · [Run a tap](docs/tap.md) · [Add a hook](docs/hooks.md) · [Set up alerts](docs/alerts.md) · [Sign-in and access](docs/access.md) · [Managed clouds](docs/clouds.md) · [Size it for a large fleet](docs/sizing.md) |
 | **Look up** | [Rules file](docs/rules.md) · [Hook contract](docs/hooks.md) · [Hop events](docs/hop-event.md) · [HTTP API](docs/api.md) |
 | **Understand** | [How it works](docs/architecture.md) · [Compared with plain OpenTelemetry](docs/baseline-opentelemetry.md) · [Features and status](docs/roadmap.md) |
 

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -89,5 +90,23 @@ func TestGroupAheadOfTheTapWaitsForIt(t *testing.T) {
 	g.remember("readings", 0, readRecord{offset: 2, jid: "c"})
 	if got, missed := g.advance([]committed{{"flink-minute", "readings", 0, 3}}); len(got) != 1 || got[0].jid != "c" || len(missed) != 0 {
 		t.Fatalf("%+v %v: offset 2 reaches the hop once the tap has read it", got, missed)
+	}
+}
+
+func TestGroupTrimsAcrossCompactions(t *testing.T) {
+	// keep 10: after 100 records only 90..99 are kept, whatever compactions
+	// happened on the way; a group that commits past what was let go counts
+	// those as the tap's misses, and still reaches the kept ones.
+	g := newGroupFollower(map[string][]string{"sink": {"readings"}}, 10)
+	g.advance([]committed{{"sink", "readings", 0, 85}})
+	for off := int64(0); off < 100; off++ {
+		g.remember("readings", 0, readRecord{offset: off, jid: fmt.Sprint(off)})
+	}
+	got, missed := g.advance([]committed{{"sink", "readings", 0, 95}})
+	if missed["group:sink"] != 5 || len(got) != 5 || got[0].offset != 90 || got[4].offset != 94 {
+		t.Fatalf("missed %v, reached %v", missed, got)
+	}
+	if got, _ := g.advance([]committed{{"sink", "readings", 0, 100}}); len(got) != 5 || got[0].offset != 95 {
+		t.Fatalf("reached %v", got)
 	}
 }

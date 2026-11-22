@@ -55,6 +55,7 @@ type Capture struct {
 	Mappings   []Mapping       `json:"mappings"`
 	Alerts     []Alert         `json:"alerts,omitempty"`
 	Aggregates []Aggregate     `json:"aggregates,omitempty"` // outputs the device's readings went into
+	Groups     []GroupVerdict  `json:"groups,omitempty"`     // groups whose devices failed together
 }
 
 // Aggregate is one output a job made from many readings.
@@ -94,6 +95,20 @@ type Verdict struct {
 	Sentence string    `json:"sentence"`
 	Findings []Finding `json:"findings,omitempty"` // readings that broke a confirmed mapping
 	Invalid  []Invalid `json:"invalid,omitempty"`  // readings that broke a declared schema
+	Group    string    `json:"group,omitempty"`    // name:value of a group failing together, this device among them
+}
+
+// GroupVerdict is a group of devices, such as a plant, whose devices failed
+// together, as the fleet said it.
+type GroupVerdict struct {
+	Name    string `json:"name"`
+	Value   string `json:"value"`
+	Devices int    `json:"devices"`
+	Event   *struct {
+		State    string `json:"state"`
+		Affected int    `json:"affected"`
+		Sentence string `json:"sentence"`
+	} `json:"event,omitempty"`
 }
 
 // Finding is a watched device's readings checked against a confirmed mapping.
@@ -142,6 +157,9 @@ type Alert struct {
 	StopsAt string   `json:"stops_at,omitempty"`
 	Service string   `json:"service,omitempty"`
 	Reason  string   `json:"reason,omitempty"`
+	// Group is set when the devices are most of one group failing together.
+	Group     string `json:"group,omitempty"`
+	GroupSize int    `json:"group_size,omitempty"`
 }
 
 func main() {
@@ -397,9 +415,11 @@ func capture(args []string) error {
 	// Every device that is not healthy, in its own words.
 	var fleet struct {
 		Devices []struct {
-			Device string `json:"device"`
-			State  string `json:"state"`
+			Device     string `json:"device"`
+			State      string `json:"state"`
+			GroupEvent string `json:"group_event"`
 		} `json:"devices"`
+		Groups []GroupVerdict `json:"groups"`
 	}
 	if err := c.get(ctx, "/api/fleet", &fleet); err != nil {
 		return err
@@ -419,7 +439,7 @@ func capture(args []string) error {
 		if err := c.get(ctx, "/api/devices/"+url.PathEscape(d.Device), &dr); err != nil {
 			return err
 		}
-		v := Verdict{Device: d.Device, State: d.State, Sentence: dr.Verdict.Sentence, Findings: dr.Findings}
+		v := Verdict{Device: d.Device, State: d.State, Sentence: dr.Verdict.Sentence, Findings: dr.Findings, Group: d.GroupEvent}
 		for _, h := range dr.Hops {
 			if h.Count > 0 {
 				v.Invalid = append(v.Invalid, h)
@@ -428,6 +448,11 @@ func capture(args []string) error {
 		out.Verdicts = append(out.Verdicts, v)
 	}
 	sort.Slice(out.Verdicts[1:], func(i, j int) bool { return out.Verdicts[i+1].Device < out.Verdicts[j+1].Device })
+	for _, g := range fleet.Groups {
+		if g.Event != nil {
+			out.Groups = append(out.Groups, g)
+		}
+	}
 	var maps struct {
 		Edges []struct {
 			Route     string     `json:"route"`
@@ -762,10 +787,13 @@ func fill(kind string, as map[string]string, c Capture, rules, scenario string) 
 	case "verdicts":
 		b.WriteString("| Device | State | What Hopwake says |\n| --- | --- | --- |\n")
 		for _, v := range c.Verdicts[1:] {
-			if v.State == "ok" {
-				continue // captured for its findings, not a problem the fleet shows
+			if v.State == "ok" || v.Group != "" {
+				continue // captured for its findings, or told with its group below
 			}
 			fmt.Fprintf(&b, "| `%s` | %s | %s |\n", v.Device, v.State, strings.ReplaceAll(v.Sentence, "|", "\\|"))
+		}
+		for _, g := range c.Groups {
+			fmt.Fprintf(&b, "| %s `%s`, %d of its %d devices | %s | %s |\n", g.Name, g.Value, g.Event.Affected, g.Devices, g.Event.State, strings.ReplaceAll(g.Event.Sentence, "|", "\\|"))
 		}
 	case "mapping":
 		for _, m := range c.Mappings {
@@ -799,7 +827,12 @@ func fill(kind string, as map[string]string, c Capture, rules, scenario string) 
 			if where == "" {
 				where = a.State
 			}
-			fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", a.Event, codes(a.Devices), where, strings.ReplaceAll(a.Reason, "|", "\\|"))
+			who := codes(a.Devices)
+			if a.Group != "" {
+				name, value, _ := strings.Cut(a.Group, ":")
+				who = fmt.Sprintf("%s %s: %d of its %d devices", name, value, len(a.Devices), a.GroupSize)
+			}
+			fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", a.Event, who, where, strings.ReplaceAll(a.Reason, "|", "\\|"))
 		}
 	case "screenshot":
 		name := as["name"]

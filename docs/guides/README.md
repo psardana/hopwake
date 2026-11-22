@@ -17,10 +17,13 @@ The values, verdicts, alerts and screenshots in each guide come from a real run 
 | [NATS](nats.md) | NATS core subjects, a queue group of ingest workers, a JetStream stream, a store, a readings API and a dashboard | A consumer of the tap's own on the stream with rights on its name only, subjects the tap must not read, a worker's hook that says why no stream took a reading | 15 min |
 | [Google Cloud Pub/Sub](pubsub.md) | Pub/Sub topics on Google's emulator, an ingest worker on a filtered subscription, a store whose subscription dead-letters, a readings API and a dashboard | The tap's own subscription per topic, a filter that leaves a device out without an error, dead letters told by how often Pub/Sub tried | 15 min |
 | [HTTP and CoAP ingest](http-coap.md) | Devices posting over HTTP and CoAP to an ingest service, MQTT, a store, a readings API and a dashboard | A first hop marked by the ingest service's hook, readings refused with the service's own reason (401, 4.13) | 15 min |
+| [Plants](plants.md) | Twelve plants of 40 sensors over MQTT and a store | Devices grouped by plant from their topic, one verdict and one alert for a plant that fails as a whole, silences per plant | 15 min |
+| [Stores that take readings by themselves](stores.md) | Sensors, a warehouse on Postgres and Azure Data Explorer on Microsoft's emulator, each ingesting by itself | Stores asked read-only which readings arrived, by arrival time; one channel per store | 20 min |
+| [OPC UA](opcua.md) | Two controllers over OPC UA, a gateway to MQTT | The controllers read directly, read-only; a tag the gateway stops forwarding; a value whose type the gateway changes | 15 min |
 | [AWS IoT Core](aws.md) | IoT Core rules into Kinesis, a function, a readings API and a dashboard, run on real AWS | A tap with a read-only certificate and role, a rule whose SQL drops a device, a function that drops another | 30 min, a few cents |
 | [Azure IoT Hub](azure.md) | IoT Hub's built-in endpoint and a route into Event Hubs, a function, a readings API and a dashboard, run on real Azure | A tap reading the built-in endpoint with a read-only policy, devices told apart by the hub's own identity, a route that drops a device, a function that drops another | 30 min, about a dollar |
 
-Coming next ([features and status](../roadmap.md)): OPC UA gateways, with a guide of its own.
+What comes next is in [features and status](../roadmap.md).
 
 New to Hopwake? The [walkthrough](../walkthrough.md) takes you from a first look to your own pipeline. Of the guides, start with **MQTT and Kafka**: it covers the most.
 

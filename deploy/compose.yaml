@@ -85,6 +85,18 @@ services:
       TAP_NATS: ${TAP_NATS:-}
       TAP_NATS_NAME: ${TAP_NATS_NAME:-}
       TAP_PUBSUB_PROJECT: ${TAP_PUBSUB_PROJECT:-}
+      # Read-only connection strings for store sources (rules: kind store,
+      # store.dsn_env); add more the same way.
+      HOPWAKE_STORE_POSTGRES: ${HOPWAKE_STORE_POSTGRES:-}
+      HOPWAKE_STORE_SQLSERVER: ${HOPWAKE_STORE_SQLSERVER:-}
+      HOPWAKE_STORE_ADX: ${HOPWAKE_STORE_ADX:-}
+      # The password of the tap's OPC UA user (rules: opcua.password_env).
+      HOPWAKE_OPCUA_PASSWORD: ${HOPWAKE_OPCUA_PASSWORD:-}
+      # The tap's OPC UA application certificate and key (PEM), for sources
+      # with security: sign or sign_and_encrypt: paths in the container, so
+      # mount the files. Without them the tap makes one for each run.
+      TAP_OPCUA_CERT: ${TAP_OPCUA_CERT:-}
+      TAP_OPCUA_KEY: ${TAP_OPCUA_KEY:-}
       TAP_PUBSUB_NAME: ${TAP_PUBSUB_NAME:-}
       PUBSUB_EMULATOR_HOST: ${PUBSUB_EMULATOR_HOST:-}
       # Google Cloud credentials for pubsub sources, when the workload has no

@@ -469,7 +469,7 @@ func twoHops(db driver.Conn, tenant string) *server {
 // fleetStates is the fleet page's verdicts as device → state[@stopped after].
 func fleetStates(t *testing.T, s *server) map[string]string {
 	t.Helper()
-	v, err := s.fleetView(context.Background(), 15*time.Minute)
+	v, err := s.fleetView(context.Background(), 15*time.Minute, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -513,6 +513,47 @@ func TestDBFleetJudgesEachDeviceWithinItsProject(t *testing.T) {
 	}
 	if got := fleetStates(t, south); len(got) != 1 || got["stops-1"] != "ok" {
 		t.Errorf("south: %v", got)
+	}
+}
+
+// The fleet keeps its sightings between rounds and reads only what arrived
+// since; a large fleet lists only devices with trouble and counts the rest.
+func TestDBFleetRoundsReadWhatArrivedSince(t *testing.T) {
+	db := testStore(t)
+	s := twoHops(db, "rounds")
+	t0 := time.Now().Add(-75 * time.Second)
+	var spans []hopSpan
+	for i := uint64(1); i <= 5; i++ {
+		at := t0.Add(time.Duration(i) * 10 * time.Second)
+		spans = append(spans,
+			hopSpan{tenant: "rounds", device: "a", hop: "kafka:in", op: "receive", at: at, seq: i},
+			hopSpan{tenant: "rounds", device: "a", hop: "kafka:out", op: "receive", at: at.Add(20 * time.Millisecond), seq: i},
+			hopSpan{tenant: "rounds", device: "b", hop: "kafka:in", op: "receive", at: at, seq: i})
+	}
+	write(t, db, spans...)
+	if got := fleetStates(t, s); got["a"] != "ok" || got["b"] != "stopped@kafka:in" || len(got) != 2 {
+		t.Fatalf("first round: %v", got)
+	}
+	// b's readings now arrive at the second hop, and c appears: both are
+	// read by the next round, from what was inserted since the first.
+	var more []hopSpan
+	for i := uint64(1); i <= 5; i++ {
+		at := t0.Add(time.Duration(i) * 10 * time.Second)
+		more = append(more,
+			hopSpan{tenant: "rounds", device: "b", hop: "kafka:out", op: "receive", at: at.Add(20 * time.Millisecond), seq: i},
+			hopSpan{tenant: "rounds", device: "c", hop: "kafka:in", op: "receive", at: at, seq: i})
+	}
+	write(t, db, more...)
+	if got := fleetStates(t, s); got["b"] != "ok" || got["c"] != "stopped@kafka:in" || len(got) != 3 {
+		t.Fatalf("second round: %v", got)
+	}
+	t.Setenv("HOPWAKE_FLEET_LIST_MAX", "2")
+	v, err := s.fleetView(context.Background(), 15*time.Minute, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ds := v["devices"].([]fleetDevice); len(ds) != 1 || ds[0].Device != "c" || v["devices_total"] != 3 || v["healthy_not_listed"] != 2 {
+		t.Fatalf("large fleet: %d listed, %v total, %v healthy", len(ds), v["devices_total"], v["healthy_not_listed"])
 	}
 }
 
@@ -628,5 +669,24 @@ func TestDBStartShowsWhatHasArrived(t *testing.T) {
 	in := b.Hops[0]
 	if b.DevicesSeen != 1 || b.Newest == nil || b.Newest.Device != "first-1" || in.LastSeen == nil || in.TapBeat == nil || !in.Connected || b.Hops[1].LastSeen != nil {
 		t.Fatalf("after the first reading: %+v, hops %+v", b, b.Hops)
+	}
+}
+
+// The storage estimate reads the tables' sizes and what the last hour added,
+// and what sampling would need.
+func TestDBStorageEstimate(t *testing.T) {
+	db := testStore(t)
+	s := twoHops(db, "storage")
+	var spans []hopSpan
+	for i := uint64(1); i <= 20; i++ {
+		spans = append(spans, hopSpan{tenant: "storage", device: "a", hop: "kafka:in", op: "receive", at: time.Now().Add(-time.Duration(i) * time.Second), seq: i})
+	}
+	write(t, db, spans...)
+	v, err := s.storageEstimate(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(v.Tables) != 5 || v.PerDay == 0 || len(v.Options) != 3 || v.Options[0].N != 1 || v.Options[2].Steady > v.Options[0].Steady {
+		t.Fatalf("estimate: %+v", v)
 	}
 }

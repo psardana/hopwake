@@ -9,13 +9,16 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io/fs"
 	"log"
+	"maps"
 	"net/http"
 	"os"
 	"os/signal"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -112,12 +115,16 @@ var schema = []string{
 		seen UInt32,
 		missed UInt32,
 		delay_ms UInt32,
-		every_ms UInt32
+		every_ms UInt32,
+		sample UInt32
 	) ENGINE = MergeTree
 	PARTITION BY toDate(ts)
 	ORDER BY (tenant, hop, ts)
 	TTL toDateTime(ts) + INTERVAL 30 DAY
 	SETTINGS ttl_only_drop_parts = 1`,
+	// One reading in how many the tap sends hop events for; 0 from taps
+	// that do not say.
+	`ALTER TABLE tap_health ADD COLUMN IF NOT EXISTS sample UInt32`,
 	`DROP VIEW IF EXISTS tap_health_mv`,
 	`CREATE MATERIALIZED VIEW tap_health_mv TO tap_health AS
 	SELECT
@@ -129,7 +136,8 @@ var schema = []string{
 		toUInt32OrZero(SpanAttributes['hopwake.tap.seen']) AS seen,
 		toUInt32OrZero(SpanAttributes['hopwake.tap.missed']) AS missed,
 		toUInt32OrZero(SpanAttributes['hopwake.tap.delay_ms']) AS delay_ms,
-		toUInt32OrZero(SpanAttributes['hopwake.tap.every_ms']) AS every_ms
+		toUInt32OrZero(SpanAttributes['hopwake.tap.every_ms']) AS every_ms,
+		toUInt32OrZero(SpanAttributes['hopwake.tap.sample']) AS sample
 	FROM otel_traces
 	WHERE SpanAttributes['hopwake.schema'] = 'tap/v1'`,
 	// Watch mode: who watched which device until when. Every change is a new
@@ -245,7 +253,8 @@ var schema = []string{
 		message_type LowCardinality(String),
 		child String,
 		last SimpleAggregateFunction(max, DateTime64(9)),
-		n SimpleAggregateFunction(sum, UInt64)
+		n SimpleAggregateFunction(sum, UInt64),
+		inserted SimpleAggregateFunction(max, DateTime64(3))
 	) ENGINE = AggregatingMergeTree
 	PARTITION BY day
 	ORDER BY (tenant, day, device, hop, message_type, child)
@@ -254,6 +263,10 @@ var schema = []string{
 	// Stores from before device kinds lack the child; a new column may join
 	// the end of the sorting key.
 	`ALTER TABLE hop_last_seen ADD COLUMN IF NOT EXISTS child String AFTER message_type, MODIFY ORDER BY (tenant, day, device, hop, message_type, child)`,
+	// When each row was inserted, so the fleet reads only what arrived since
+	// its last round (sightings.go). Rows from before read as 1970: old.
+	`ALTER TABLE hop_last_seen ADD COLUMN IF NOT EXISTS inserted SimpleAggregateFunction(max, DateTime64(3))`,
+	`ALTER TABLE hop_last_seen ADD INDEX IF NOT EXISTS inserted_minmax inserted TYPE minmax GRANULARITY 1`,
 	`DROP VIEW IF EXISTS hop_last_seen_mv`,
 	`CREATE MATERIALIZED VIEW hop_last_seen_mv TO hop_last_seen AS
 	SELECT
@@ -267,9 +280,36 @@ var schema = []string{
 		SpanAttributes['hopwake.message.type'] AS message_type,
 		SpanAttributes['hopwake.device.child'] AS child,
 		Timestamp AS last,
-		toUInt64(1) AS n
+		toUInt64(1) AS n,
+		now64(3) AS inserted
 	FROM otel_traces
 	WHERE SpanAttributes['hopwake.schema'] IN ('hop/v0', 'hop/v1')`,
+	// The group each device was last seen in, per group name (rules: groups),
+	// such as its plant: what the fleet by group and group alerts read.
+	`CREATE TABLE IF NOT EXISTS device_groups (
+		tenant LowCardinality(String),
+		device String,
+		name LowCardinality(String),
+		value String,
+		last DateTime64(9),
+		inserted DateTime64(3)
+	) ENGINE = ReplacingMergeTree(last)
+	ORDER BY (tenant, name, device)
+	TTL toDateTime(last) + INTERVAL 30 DAY`,
+	`ALTER TABLE device_groups ADD COLUMN IF NOT EXISTS inserted DateTime64(3)`,
+	`ALTER TABLE device_groups ADD INDEX IF NOT EXISTS inserted_minmax inserted TYPE minmax GRANULARITY 1`,
+	`DROP VIEW IF EXISTS device_groups_mv`,
+	`CREATE MATERIALIZED VIEW device_groups_mv TO device_groups AS
+	SELECT
+		SpanAttributes['hopwake.tenant'] AS tenant,
+		SpanAttributes['hopwake.device.id'] AS device,
+		substring(k, 15) AS name,
+		SpanAttributes[k] AS value,
+		Timestamp AS last,
+		now64(3) AS inserted
+	FROM otel_traces
+	ARRAY JOIN arrayFilter(x -> startsWith(x, 'hopwake.group.'), mapKeys(SpanAttributes)) AS k
+	WHERE SpanAttributes['hopwake.schema'] IN ('hop/v0', 'hop/v1') AND SpanAttributes[k] != ''`,
 	// Every message per device, hop and five minutes, sampled or not.
 	`CREATE TABLE IF NOT EXISTS device_counters (
 		tenant LowCardinality(String),
@@ -278,10 +318,13 @@ var schema = []string{
 		bucket DateTime,
 		n SimpleAggregateFunction(sum, UInt64),
 		errors SimpleAggregateFunction(sum, UInt64),
-		last_seen SimpleAggregateFunction(max, DateTime64(3))
+		last_seen SimpleAggregateFunction(max, DateTime64(3)),
+		inserted SimpleAggregateFunction(max, DateTime64(3))
 	) ENGINE = AggregatingMergeTree
 	ORDER BY (tenant, device, hop, bucket)
 	TTL bucket + INTERVAL 30 DAY`,
+	`ALTER TABLE device_counters ADD COLUMN IF NOT EXISTS inserted SimpleAggregateFunction(max, DateTime64(3))`,
+	`ALTER TABLE device_counters ADD INDEX IF NOT EXISTS inserted_minmax inserted TYPE minmax GRANULARITY 1`,
 	`DROP VIEW IF EXISTS device_counters_mv`,
 	`CREATE MATERIALIZED VIEW device_counters_mv TO device_counters AS
 	SELECT
@@ -291,7 +334,8 @@ var schema = []string{
 		toStartOfFiveMinutes(Timestamp) AS bucket,
 		toUInt64(c.2) AS n,
 		toUInt64(c.3) AS errors,
-		fromUnixTimestamp64Milli(toInt64(c.4)) AS last_seen
+		fromUnixTimestamp64Milli(toInt64(c.4)) AS last_seen,
+		now64(3) AS inserted
 	FROM otel_traces
 	ARRAY JOIN arrayZip(
 		splitByChar(',', SpanAttributes['hopwake.counts.devices']),
@@ -315,9 +359,15 @@ type server struct {
 	db        driver.Conn
 	rules     *journey.Config
 	grace     time.Duration
-	expected  []string      // devices that should report; empty when no fleet file is given
-	span      time.Duration // the longest a reading may take across all hops
-	lists     listCache     // the lists taps and hooks poll, cached briefly
+	expected  []string // devices that should report; empty when no fleet file is given
+	// The groups the fleet file gives devices (group name → device → group),
+	// which stand over the groups seen in their readings.
+	fleetGroups map[string]map[string]string
+	span        time.Duration // the longest a reading may take across all hops
+	lists       listCache     // the lists taps and hooks poll, cached briefly
+	sights      fleetCache    // the fleet's sightings, kept between rounds
+	store       storageCache  // the disk estimate, kept a few minutes
+	rawKeep     time.Duration // how long raw spans are kept
 }
 
 func main() {
@@ -388,7 +438,7 @@ func main() {
 	mux := newMux(g, projects, func(p project) *server {
 		// A reading kept at a hop that holds readings stays one reading
 		// however long it waited there.
-		srv := &server{db: db, rules: p.rules, grace: *grace, expected: p.expected, span: *span + p.rules.LongestHold(), maxWindow: ret.keep}
+		srv := &server{db: db, rules: p.rules, grace: *grace, expected: p.expected, fleetGroups: p.groups, span: *span + p.rules.LongestHold(), maxWindow: ret.keep, rawKeep: ret.raw}
 		if p.rules.Alerts != nil {
 			// A channel that cannot be set up (a missing variable) turns this
 			// project's alerts off and says so; the view keeps serving.
@@ -924,6 +974,9 @@ type fleetDevice struct {
 	Kind         string               `json:"kind,omitempty"`          // the device's profile, unless base
 	Parent       string               `json:"parent,omitempty"`        // for a device behind a gateway: the gateway
 	BehindSilent bool                 `json:"behind_silent,omitempty"` // its gateway is silent too, which explains it
+	Groups       map[string]string    `json:"groups,omitempty"`        // the groups it was last seen in, by name (rules: groups)
+	GroupEvent   string               `json:"group_event,omitempty"`   // name:value of a group whose devices fail together, this one among them
+	GroupSize    int                  `json:"-"`                       // how many devices that group has
 }
 
 // channelState is a device's verdict on one route: its channel. A device
@@ -957,7 +1010,7 @@ func (s *server) fleet(w http.ResponseWriter, r *http.Request) {
 		window = d
 	}
 
-	out, err := s.fleetView(r.Context(), window)
+	out, err := s.fleetView(r.Context(), window, r.URL.Query().Get("all") != "")
 	if err != nil {
 		httpError(w, err)
 		return
@@ -965,78 +1018,91 @@ func (s *server) fleet(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, out)
 }
 
+// fleetListMax is how many devices the fleet API lists before it lists only
+// those with trouble (HOPWAKE_FLEET_LIST_MAX, 20,000 unless set).
+func fleetListMax() int {
+	if n, err := strconv.Atoi(os.Getenv("HOPWAKE_FLEET_LIST_MAX")); err == nil && n > 0 {
+		return n
+	}
+	return 20_000
+}
+
 // fleetView judges every device seen in the window, as the fleet page and
-// the alerter see it. Its "devices" entry is a []fleetDevice.
-func (s *server) fleetView(ctx context.Context, window time.Duration) (map[string]any, error) {
+// the alerter see it. Its "devices" entry is a []fleetDevice. A fleet larger
+// than fleetListMax lists only its devices with trouble and counts the
+// healthy ones ("devices_total", "healthy_not_listed"), unless listAll: a list
+// of millions helps no page and no alert, and costs gigabytes to hold.
+func (s *server) fleetView(ctx context.Context, window time.Duration, listAll bool) (map[string]any, error) {
 	now := time.Now()
-	// Last sightings from hop events, which may be sampled, and from
-	// counters, which cover all traffic but arrive every few seconds.
-	// Counters carry no message type, so they count only for the untyped route.
-	rows, err := s.db.Query(ctx, `
-		SELECT device, hop, message_type, max(t) FROM (
-			SELECT device, hop, message_type, max(last) AS t FROM hop_last_seen
-			WHERE tenant = ? AND day >= toDate(?)
-			GROUP BY device, hop, message_type
-			HAVING t >= ?
-			UNION ALL
-			SELECT device, hop, ? AS message_type, toDateTime64(max(last_seen), 9) AS t FROM device_counters
-			WHERE tenant = ? AND bucket >= toStartOfFiveMinutes(?) AND last_seen >= ?
-			GROUP BY device, hop)
-		GROUP BY device, hop, message_type`, s.rules.Tenant, now.Add(-window), now.Add(-window), counterType, s.rules.Tenant, now.Add(-window), now.Add(-window))
+	// How long each step of a round takes, logged when the round is slow.
+	var steps []string
+	mark := time.Now()
+	step := func(name string) {
+		steps = append(steps, fmt.Sprintf("%s %.1fs", name, time.Since(mark).Seconds()))
+		mark = time.Now()
+	}
+	defer func() {
+		if d := time.Since(now); d > 10*time.Second {
+			log.Printf("project %s: a round of verdicts over %s took %.1fs: %s", s.rules.Tenant, window, d.Seconds(), strings.Join(steps, ", "))
+		}
+	}()
+	sg, done, err := s.sightingsFor(ctx, window, now)
 	if err != nil {
 		return nil, err
 	}
-	last := map[string]map[string]time.Time{}             // device → hop → last seen, any type
-	typed := map[string]map[string]map[string]time.Time{} // device → type → hop → last seen
-	ignoredOnly := map[string]bool{}                      // devices seen with ignored types
-	for rows.Next() {
-		var device, hopName, msgType string
-		var at time.Time
-		if err := rows.Scan(&device, &hopName, &msgType, &at); err != nil {
-			return nil, err
+	defer done()
+	step("sightings")
+	from := now.Add(-window).UnixNano()
+	inWindow := func(d int32) bool {
+		for _, x := range sg.by[d] {
+			if x.at >= from {
+				return true
+			}
 		}
-		if msgType != "" && msgType != counterType && s.rules.Ignored(msgType) {
-			// Not readings (Sparkplug births and deaths, for one): they make
-			// no device a reading went missing from.
-			ignoredOnly[device] = true // kept only if it also sent a type a route follows
-			continue
+		return false
+	}
+	judged := 0
+	for d := range sg.by {
+		if inWindow(int32(d)) {
+			judged++
 		}
-		if last[device] == nil {
-			last[device] = map[string]time.Time{}
-			typed[device] = map[string]map[string]time.Time{}
-		}
-		if at.After(last[device][hopName]) {
-			last[device][hopName] = at
-		}
-		if msgType == counterType {
-			// Counters mix every type: they can stand for the untyped route
-			// only, never for one typed route.
-			if len(s.rules.Route) == 0 {
+	}
+	listed := listAll || judged+len(s.expected) <= fleetListMax()
+	// A device's sightings in the window: by type and hop, and by hop of any
+	// type. The inner maps are reused from device to device: over millions of
+	// devices, allocation is most of a round's work.
+	var spare []map[string]time.Time
+	typedAll := func(d int32, typed map[string]map[string]time.Time, all map[string]time.Time) {
+		for _, x := range sg.by[d] {
+			if x.at < from {
 				continue
 			}
-			msgType = ""
-		}
-		if typed[device][msgType] == nil {
-			typed[device][msgType] = map[string]time.Time{}
-		}
-		if at.After(typed[device][msgType][hopName]) {
-			typed[device][msgType][hopName] = at
+			hopName, msgType, at := sg.hops.names[x.hop], sg.types.names[x.typ], time.Unix(0, x.at).UTC()
+			if at.After(all[hopName]) {
+				all[hopName] = at
+			}
+			if msgType == counterType {
+				// Counters mix every type: they can stand for the untyped route
+				// only, never for one typed route.
+				if len(s.rules.Route) == 0 {
+					continue
+				}
+				msgType = ""
+			}
+			if typed[msgType] == nil {
+				if n := len(spare); n > 0 {
+					typed[msgType], spare = spare[n-1], spare[:n-1]
+				} else {
+					typed[msgType] = map[string]time.Time{}
+				}
+			}
+			if at.After(typed[msgType][hopName]) {
+				typed[msgType][hopName] = at
+			}
 		}
 	}
-	// A device that sent only ignored types (an edge node's own births) is
-	// not a device of any route, unless the fleet list expects it.
-	expectedSet := map[string]bool{}
-	for _, d := range s.expected {
-		expectedSet[d] = true
-	}
-	for d := range ignoredOnly {
-		if len(typed[d]) == 0 && !expectedSet[d] {
-			delete(last, d)
-			delete(typed, d)
-		}
-	}
-	unrouted := unroutedTypes(s.rules, typed)
 	changed := map[string]bool{}
+	step("count")
 	crows, err := s.db.Query(ctx, `
 		SELECT DISTINCT device FROM (
 			SELECT device, hop, message_type FROM hop_events
@@ -1061,6 +1127,7 @@ func (s *server) fleetView(ctx context.Context, window time.Duration) (map[strin
 	}
 	invalid := map[string]uint64{}
 	breaks := map[string]map[string]schemaBreak{}
+	step("shape changes")
 	irows, err := s.db.Query(ctx, `
 		SELECT device, hop, count(), max(ts), argMax(reason, ts) FROM hop_events
 		WHERE tenant = ? AND ts >= ? AND op = 'error'
@@ -1087,7 +1154,8 @@ func (s *server) fleetView(ctx context.Context, window time.Duration) (map[strin
 	for _, d := range s.expected {
 		expected[d] = true
 	}
-	out := make([]fleetDevice, 0, len(last)+len(s.expected))
+	out := make([]fleetDevice, 0, 1024)
+	step("schema breaks")
 	blind, err := s.blindness(ctx, now.Add(-window), now)
 	if err != nil {
 		return nil, err
@@ -1113,13 +1181,36 @@ func (s *server) fleetView(ctx context.Context, window time.Duration) (map[strin
 		}
 	}
 	// When each device last sent each type, over the whole retention: an
-	// expected channel with nothing in the window is silent since then.
-	ever, err := s.everByType(ctx, "")
-	if err != nil {
-		return nil, err
+	// expected channel with nothing in the window is silent since then. Read
+	// only when some device needs it, which a fleet whose devices all sent in
+	// the window never does: over millions of devices it is the largest read.
+	var ever map[string]map[string]time.Time
+	var everErr error
+	everOf := func(device string) map[string]time.Time {
+		if ever == nil && everErr == nil {
+			ever, everErr = s.everByType(ctx, "")
+		}
+		return ever[device]
 	}
+	step("blind taps, watches")
 	routes := s.rules.AllRoutes()
-	for device, all := range last {
+	var unrouted unroutedCount
+	all, typed, seen := map[string]time.Time{}, map[string]map[string]time.Time{}, map[string]time.Time{}
+	healthy := 0
+	okBy := map[string]map[string]int{} // group name → group → healthy devices not listed
+	for d := range sg.by {
+		if !inWindow(int32(d)) {
+			continue
+		}
+		device := sg.names[d]
+		clear(all)
+		for t, m := range typed {
+			clear(m)
+			spare = append(spare, m)
+			delete(typed, t)
+		}
+		typedAll(int32(d), typed, all)
+		unrouted.add(s.rules, typed)
 		// Judge each route on the readings whose types follow it, and show
 		// the worst. The device's kind says which routes it is expected on
 		// and how often.
@@ -1134,8 +1225,8 @@ func (s *server) fleetView(ctx context.Context, window time.Duration) (map[strin
 				continue
 			}
 			silentAfter := want.Silence(kind.SilentAfter)
-			seen := map[string]time.Time{}
-			for msgType, hops := range typed[device] {
+			clear(seen)
+			for msgType, hops := range typed {
 				follows := false
 				for _, r := range s.rules.RoutesFor(msgType) {
 					if r.Name == rt.Name {
@@ -1154,7 +1245,7 @@ func (s *server) fleetView(ctx context.Context, window time.Duration) (map[strin
 			if len(seen) == 0 {
 				// Expected here and quiet the whole window: silent on this
 				// channel, unless it is optional and the device never used it.
-				lastEver := s.lastOnRoute(ever[device], rt)
+				lastEver := s.lastOnRoute(everOf(device), rt)
 				if !expectedHere || (want.Optional && lastEver.IsZero()) {
 					continue
 				}
@@ -1179,18 +1270,37 @@ func (s *server) fleetView(ctx context.Context, window time.Duration) (map[strin
 				best = fd
 			}
 		}
-		best.LastSeen, best.Expected, best.ShapeChanged, best.Invalid = all, expected[device], changed[device], invalid[device]
+		best.Expected, best.ShapeChanged, best.Invalid = expected[device], changed[device], invalid[device]
 		best.WrongValues, best.WrongValue, best.Watched, best.Channels = wrong[device], firstWrong[device], watchedNow[device], channels
 		if kind.Name != journey.Base.Name {
 			best.Kind = kind.Name
 		}
+		if len(channels) == 1 && channels[0].Route == best.Route && channels[0].State == best.State && channels[0].Broken == "" {
+			best.Channels = nil // one channel says no more than the device does
+		}
+		if !listed && best.State == verdict.OK && best.WrongValues == 0 {
+			healthy++
+			for _, g := range s.rules.Groups {
+				if v := s.groupOf(sg, g.Name, device); v != "" {
+					if okBy[g.Name] == nil {
+						okBy[g.Name] = map[string]int{}
+					}
+					okBy[g.Name][v]++
+				}
+			}
+			continue
+		}
+		best.LastSeen = maps.Clone(all)
 		out = append(out, best)
+	}
+	if everErr != nil {
+		return nil, everErr
 	}
 
 	// Expected devices with nothing in the window: silent if ever seen, else never seen.
 	var missing []string
 	for _, d := range s.expected {
-		if _, ok := last[d]; !ok {
+		if i, ok := sg.index[d]; !ok || !inWindow(i) {
 			missing = append(missing, d)
 		}
 	}
@@ -1221,6 +1331,7 @@ func (s *server) fleetView(ctx context.Context, window time.Duration) (map[strin
 			out = append(out, fd)
 		}
 	}
+	step("judging")
 	kids, err := s.children(ctx, "", now.Add(-window), now, blind, out)
 	if err != nil {
 		return nil, err
@@ -1245,11 +1356,31 @@ func (s *server) fleetView(ctx context.Context, window time.Duration) (map[strin
 	for _, rt := range s.rules.AllRoutes() {
 		rs = append(rs, routeHops{Name: rt.Name, Types: rt.Types, Hops: rt.Hops(), Via: viaOf(rt), Optional: rt.Optional(), Labels: rt.Labels(), Color: rt.Color})
 	}
+	step("children")
 	changes, err := s.shapeChanges(ctx, now.Add(-window))
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"tenant": s.rules.Tenant, "route": s.rules.Hops(), "routes": rs, "changes": changes, "optional": s.optional(), "via": s.via(), "tap": blindList(blind), "window": window.String(), "retention_hours": int(s.maxWindow.Hours()), "expected": len(s.expected), "kinds": s.kinds(), "unrouted": unrouted, "devices": out}, nil
+	step("recent changes")
+	groups := judgeGroups(s.rules.Groups, out, func(name, device string) string { return s.groupOf(sg, name, device) }, okBy, func(fd fleetDevice) string {
+		for _, rt := range s.rules.AllRoutes() {
+			if rt.Name == fd.Route || fd.Route == "" {
+				hs := rt.Hops()
+				for i := 0; i+1 < len(hs); i++ {
+					if hs[i] == fd.StoppedAfter {
+						return hs[i+1]
+					}
+				}
+			}
+		}
+		return ""
+	})
+	step("groups")
+	view := map[string]any{"groups": groups, "tenant": s.rules.Tenant, "route": s.rules.Hops(), "routes": rs, "changes": changes, "optional": s.optional(), "via": s.via(), "tap": blindList(blind), "window": window.String(), "retention_hours": int(s.maxWindow.Hours()), "expected": len(s.expected), "kinds": s.kinds(), "unrouted": unrouted.list(), "devices": out}
+	if !listed {
+		view["devices_total"], view["healthy_not_listed"] = judged+len(missing), healthy
+	}
+	return view, nil
 }
 
 func (s *server) journey(w http.ResponseWriter, r *http.Request) {
@@ -1468,7 +1599,7 @@ func (s *server) judge(device string, rt journey.TypedRoute, js []verdict.Journe
 		}
 	}
 	judged := rt.JudgedHops(func(h string) bool { return reported[h] })
-	v := verdict.Judge(device, judged, rt.Holds(), js, now, s.grace, lastSeen)
+	v := verdict.Judge(device, judged, rt.Holds(), js, now, s.grace+s.rules.Late(rt), lastSeen)
 	v.At(device, viaOf(rt)[v.NotReached])
 	switch v.State {
 	case verdict.Stopped:
@@ -1575,7 +1706,7 @@ func (s *server) quick(device string, rt journey.TypedRoute, seen map[string]tim
 			return fleetDevice{Device: device, State: verdict.Stopped, StoppedAt: viaOf(rt)[hops[0]], Rejected: true, Route: rt.Name}
 		}
 	}
-	state, after := verdict.QuickHolds(hops, rt.Holds(), seen, now, s.grace, silentAfter)
+	state, after := verdict.QuickHolds(hops, rt.Holds(), seen, now, s.grace+s.rules.Late(rt), silentAfter)
 	// A stop just before a hop the tap was not watching, or silence while it
 	// was not watching the first hop, may be the tap's own doing.
 	depends, next := hops[0], ""
@@ -1877,30 +2008,47 @@ type unroutedType struct {
 // unroutedTypes lists the types in typed (device → type → hop → last seen)
 // that match no route. With an untyped route every type has one.
 func unroutedTypes(rules *journey.Config, typed map[string]map[string]map[string]time.Time) []unroutedType {
-	by := map[string]*unroutedType{}
-	hops := map[string]map[string]bool{}
+	var c unroutedCount
 	for _, types := range typed {
-		for t, hs := range types {
-			if t == "" || t == counterType || rules.Ignored(t) || len(rules.RoutesFor(t)) > 0 {
-				continue
-			}
-			u := by[t]
-			if u == nil {
-				u = &unroutedType{Type: t}
-				by[t], hops[t] = u, map[string]bool{}
-			}
-			u.Devices++
-			for h, at := range hs {
-				hops[t][h] = true
-				if at.After(u.Last) {
-					u.Last = at
-				}
+		c.add(rules, types)
+	}
+	return c.list()
+}
+
+// unroutedCount gathers the types no route follows, one device at a time.
+type unroutedCount struct {
+	by   map[string]*unroutedType
+	hops map[string]map[string]bool
+}
+
+// add counts one device's types (type → hop → last seen).
+func (c *unroutedCount) add(rules *journey.Config, types map[string]map[string]time.Time) {
+	for t, hs := range types {
+		if t == "" || t == counterType || rules.Ignored(t) || len(rules.RoutesFor(t)) > 0 {
+			continue
+		}
+		if c.by == nil {
+			c.by, c.hops = map[string]*unroutedType{}, map[string]map[string]bool{}
+		}
+		u := c.by[t]
+		if u == nil {
+			u = &unroutedType{Type: t}
+			c.by[t], c.hops[t] = u, map[string]bool{}
+		}
+		u.Devices++
+		for h, at := range hs {
+			c.hops[t][h] = true
+			if at.After(u.Last) {
+				u.Last = at
 			}
 		}
 	}
+}
+
+func (c *unroutedCount) list() []unroutedType {
 	out := []unroutedType{}
-	for t, u := range by {
-		for h := range hops[t] {
+	for t, u := range c.by {
+		for h := range c.hops[t] {
 			u.Hops = append(u.Hops, h)
 		}
 		sort.Strings(u.Hops)
@@ -1931,6 +2079,7 @@ func projectMux(s *server, g *guard, static http.Handler) *http.ServeMux {
 	mux.HandleFunc("GET /api/windows/{key}/{start}", g.need(s.windowDetail, access.Viewer))
 	mux.HandleFunc("GET /api/silences", g.need(s.silences, access.Viewer))
 	mux.HandleFunc("GET /api/start", g.need(s.start, access.Viewer))
+	mux.HandleFunc("GET /api/storage", g.need(s.storage, access.Viewer))
 	mux.HandleFunc("POST /api/silences", g.need(s.silence, access.Watcher))
 	mux.HandleFunc("DELETE /api/silences/{id}", g.need(s.unsilence, access.Watcher))
 	mux.HandleFunc("POST /api/devices/{device}/watch", g.need(s.watch, access.Watcher))

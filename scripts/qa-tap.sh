@@ -20,6 +20,7 @@
 #                                  describe rights only: adds its rate to the table
 #   STEP_SECONDS=60 scripts/qa-tap.sh
 #   QA_STEPS='^(10k|20k)$' scripts/qa-tap.sh   only the load steps whose names match
+#   QA_KEEP=1 scripts/qa-tap.sh                keep the rig running afterwards, to look at it
 #
 # Prints a Markdown table at the end. The numbers depend on the machine:
 # they come with its core count and load average.
@@ -173,3 +174,8 @@ else
   echo "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"
 fi
 cat /tmp/hopwake-qa-rows
+
+# The rig stays up only when asked (QA_KEEP=1), to look at it afterwards.
+if [ -z "${QA_KEEP:-}" ]; then
+  "${QA[@]}" --profile '*' down -v >/dev/null 2>&1
+fi

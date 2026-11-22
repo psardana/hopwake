@@ -1,0 +1,28 @@
+# Hopwake rules for plants full of sensors (reference/plants). Each sensor's
+# plant is read from its topic; a plant whose sensors fail together gets one
+# verdict and one alert.
+tenant: plants
+groups:
+  - name: plant
+    from_topic: plants/{group}/sensors/+/telemetry
+    alert_when: {share: 0.8, min_devices: 10, within: 5m}
+alerts:
+  after: 2m
+  quiet_after_start: 2m
+  send:
+    - {kind: webhook, url_env: HOPWAKE_ALERT_WEBHOOK_URL}
+sources:
+  - name: readings the plants' gateways forward
+    kind: mqtt
+    match: plants/+/sensors/+/telemetry
+    device_from_topic: plants/+/sensors/{device}/telemetry
+    seq_field: seq
+  - name: the store, after storing
+    kind: hook
+    match: store.stored
+route:
+  - hop: mqtt:plants/+/sensors/+/telemetry
+    label: Plant gateways
+  - hop: hook:store.stored
+    label: Store
+    via: store

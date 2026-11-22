@@ -1,0 +1,4 @@
+# A sensor that reads every five minutes: silent after three missed readings.
+profile: sensor
+channels:
+  all: {every: 5m}

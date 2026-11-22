@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 292" width="1200" height="292" role="img" aria-label="Each sensor&#x27;s plant read from its topic; a plant whose sensors fail together gets one verdict">
+<title>Each sensor&#x27;s plant read from its topic; a plant whose sensors fail together gets one verdict</title>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8c959f"/></marker>
+<marker id="tarrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0d7a6f"/></marker>
+<marker id="harrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8250df"/></marker>
+<marker id="aarrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0d7a6f"/></marker>
+<marker id="garrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#b35900"/></marker>
+<marker id="carrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#9a6700"/></marker>
+</defs>
+<rect width="1200" height="292" fill="#ffffff"/>
+<g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif">
+<text x="32" y="34" font-size="16" font-weight="600" fill="#1f2328">Each sensor&#x27;s plant read from its topic; a plant whose sensors fail together gets one verdict</text>
+<path d="M301.0 96.0H330.0" fill="none" stroke="#8c959f" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<path d="M585.0 96.0H614.0" fill="none" stroke="#8c959f" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<path d="M869.0 96.0H898.0" fill="none" stroke="#8c959f" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<rect x="49.0" y="64" width="250.0" height="64" rx="10" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="174.0" y="94" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2328">12 plants</text>
+<text x="174.0" y="113" text-anchor="middle" font-size="12" fill="#59636e">40 sensors each</text>
+<circle cx="273.0" cy="63" r="11" fill="#fff1f0" stroke="#cf222e" stroke-width="1.5"/>
+<text x="273.0" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#cf222e">A</text>
+<circle cx="297.0" cy="63" r="11" fill="#fff1f0" stroke="#cf222e" stroke-width="1.5"/>
+<text x="297.0" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#cf222e">B</text>
+<rect x="333.0" y="64" width="250.0" height="64" rx="4" fill="#f6f8fa" stroke="#8c959f" stroke-width="1.25"/>
+<path d="M333.0 72H583.0" stroke="#8c959f" stroke-width="1"/>
+<text x="458.0" y="94" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2328">MQTT broker</text>
+<text x="458.0" y="113" text-anchor="middle" font-size="12" fill="#59636e">plants/+/sensors/+/telemetry</text>
+<circle cx="335.0" cy="63" r="11" fill="#0d7a6f"/>
+<text x="335.0" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">1</text>
+<rect x="617.0" y="64" width="250.0" height="64" rx="10" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="742.0" y="94" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2328">store</text>
+<text x="742.0" y="113" text-anchor="middle" font-size="12" fill="#59636e">Go</text>
+<circle cx="619.0" cy="63" r="11" fill="#8250df"/>
+<text x="619.0" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">2</text>
+<rect x="901.0" y="64" width="250.0" height="64" rx="18" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="1026.0" y="94" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2328">readings-db</text>
+<text x="1026.0" y="113" text-anchor="middle" font-size="12" fill="#59636e">latest reading</text>
+<circle cx="41" cy="203" r="7" fill="#0d7a6f"/>
+<text x="54" y="208" font-size="13" fill="#59636e">the tap reads it</text>
+<circle cx="188.6" cy="203" r="7" fill="#8250df"/>
+<text x="201.6" y="208" font-size="13" fill="#59636e">a hook marks it</text>
+<circle cx="41" cy="230" r="9" fill="#fff1f0" stroke="#cf222e" stroke-width="1.25"/>
+<text x="41" y="234" text-anchor="middle" font-size="11" font-weight="700" fill="#cf222e">A</text>
+<text x="58" y="234" font-size="13.5" fill="#1f2328">P-07: the plant&#x27;s link is cut; all 40 sensors go quiet together</text>
+<circle cx="41" cy="254" r="9" fill="#fff1f0" stroke="#cf222e" stroke-width="1.25"/>
+<text x="41" y="258" text-anchor="middle" font-size="11" font-weight="700" fill="#cf222e">B</text>
+<text x="58" y="258" font-size="13.5" fill="#1f2328">dev-0081 to dev-0083: three sensors of P-03 go quiet on their own</text>
+</g></svg>

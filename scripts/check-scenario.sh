@@ -49,11 +49,13 @@ settle() {
 # py EXPR: evaluates a Python expression over the JSON on stdin, as d.
 py() { python3 -c "import json,sys; d=json.load(sys.stdin); r=($1); print(r[1]); sys.exit(0 if r[0] else 1)"; }
 
-followed() { api "/api/devices/$HEALTHY_DEVICE?route=$HEALTHY_ROUTE" | py "(d['verdict']['state']=='ok' and len(d['route'])>=2, d['verdict']['state']+' over '+str(len(d['route']))+' hops: '+' → '.join(d['route']))"; }
-stopped() { api "/api/devices/$STOPPED_DEVICE?route=$STOPPED_ROUTE" | py "(d['verdict']['state']=='stopped' and d['verdict'].get('stopped_at')=='$STOPPED_VIA', d['verdict']['state']+' at '+str(d['verdict'].get('stopped_at')))"; }
-rejected() { api "/api/devices/$REJECTED_DEVICE?route=$REJECTED_ROUTE" | py "(d['verdict'].get('rejected',0)>0 and '$REJECTED_REASON' in d['verdict'].get('reason',''), str(d['verdict'].get('rejected',0))+' rejected: '+d['verdict'].get('reason',''))"; }
-broken() { api "/api/devices/$BROKEN_DEVICE?route=$BROKEN_ROUTE" | py "(any(h['hop']=='$BROKEN_HOP' and h['invalid']>0 for h in d['hops']), next((str(h['invalid'])+' errors: '+h.get('invalid_reason','') for h in d['hops'] if h['hop']=='$BROKEN_HOP' and h['invalid']>0), 'no errors at $BROKEN_HOP'))"; }
-shape() { api "/api/devices/$SHAPE_DEVICE?route=$SHAPE_ROUTE&window=${SHAPE_WINDOW:-15m}" | py "(any(s['hop']=='$SHAPE_HOP' and s.get('change') and s.get('previous',{}).get('schema') and s['current'].get('schema')!=s['previous'].get('schema') for s in d['shapes']), next((s['previous'].get('schema','?')+' → '+s['current'].get('schema','?') for s in d['shapes'] if s['hop']=='$SHAPE_HOP' and s.get('change')), 'no shape change at $SHAPE_HOP'))"; }
+# enc DEVICE: a device ID as one URL path segment (Sparkplug and OPC UA IDs hold a /).
+enc() { python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$1"; }
+followed() { api "/api/devices/$(enc "$HEALTHY_DEVICE")?route=$HEALTHY_ROUTE" | py "(d['verdict']['state']=='ok' and len(d['route'])>=2, d['verdict']['state']+' over '+str(len(d['route']))+' hops: '+' → '.join(d['route']))"; }
+stopped() { api "/api/devices/$(enc "$STOPPED_DEVICE")?route=$STOPPED_ROUTE" | py "(d['verdict']['state']=='stopped' and d['verdict'].get('stopped_at')=='$STOPPED_VIA', d['verdict']['state']+' at '+str(d['verdict'].get('stopped_at')))"; }
+rejected() { api "/api/devices/$(enc "$REJECTED_DEVICE")?route=$REJECTED_ROUTE" | py "(d['verdict'].get('rejected',0)>0 and '$REJECTED_REASON' in d['verdict'].get('reason',''), str(d['verdict'].get('rejected',0))+' rejected: '+d['verdict'].get('reason',''))"; }
+broken() { api "/api/devices/$(enc "$BROKEN_DEVICE")?route=$BROKEN_ROUTE" | py "(any(h['hop']=='$BROKEN_HOP' and h['invalid']>0 for h in d['hops']), next((str(h['invalid'])+' errors: '+h.get('invalid_reason','') for h in d['hops'] if h['hop']=='$BROKEN_HOP' and h['invalid']>0), 'no errors at $BROKEN_HOP'))"; }
+shape() { api "/api/devices/$(enc "$SHAPE_DEVICE")?route=$SHAPE_ROUTE&window=${SHAPE_WINDOW:-15m}" | py "(any(s['hop']=='$SHAPE_HOP' and s.get('change') and s.get('previous',{}).get('schema') and s['current'].get('schema')!=s['previous'].get('schema') for s in d['shapes']), next((s['previous'].get('schema','?')+' → '+s['current'].get('schema','?') for s in d['shapes'] if s['hop']=='$SHAPE_HOP' and s.get('change')), 'no shape change at $SHAPE_HOP'))"; }
 outage() {
   eval "$OUTAGE_STOP" >/dev/null 2>&1
   local i blind=""
@@ -72,7 +74,7 @@ outage() {
   echo "tap health showed readings missed at $OUTAGE_HOP while the schema source was away"
 }
 mapped() {
-  curl -sf -X POST -H "Authorization: Bearer $HOPWAKE_CHECKS_TOKEN" "$API/api/devices/$WATCH_DEVICE/watch" >/dev/null || { echo "could not watch $WATCH_DEVICE"; return 1; }
+  curl -sf -X POST -H "Authorization: Bearer $HOPWAKE_CHECKS_TOKEN" "$API/api/devices/$(enc "$WATCH_DEVICE")/watch" >/dev/null || { echo "could not watch $WATCH_DEVICE"; return 1; }
   local i out=""
   for i in $(seq 1 40); do
     out=$(api /api/mappings | python3 -c "
@@ -83,7 +85,7 @@ for e in d['edges']:
 sys.exit(1)") && break
     sleep 10
   done
-  curl -sf -X DELETE -H "Authorization: Bearer $HOPWAKE_CHECKS_TOKEN" "$API/api/devices/$WATCH_DEVICE/watch" >/dev/null
+  curl -sf -X DELETE -H "Authorization: Bearer $HOPWAKE_CHECKS_TOKEN" "$API/api/devices/$(enc "$WATCH_DEVICE")/watch" >/dev/null
   [ -n "$out" ] || { echo "no proposals for $WATCH_FROM → $WATCH_TO"; return 1; }
   echo "proposed: $out"
 }

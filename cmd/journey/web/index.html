@@ -370,7 +370,7 @@ const names = list => list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${l
 const BAD = new Set(['stopped', 'silent']);
 const PALETTE = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)'];
 const openGroups = new Set();
-let startInfo = null, selKind = null, fleet = null, windowsNow = null, aliases = [], current = null, selHop = null, timer = null, selJourney = null, selJourneyAt = null, selRoute = null, shownRoute = null, showHealthy = false, hopFilter = null, diffAll = false;
+let storage = null, startInfo = null, selKind = null, fleet = null, windowsNow = null, aliases = [], current = null, selHop = null, timer = null, selJourney = null, selJourneyAt = null, selRoute = null, shownRoute = null, showHealthy = false, hopFilter = null, diffAll = false;
 const journeyCache = {};
 
 // Theme: follows the system; a manual choice is remembered in this browser.
@@ -397,7 +397,9 @@ const chName = name => name ? title(name) : 'Readings';
 const labelOf = (h, r) => (r && r.labels && r.labels[h]) || (fleet && allRoutes().map(x => (x.labels || {})[h]).find(Boolean)) || hopShort(h);
 // Lower-cases the first letter, unless the first word has another capital
 // (READINGS stream, MQTT broker, IoT Hub).
-const lower = s => s && !/^.\S*[A-Z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
+// A label goes lower case mid-sentence unless it is a name: a capital
+// after its first letter, as in MQTT or Data Explorer.
+const lower = s => s && !/^.\S*[A-Z]|\s[A-Z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
 // A hop in a sentence: "the measurements topic", but "MQTT".
 const theHop = (h, r) => { const x = labelOf(h, r); return /^[A-Z0-9]{2,}$/.test(x) ? x : `the ${lower(x)}`; };
 
@@ -429,6 +431,9 @@ async function loadFleet() {
   // this window, or while its next-step note has not been put away.
   const shownAny = fleet.devices.some(d => d.state !== 'unknown' || d.channels);
   startInfo = !shownAny || !firstRunDismissed() ? await get('/api/start').catch(() => null) : null;
+  // The disk estimate, for a fleet large enough to fill one (the service
+  // keeps it a few minutes).
+  storage = fleet.devices_total ? await get('/api/storage').catch(() => null) : null;
   // Offer no window longer than the store keeps.
   for (const o of $('window').options) o.hidden = parseInt(o.value) > (fleet.retention_hours || 72) && o.value.endsWith('h');
   if ($('tenant') && $('proj').tagName !== 'DETAILS') $('tenant').textContent = fleet.tenant;
@@ -638,9 +643,37 @@ function renderFleet() {
     ...(fleet.unrouted || []).map(u => ({ at: u.last, who: plural(u.devices, 'device', 'devices'), what: `Sends ${u.type}, which no channel takes` })),
   ].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 8);
 
+  // Groups such as plants (rules: groups): those failing together first, then
+  // the most troubled; healthy ones are only counted.
+  const grps = fleet.groups || [];
+  const grpNames = [...new Set(grps.map(g => g.name))];
+  const groupsSection = grps.length ? grpNames.map(nm => {
+    const gs = grps.filter(g => g.name === nm), bad = gs.filter(g => g.event || g.stopped || g.silent), fine = gs.length - bad.length;
+    return `<section aria-label="By ${esc(nm)}">
+      <h2>By ${esc(nm)}</h2><p class="hint">${plural(gs.length, nm, nm + 's')}; one verdict for a ${esc(nm)} whose devices fail together</p>
+      ${bad.length ? `<div style="overflow-x:auto"><table><thead><tr><th>${esc(title(nm))}</th><th>Devices</th><th>Healthy</th><th>Stopped</th><th>Silent</th><th>What Hopwake says</th></tr></thead><tbody>
+      ${bad.slice(0, 12).map(g => `<tr><td class="mono">${esc(g.value)}</td><td>${g.devices}</td><td>${g.ok}</td><td${g.stopped ? ' style="color:var(--break-ink)"' : ''}>${g.stopped}</td><td${g.silent ? ' style="color:var(--break-ink)"' : ''}>${g.silent}</td><td${g.event ? ' style="color:var(--break-ink)"' : ''}>${g.event ? esc(g.event.sentence) : 'Some devices stop on their own'}</td></tr>`).join('')}
+      </tbody></table></div>${bad.length > 12 ? `<p class="hint">${bad.length - 12} more with trouble.</p>` : ''}` : ''}
+      <p class="hint">${fine ? `${plural(fine, nm, nm + 's')} with every device healthy.` : ''}</p>
+    </section>`;
+  }).join('') : '';
+
   const nCause = causes.size + (absent.length ? 1 : 0);
-  const head = troubled.size ? `${plural(troubled.size, 'device needs', 'devices need')} attention` : seen.length ? `All ${plural(seen.length, 'device is', 'devices are')} healthy` : 'Nothing seen yet';
-  const sub = [troubled.size ? plural(nCause, 'cause', 'causes') : '', multi ? plural(routes.length, 'channel', 'channels') : '', `${healthy.length} of ${seen.length} healthy`, waiting.length ? `${waiting.length} waiting for Hopwake` : '', never.length ? `${plural(never.length, 'expected device', 'expected devices')} never reported` : ''].filter(Boolean).join(' · ');
+
+  // Storage: Hopwake records every reading unless the tap samples; at fleet
+  // scale it says what that costs and what sampling would, and changes nothing.
+  const gib = b => b >= 2 ** 40 ? `${(b / 2 ** 40).toFixed(1)} TiB` : `${Math.round(b / 2 ** 30).toLocaleString()} GiB`;
+  const opt = n => (storage && storage.options || []).find(o => o.n === n);
+  const storageSection = storage && storage.suggest ? `<section aria-label="Storage">
+      <h2>Storage</h2><p class="hint">For every project in this store, at the last hour's rate</p>
+      <p>${storage.sample > 1 ? `Recording one reading in ${storage.sample}` : 'Recording every reading'} adds about ${gib(storage.per_day)} a day; once every table holds its full retention, the store needs about <strong>${gib(storage.steady)}</strong>.</p>
+      <p class="soft">${[10, 50].filter(n => n !== storage.sample && opt(n)).map(n => `One reading in ${n} (<span class="mono">TAP_SAMPLE=${n}</span>): about ${gib(opt(n).steady)}`).join('; ')}. The tap still counts every reading it reads, and the untyped route is judged on those counts; a typed channel is judged on the sampled readings, so give it a <span class="mono">silent_after</span> that allows for them. Hopwake does not change this by itself.</p>
+    </section>` : '';
+
+  // A large fleet comes as its devices with trouble and a count of the healthy rest.
+  const unlisted = fleet.healthy_not_listed || 0;
+  const head = troubled.size ? `${plural(troubled.size, 'device needs', 'devices need')} attention` : seen.length + unlisted ? `All ${plural(seen.length + unlisted, 'device is', 'devices are')} healthy` : 'Nothing seen yet';
+  const sub = [troubled.size ? plural(nCause, 'cause', 'causes') : '', multi ? plural(routes.length, 'channel', 'channels') : '', `${(healthy.length + unlisted).toLocaleString()} of ${(seen.length + unlisted).toLocaleString()} healthy`, waiting.length ? `${waiting.length} waiting for Hopwake` : '', never.length ? `${plural(never.length, 'expected device', 'expected devices')} never reported` : ''].filter(Boolean).join(' · ');
   const filt = selChannel || hopFilter ? `<div class="filter">Showing ${hopFilter ? `${esc(theHop(hopFilter.hop, routeOf(hopFilter.route)))} on ${esc(chName(hopFilter.route))}` : esc(chName(selChannel))} <button type="button" class="linkbtn" id="clearF">Show everything</button></div>` : '';
 
   $('view').innerHTML = `
@@ -655,6 +688,8 @@ function renderFleet() {
       ${pipeline || '<div class="empty">No route in the rules file.</div>'}
       <p class="hint" style="margin-top:6px">Pick a channel or a hop to narrow the problems. A service on the line shows how it changes the data.</p>
     </section>
+    ${groupsSection}
+    ${storageSection}
     ${rows.length || never.length || absent.length ? `<section aria-label="Problems">
       <h2>Problems</h2><p class="hint">One row per cause, most devices first</p>
       ${filt}
@@ -664,7 +699,7 @@ function renderFleet() {
       <h2>Recent changes</h2><p class="hint">Payload shapes and message types, newest first</p>
       ${changes.length ? changes.map(x => `<div class="line"><span class="mono quiet">${hm(x.at)}</span><span class="mono w">${x.href ? `<a href="${x.href}">${esc(x.who)}</a>` : esc(x.who)}</span><span class="soft">${esc(x.what)}</span></div>`).join('') : `<div class="empty">No payload shape or message type changed ${esc(winWords())}.</div>`}
     </section>
-    ${seen.length ? `<section aria-label="Healthy devices"><button type="button" class="fold" id="healthyBtn" aria-expanded="${showHealthy}"><span class="mk" style="margin:0 2px" aria-hidden="true"></span>${plural(healthy.length, 'healthy device', 'healthy devices')}<span class="quiet">· every required hop reached</span>${icon('down', 16, `margin-left:auto;color:var(--quiet);transform:rotate(${showHealthy ? 180 : 0}deg)`)}</button>
+    ${seen.length ? `<section aria-label="Healthy devices"><button type="button" class="fold" id="healthyBtn" aria-expanded="${showHealthy}"><span class="mk" style="margin:0 2px" aria-hidden="true"></span>${plural(healthy.length + unlisted, 'healthy device', 'healthy devices')}<span class="quiet">· every required hop reached${unlisted ? '; find one by name above' : ''}</span>${icon('down', 16, `margin-left:auto;color:var(--quiet);transform:rotate(${showHealthy ? 180 : 0}deg)`)}</button>
       ${showHealthy && healthy.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Device</th>${multi ? '<th>Channels</th>' : ''}<th>Last seen</th></tr></thead><tbody>
         ${healthy.map(d => `<tr data-d="${esc(d.device)}"><td class="mono">${esc(d.device)}</td>${multi ? `<td>${chOf(d).map(c => `<span class="tag" style="margin-right:12px"><span class="sw" style="background:${colorOf(c.route)}"></span>${esc(chName(c.route))}</span>`).join('')}</td>` : ''}<td class="quiet">${(() => { const t = chOf(d).map(c => c.last).filter(Boolean).sort().pop(); return t ? ago(t) : '—'; })()}</td></tr>`).join('')}
       </tbody></table></div>` : ''}</section>` : `<div class="empty">No hop events in this window yet. Is the tap running?</div>`}`;

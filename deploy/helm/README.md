@@ -34,4 +34,17 @@ config:
 
 Large rules, Protobuf descriptors or schemas go in a ConfigMap of your own (`config.existingConfigMap`), mounted at `/etc/hopwake/config`. Every value is described in [`hopwake/values.yaml`](hopwake/values.yaml).
 
-Hooks in your services send their marks to `http://hopwake-collector.hopwake:4318` with the machine token, and read aliases and the capture list from `publicURL` (docs/hooks.md).
+Hooks in your services send their marks to `http://hopwake-collector.hopwake:4318` and read aliases and the capture list from `publicURL` (docs/hooks.md).
+
+**A token per sender.** By default every hook sends the machine token, the tap's own. To give each service a token of its own, so one can be rotated or withdrawn without touching the others, name the services in `collector.senders`, put each token in the Secret as `sender-<name>`, and list each in the access file's tokens with its SHA-256:
+
+```yaml
+collector:
+  senders: [store, readings-api]   # the Secret needs sender-store and sender-readings-api
+```
+
+**NATS, RabbitMQ and Pub/Sub.** Put the tap's NATS or RabbitMQ URL, password included, in the Secret as `nats-url` or `rabbitmq-url`, and set `tap.pubsub.project` for Pub/Sub. The tap's JetStream consumer and Pub/Sub subscriptions are named `<release>-tap`, so two releases never share one; their rights name it (docs/tap.md). Each replica reads a whole stream or topic, so keep `jetstream` and `pubsub` sources in a release whose tap has one replica.
+
+**Files beside the rules.** Profiles, JSON Schemas and `.proto` files go in `config.files`, by their path from the rules file, folders included (`profiles/sensor.yaml`); the chart puts them back in their folders.
+
+**Stores and OPC UA.** Put read-only connection strings for store sources in the Secret as `store-postgres`, `store-sqlserver` or `store-adx`, and the tap's OPC UA password as `opcua-password`. For OPC UA sources that sign or encrypt, keep the tap's application certificate in a TLS Secret and name it in `tap.opcua.certSecret`; the servers' admins trust that certificate once.

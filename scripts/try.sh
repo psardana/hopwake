@@ -10,11 +10,14 @@
 # Needs Docker with Compose. The pipeline and Hopwake keep running until
 # `scripts/try.sh stop`; the page is at http://localhost:8090.
 set -euo pipefail
+# The whole script is one block, so bash reads it all before running any of
+# it, and an edit to this file during a run cannot break that run.
+{
 cd "$(dirname "$0")/.."
 
 API=http://localhost:8090
 TOKEN=hopwake-dev-checks
-PIPELINES="mqtt-kafka plant registry sparkplug lorawan edge sinks rabbitmq nats pubsub http-coap aws azure"
+PIPELINES="mqtt-kafka plant registry sparkplug lorawan edge sinks rabbitmq nats pubsub http-coap plants stores opcua aws azure"
 
 describe() {
   case $1 in
@@ -29,6 +32,9 @@ describe() {
     nats)       echo "NATS subjects, a queue group, a JetStream stream and a store that refuses with a reason (~2 GB)" ;;
     pubsub)     echo "Google Cloud Pub/Sub (Google's emulator), a filtered subscription and a dead-letter topic (~2 GB)" ;;
     http-coap)  echo "Devices posting over HTTP and CoAP to an ingest service that marks and forwards each reading (~2 GB)" ;;
+    plants)     echo "Twelve plants of 40 sensors; one plant's link is cut, and it gets one verdict and one alert (~2 GB)" ;;
+    stores)     echo "A warehouse and Azure Data Explorer (Microsoft's emulator) that take readings by themselves (~4 GB)" ;;
+    opcua)      echo "Two OPC UA controllers (Microsoft's OPC PLC) behind a gateway to MQTT (~2 GB)" ;;
     aws)        echo "Shaped like AWS IoT Core into Kinesis (kinesis-mock), a function (~2 GB)" ;;
     azure)      echo "Shaped like Azure IoT Hub into Event Hubs (the Event Hubs emulator), a function (~3 GB)" ;;
     *) return 1 ;;
@@ -73,6 +79,11 @@ case $p in
   stop) stop_all; echo "stopped"; exit 0 ;;
 esac
 describe "$p" >/dev/null || { echo "no pipeline called $p" >&2; usage >&2; exit 2; }
+if [ "$p" = stores ] && [ "${ACCEPT_EULA:-}" != Y ]; then
+  echo "The stores pipeline runs Microsoft's Azure Data Explorer emulator, which starts only once you accept its licence:" >&2
+  echo "  https://aka.ms/adx.emulator.license — then run: ACCEPT_EULA=Y scripts/try.sh stores" >&2
+  exit 2
+fi
 if [ "$p" = azure ] && [ "${ACCEPT_EULA:-}" != Y ]; then
   echo "The azure pipeline runs Microsoft's Event Hubs emulator, which starts only once you accept its licence:" >&2
   echo "  https://github.com/Azure/azure-event-hubs-emulator-installer — then run: ACCEPT_EULA=Y scripts/try.sh azure" >&2
@@ -81,6 +92,9 @@ fi
 
 echo "Starting the $p pipeline: $(describe "$p")"
 stop_all
+# Hopwake's images first: the faults begin a minute after the pipeline
+# starts, and a first build takes longer than that.
+quiet docker compose -f deploy/compose.yaml build
 fault=60
 case $p in
   plant)
@@ -127,6 +141,13 @@ case $p in
     [ "$p" = rabbitmq ] && extra=(TAP_RABBITMQ=amqp://hopwake-tap:hopwake-tap@rabbitmq:5672/)
     [ "$p" = nats ] && extra=(TAP_NATS=nats://hopwake-tap:hopwake-tap@nats:4222)
     [ "$p" = pubsub ] && extra=(TAP_PUBSUB_PROJECT=hopwake-local PUBSUB_EMULATOR_HOST=pubsub:8085)
+    [ "$p" = opcua ] && extra=(HOPWAKE_OPCUA_PASSWORD=hopwake-tap)
+    if [ "$p" = stores ]; then
+      fault=150 # the emulator takes a while to start
+      # EXPLORER_URL: the emulator on another (x86-64) machine, instead of here.
+      [ -n "${EXPLORER_URL:-}" ] && export EXPLORER_HERE=0
+      extra=(HOPWAKE_STORE_POSTGRES=postgres://hopwake_read:hopwake-read@warehouse-db:5432/warehouse "HOPWAKE_STORE_ADX=Data Source=${EXPLORER_URL:-http://explorer:8080}")
+    fi
     quiet env "${hook_env[@]}" FAULT_AFTER=60s docker compose -f "reference/$p/compose.yaml" up -d --build
     # shellcheck disable=SC2046
     hopwake $(rules_for "$p") ${extra[@]+"${extra[@]}"} ;;
@@ -171,3 +192,5 @@ Open $API and sign in as owner@hopwake.test, password hopwake-owner.
 Follow one reading through every hop: docs/guides/$p.md
 Stop it all: scripts/try.sh stop
 EOF
+exit
+}

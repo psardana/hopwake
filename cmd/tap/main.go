@@ -13,11 +13,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/hex"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"log"
@@ -253,6 +255,34 @@ func main() {
 		}
 	}
 
+	// groupsOf finds the groups a reading names its device in (rules:
+	// groups), from its topic or its JSON payload.
+	groupsOf := func(topic string, subject bool, body []byte) map[string]string {
+		if len(rules.Groups) == 0 {
+			return nil
+		}
+		var doc any
+		parsed := false
+		lookup := func(path string) (any, bool) {
+			if !parsed {
+				parsed = true
+				if len(body) > 0 {
+					dec := json.NewDecoder(bytes.NewReader(body))
+					dec.UseNumber()
+					_ = dec.Decode(&doc)
+				}
+			}
+			return journey.Lookup(doc, path)
+		}
+		out := map[string]string{}
+		for _, g := range rules.Groups {
+			if v := g.GroupOf(topic, subject, lookup); v != "" {
+				out[g.Name] = v
+			}
+		}
+		return out
+	}
+
 	// observeFrom reads one message of a source: topic is where it was
 	// published (an MQTT topic, a NATS subject, a Kafka topic...).
 	observeFrom := func(src journey.Source, topic string, payload []byte, header func(string) string, recordKey []byte, delay time.Duration, at *recordAt) {
@@ -470,7 +500,38 @@ func main() {
 			Alias:       aliasOf,
 			Child:       child,
 			SchemaRef:   schemaRef,
+			Groups:      groupsOf(topic, kind == "nats" || kind == "jetstream", body),
 		})
+		hl.saw(src.HopName(), delay, err == nil)
+	}
+
+	// emitStore marks one reading a store said arrived (store sources), at the
+	// time the store says it arrived.
+	emitStore := func(src journey.Source, fields map[string]any, at time.Time) {
+		// A row is seen up to every + lag after it arrived, by design: only
+		// what goes past that is the tap behind.
+		every, lag := src.Store.Interval()
+		delay := max(time.Since(at)-every-lag, 0)
+		key, err := rules.RuleOf(src).ExtractFields("", fields, journey.Meta{})
+		if err != nil {
+			hl.saw(src.HopName(), 0, false)
+			return
+		}
+		jid := key.ID()
+		ctr.add(src.HopName(), key.Device, false)
+		body, _ := json.Marshal(fields)
+		payloadCopy := ""
+		isWatched := watched.has(key.Device, time.Now())
+		if isWatched {
+			payloadCopy, _ = capture.Prepare(body, rules.Redact)
+		}
+		if !isWatched && !sampled(jid, *sample) {
+			hl.saw(src.HopName(), delay, true)
+			return
+		}
+		err = rec.Record(ctx, hop.Event{JourneyID: jid, Tenant: key.Tenant, Device: key.Device, Seq: key.Seq, Hop: src.HopName(),
+			System: "store", Destination: src.Match, Op: hop.OpStore, Correlation: hop.Derived, At: at, Payload: payloadCopy,
+			Groups: groupsOf("", false, body)})
 		hl.saw(src.HopName(), delay, err == nil)
 	}
 
@@ -520,7 +581,7 @@ func main() {
 
 	var mqttHops, kafkaHops, kinesisHops, eventHubHops, rabbitHops, natsHops []string
 	var rabbitSources []rabbitSource
-	var natsCore, natsStreams, pubsubSources []journey.Source
+	var natsCore, natsStreams, pubsubSources, storeSources, opcuaSources []journey.Source
 	var pubsubHops []string
 	var mqttFilters, kafkaTopics, kinesisStreams []string
 	eventHubHop := ""
@@ -559,6 +620,10 @@ func main() {
 		case "pubsub":
 			pubsubSources = append(pubsubSources, s)
 			pubsubHops = append(pubsubHops, s.HopName())
+		case "store":
+			storeSources = append(storeSources, s)
+		case "opcua":
+			opcuaSources = append(opcuaSources, s)
 		}
 	}
 
@@ -842,6 +907,31 @@ func main() {
 		log.Printf("the rules have pubsub sources but TAP_PUBSUB_PROJECT is empty; they are not read")
 	}
 
+	// Stores asked which readings arrived, each on its own schedule; a store
+	// that cannot be reached at start is tried again by its reader.
+	storeUp := map[string]*atomic.Bool{}
+	for _, src := range storeSources {
+		up := &atomic.Bool{}
+		storeUp[src.HopName()] = up
+		sr, err := newStoreReader(src, emitStore, up)
+		if err != nil {
+			log.Printf("%v; it is not asked", err)
+			continue
+		}
+		log.Printf("%s: asking the %s store which readings arrived", src.HopName(), src.Store.Driver)
+		go sr.run(ctx)
+	}
+
+	// OPC UA servers, read-only.
+	for _, src := range opcuaSources {
+		up := &atomic.Bool{}
+		storeUp[src.HopName()] = up
+		or := &opcuaReader{src: src, up: up, observe: func(src journey.Source, topic string, body []byte, delay time.Duration) {
+			observeFrom(src, topic, body, nil, nil, delay, nil)
+		}}
+		go or.run(ctx)
+	}
+
 	// An event hub over AMQP, such as Azure IoT Hub's built-in endpoint. The
 	// connection string is a secret, so it comes only from the environment.
 	eventHubConn := os.Getenv("TAP_EVENTHUB")
@@ -882,7 +972,7 @@ func main() {
 				Tenant: rules.Tenant, Hop: h, Tap: tapID,
 				Connected: up.Load() && !wasDown,
 				Seen:      x.seen, Missed: x.missed, MaxDelay: x.maxDelay,
-				Every: *every, At: time.Now(),
+				Every: *every, Sample: *sample, At: time.Now(),
 			})
 		}
 	}
@@ -938,6 +1028,9 @@ func main() {
 			}
 			if pubsubProject != "" && len(pubsubHops) > 0 {
 				report(pubsubHops, &pubsubUp)
+			}
+			for hop, up := range storeUp {
+				report([]string{hop}, up)
 			}
 		case <-logTick.C:
 			logTotals(hl)

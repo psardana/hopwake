@@ -1,0 +1,404 @@
+{
+  "scenario": "plants",
+  "captured_at": "2026-11-22T18:21:09Z",
+  "note": "the plants scenario on one machine",
+  "tenant": "plants",
+  "time_precision": "0s",
+  "route": "all",
+  "journey": {
+    "id": "f37eab2fb21e92ee2eb2895864068cd0",
+    "device": "dev-0001",
+    "seq": 76,
+    "hops": [
+      {
+        "hop": "mqtt:plants/+/sensors/+/telemetry",
+        "label": "Plant gateways",
+        "op": "receive",
+        "at": "2026-11-22T18:21:05.411807503Z",
+        "payload": {
+          "device": "dev-0001",
+          "seq": 76,
+          "temperature_c": 23.29,
+          "time": "2026-11-22T18:21:05.407592539Z"
+        }
+      },
+      {
+        "hop": "hook:store.stored",
+        "label": "Store",
+        "via": "store",
+        "op": "store",
+        "at": "2026-11-22T18:21:05.420232258Z",
+        "payload": {
+          "device": "dev-0001",
+          "seq": 76,
+          "temperature_c": 23.29,
+          "time": "2026-11-22T18:21:05.407592539Z"
+        }
+      }
+    ]
+  },
+  "verdicts": [
+    {
+      "device": "dev-0001",
+      "state": "ok",
+      "sentence": "dev-0001: readings reach every hop, 9ms from first to last."
+    },
+    {
+      "device": "dev-0081",
+      "state": "silent",
+      "sentence": "dev-0081: no readings on this channel since 18:16:40 UTC."
+    },
+    {
+      "device": "dev-0082",
+      "state": "silent",
+      "sentence": "dev-0082: no readings on this channel since 18:16:40 UTC."
+    },
+    {
+      "device": "dev-0083",
+      "state": "silent",
+      "sentence": "dev-0083: no readings on this channel since 18:16:40 UTC."
+    },
+    {
+      "device": "dev-0241",
+      "state": "silent",
+      "sentence": "dev-0241: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0242",
+      "state": "silent",
+      "sentence": "dev-0242: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0243",
+      "state": "silent",
+      "sentence": "dev-0243: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0244",
+      "state": "silent",
+      "sentence": "dev-0244: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0245",
+      "state": "silent",
+      "sentence": "dev-0245: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0246",
+      "state": "silent",
+      "sentence": "dev-0246: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0247",
+      "state": "silent",
+      "sentence": "dev-0247: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0248",
+      "state": "silent",
+      "sentence": "dev-0248: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0249",
+      "state": "silent",
+      "sentence": "dev-0249: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0250",
+      "state": "silent",
+      "sentence": "dev-0250: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0251",
+      "state": "silent",
+      "sentence": "dev-0251: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0252",
+      "state": "silent",
+      "sentence": "dev-0252: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0253",
+      "state": "silent",
+      "sentence": "dev-0253: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0254",
+      "state": "silent",
+      "sentence": "dev-0254: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0255",
+      "state": "silent",
+      "sentence": "dev-0255: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0256",
+      "state": "silent",
+      "sentence": "dev-0256: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0257",
+      "state": "silent",
+      "sentence": "dev-0257: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0258",
+      "state": "silent",
+      "sentence": "dev-0258: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0259",
+      "state": "silent",
+      "sentence": "dev-0259: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0260",
+      "state": "silent",
+      "sentence": "dev-0260: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0261",
+      "state": "silent",
+      "sentence": "dev-0261: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0262",
+      "state": "silent",
+      "sentence": "dev-0262: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0263",
+      "state": "silent",
+      "sentence": "dev-0263: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0264",
+      "state": "silent",
+      "sentence": "dev-0264: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0265",
+      "state": "silent",
+      "sentence": "dev-0265: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0266",
+      "state": "silent",
+      "sentence": "dev-0266: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0267",
+      "state": "silent",
+      "sentence": "dev-0267: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0268",
+      "state": "silent",
+      "sentence": "dev-0268: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0269",
+      "state": "silent",
+      "sentence": "dev-0269: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0270",
+      "state": "silent",
+      "sentence": "dev-0270: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0271",
+      "state": "silent",
+      "sentence": "dev-0271: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0272",
+      "state": "silent",
+      "sentence": "dev-0272: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0273",
+      "state": "silent",
+      "sentence": "dev-0273: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0274",
+      "state": "silent",
+      "sentence": "dev-0274: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0275",
+      "state": "silent",
+      "sentence": "dev-0275: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0276",
+      "state": "silent",
+      "sentence": "dev-0276: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0277",
+      "state": "silent",
+      "sentence": "dev-0277: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0278",
+      "state": "silent",
+      "sentence": "dev-0278: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0279",
+      "state": "silent",
+      "sentence": "dev-0279: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    },
+    {
+      "device": "dev-0280",
+      "state": "silent",
+      "sentence": "dev-0280: no readings on this channel since 18:16:40 UTC.",
+      "group": "plant:P-07"
+    }
+  ],
+  "mappings": [
+    {
+      "from": "mqtt:plants/+/sensors/+/telemetry",
+      "to": "hook:store.stored",
+      "via": "store",
+      "pairs": 62,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "device",
+          "expr": "device",
+          "kind": "equal"
+        },
+        {
+          "out": "seq",
+          "expr": "seq",
+          "kind": "equal"
+        },
+        {
+          "out": "temperature_c",
+          "expr": "temperature_c",
+          "kind": "equal"
+        },
+        {
+          "out": "time",
+          "expr": "time",
+          "kind": "equal"
+        }
+      ]
+    }
+  ],
+  "alerts": [
+    {
+      "event": "stopped",
+      "state": "silent",
+      "devices": [
+        "dev-0081",
+        "dev-0082",
+        "dev-0083"
+      ]
+    },
+    {
+      "event": "stopped",
+      "state": "silent",
+      "devices": [
+        "dev-0241",
+        "dev-0242",
+        "dev-0243",
+        "dev-0244",
+        "dev-0245",
+        "dev-0246",
+        "dev-0247",
+        "dev-0248",
+        "dev-0249",
+        "dev-0250",
+        "dev-0251",
+        "dev-0252",
+        "dev-0253",
+        "dev-0254",
+        "dev-0255",
+        "dev-0256",
+        "dev-0257",
+        "dev-0258",
+        "dev-0259",
+        "dev-0260",
+        "dev-0261",
+        "dev-0262",
+        "dev-0263",
+        "dev-0264",
+        "dev-0265",
+        "dev-0266",
+        "dev-0267",
+        "dev-0268",
+        "dev-0269",
+        "dev-0270",
+        "dev-0271",
+        "dev-0272",
+        "dev-0273",
+        "dev-0274",
+        "dev-0275",
+        "dev-0276",
+        "dev-0277",
+        "dev-0278",
+        "dev-0279",
+        "dev-0280"
+      ],
+      "group": "plant:P-07",
+      "group_size": 40
+    }
+  ],
+  "groups": [
+    {
+      "name": "plant",
+      "value": "P-07",
+      "devices": 40,
+      "event": {
+        "state": "silent",
+        "affected": 40,
+        "sentence": "plant P-07 is silent: 40 of its 40 devices since 18:16:40 UTC; nothing of theirs arrives at any hop."
+      }
+    }
+  ]
+}

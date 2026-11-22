@@ -1,0 +1,84 @@
+{
+  "scenario": "stores",
+  "captured_at": "2026-11-22T20:48:51Z",
+  "note": "the stores scenario on one machine, Data Explorer on Microsoft's emulator",
+  "tenant": "stores",
+  "time_precision": "0s",
+  "route": "warehouse",
+  "journey": {
+    "id": "e6f1ec0bdfe9bc8e7cc7376dd39f161e",
+    "device": "dev-01",
+    "seq": 159,
+    "hops": [
+      {
+        "hop": "mqtt:sensors/+/telemetry",
+        "label": "Sensors",
+        "op": "receive",
+        "at": "2026-11-22T20:48:40.664060636Z",
+        "payload": {
+          "device": "dev-01",
+          "seq": 159,
+          "temperature_c": 17.67,
+          "time": "2026-11-22T20:48:40.66228346Z"
+        }
+      },
+      {
+        "hop": "store:warehouse",
+        "label": "Warehouse",
+        "via": "warehouse ingestion",
+        "op": "store",
+        "at": "2026-11-22T20:48:41.334644Z",
+        "payload": {
+          "at": "2026-11-22T20:48:41.334644Z",
+          "device": "dev-01",
+          "seq": 159
+        }
+      }
+    ]
+  },
+  "verdicts": [
+    {
+      "device": "dev-01",
+      "state": "ok",
+      "sentence": "dev-01: readings reach every hop, 668ms from first to last."
+    },
+    {
+      "device": "dev-05",
+      "state": "stopped",
+      "sentence": "dev-05: readings stop at data connection. 87 readings since 20:45:28 UTC reached mqtt:sensors/+/telemetry and never arrived at store:explorer."
+    },
+    {
+      "device": "dev-06",
+      "state": "stopped",
+      "sentence": "dev-06: readings stop at warehouse ingestion. 87 readings since 20:45:28 UTC reached mqtt:sensors/+/telemetry and never arrived at store:warehouse."
+    }
+  ],
+  "mappings": [
+    {
+      "from": "mqtt:sensors/+/telemetry",
+      "to": "store:warehouse",
+      "via": "warehouse ingestion",
+      "pairs": 121,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "device",
+          "expr": "device",
+          "kind": "equal"
+        },
+        {
+          "out": "seq",
+          "expr": "seq",
+          "kind": "equal"
+        }
+      ],
+      "dropped": [
+        "temperature_c",
+        "time"
+      ],
+      "new": [
+        "at"
+      ]
+    }
+  ]
+}

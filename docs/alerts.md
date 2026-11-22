@@ -42,7 +42,8 @@ the page does, and sends on changes.
 ## Silences and maintenance windows
 
 A silence keeps alerts quiet for devices matching a pattern (`SN00000042`,
-`SN000000*`, `plant/edge-2/*`, or `*` for all, including the tap), on every
+`SN000000*`, `plant/edge-2/*`, a group such as `plant:P-0142` or `plant:P-01*`
+(rules: `groups`), or `*` for all, including the tap), on every
 channel or one, from now or from a later time (a maintenance window), for up
 to 30 days. A stop a silence holds back is told when the silence ends, if it
 still lasts; resolves are always told.
@@ -105,6 +106,10 @@ The links in messages start from `HOPWAKE_PUBLIC_URL`.
   "url": "https://hopwake.example.org/p/mqtt-kafka/#/device/SN00000042"
 }
 ```
+
+When most of a group fails together (rules: `groups`), its devices are one
+message, with `"group": "plant:P-0142"` and `"group_size"`, the group's
+number of devices.
 
 `event` is `stopped` or `resolved`; `state` is `stopped`, `silent`,
 `wrong` (values that break a confirmed mapping) or `blind` (the tap, not a

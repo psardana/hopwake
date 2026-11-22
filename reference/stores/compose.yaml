@@ -1,0 +1,75 @@
+# Stores that take readings by themselves: ten sensors publish over MQTT; a
+# loader stands in for each store's own ingestion and writes every reading to
+# a warehouse (Postgres, which stamps when each row arrived) and to Azure Data
+# Explorer (Microsoft's emulator, which keeps each row's ingestion time), the
+# way Data Explorer's data connection pulls from Event Hubs with no team code
+# in between. Hopwake's tap reads the broker and asks each store, read-only,
+# which readings arrived.
+#
+#   ACCEPT_EULA=Y docker compose -f reference/stores/compose.yaml up -d --build
+#   HOPWAKE_RULES=../reference/stores/rules.yaml HOPWAKE_FLEET=../reference/stores/fleet.txt \
+#     HOPWAKE_NETWORK=hopwake-stores_default \
+#     HOPWAKE_STORE_POSTGRES=postgres://hopwake_read:hopwake-read@warehouse-db:5432/warehouse \
+#     HOPWAKE_STORE_ADX='Data Source=http://explorer:8080' \
+#     docker compose -f deploy/compose.yaml up -d --build
+#
+# The Data Explorer emulator starts only once you accept Microsoft's licence
+# for it (ACCEPT_EULA=Y). It is built for amd64; on Apple silicon Docker runs
+# it emulated, so give it a few minutes and about 4 GB.
+#
+# Faults, from FAULT_AFTER (default 120s) on:
+#   dev-05  Data Explorer's ingestion leaves its readings out
+#   dev-06  the warehouse's ingestion leaves its readings out
+# The passwords here are throwaway values for this local scenario.
+name: hopwake-stores
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0.20
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  # Microsoft's emulator runs on x86-64 only. Elsewhere, run it on an x86-64
+  # machine and set EXPLORER_URL to it; then it is not started here.
+  explorer:
+    image: mcr.microsoft.com/azuredataexplorer/kustainer-linux:2026.10.29.1806-2643-0ef1614-master
+    platform: linux/amd64
+    deploy: {replicas: "${EXPLORER_HERE:-1}"}
+    environment:
+      ACCEPT_EULA: ${ACCEPT_EULA:?set ACCEPT_EULA=Y to accept the Data Explorer emulator licence}
+    mem_limit: 4g
+
+  warehouse-db:
+    image: postgres:17
+    environment: {POSTGRES_USER: warehouse, POSTGRES_PASSWORD: warehouse, POSTGRES_DB: warehouse}
+    volumes:
+      - ./warehouse-read.sql:/docker-entrypoint-initdb.d/warehouse-read.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U warehouse -d warehouse"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  devices:
+    restart: on-failure
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: storeloader}}
+    environment:
+      APP_ROLE: devices
+    depends_on: [mosquitto]
+
+  loader:
+    restart: on-failure
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: storeloader}}
+    environment:
+      APP_ROLE: loader
+      FAULT_AFTER: ${FAULT_AFTER:-120s}
+      EXPLORER_URL: ${EXPLORER_URL:-http://explorer:8080}
+      # A real Data Explorer's event hub (scripts/stores-azure.sh), instead
+      # of the emulator.
+      EXPLORER_EVENTHUB: ${EXPLORER_EVENTHUB:-}
+      EXPLORER_DROP: dev-05
+      WAREHOUSE_DROP: dev-06
+    depends_on:
+      mosquitto: {condition: service_started}
+      warehouse-db: {condition: service_healthy}
+      explorer: {condition: service_started, required: false}

@@ -331,3 +331,48 @@ route:
 		t.Fatalf("pubsub source: %+v %v", s, ok)
 	}
 }
+
+func TestOPCUASecurity(t *testing.T) {
+	o := &OPCUASpec{Security: "sign_and_encrypt"}
+	if m, p := o.Mode(); m != "SignAndEncrypt" || p != "Basic256Sha256" {
+		t.Fatalf("%s %s", m, p)
+	}
+	if m, p := (&OPCUASpec{}).Mode(); m != "None" || p != "None" {
+		t.Fatalf("%s %s", m, p)
+	}
+	for sec, ok := range map[string]bool{"sign": true, "encrypt": false} {
+		src := `tenant: t
+route: [opcua:c]
+sources:
+  - {name: c, kind: opcua, match: c, device_field: device, seq_field: value, opcua: {servers: [{name: p, endpoint: "opc.tcp://p:4840"}], nodes: ["ns=3;s=A"], security: ` + sec + `}}
+`
+		_, err := ParseConfig([]byte(src))
+		if (err == nil) != ok {
+			t.Errorf("security %s: %v", sec, err)
+		}
+	}
+}
+
+func TestLateAllowsForStoresAndSlowHops(t *testing.T) {
+	src := `tenant: t
+sources:
+  - {name: m, kind: mqtt, match: "s/+/t", device_from_topic: "s/{device}/t", seq_field: seq, as_type: r}
+  - {name: u, kind: mqtt, match: "s/+/u", device_from_topic: "s/{device}/u", seq_field: seq, as_type: r}
+  - {name: x, kind: store, as_type: r, match: explorer, device_field: device, seq_field: seq, store: {driver: adx, dsn_env: X, database: D, query: "R | where ingestion_time() > {from} and ingestion_time() <= {to}", every: 10s, lag: 30s}}
+routes:
+  - name: fast
+    types: [r]
+    steps: [{hop: "mqtt:s/+/t"}, {hop: "mqtt:s/+/u"}]
+  - name: explorer
+    types: [r]
+    steps: [{hop: "mqtt:s/+/t"}, {hop: "store:explorer", takes: 1m}]
+`
+	c, err := ParseConfig([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rs := c.AllRoutes()
+	if c.Late(rs[0]) != 0 || c.Late(rs[1]).Seconds() != 100 {
+		t.Fatalf("late: %v %v", c.Late(rs[0]), c.Late(rs[1]))
+	}
+}

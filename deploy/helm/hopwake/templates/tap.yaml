@@ -36,11 +36,38 @@ spec:
             - {name: TAP_KAFKA_TLS, value: {{ ternary "true" "" $t.kafka.tls | quote }}}
             - {name: TAP_GROUP, value: {{ $t.kafka.group | quote }}}
             - {name: TAP_SAMPLE, value: {{ $t.sample | quote }}}
+            # NATS and RabbitMQ URLs carry the tap's password: from the Secret.
+            - {name: TAP_NATS, valueFrom: {secretKeyRef: {name: {{ include "hopwake.secret" . }}, key: nats-url, optional: true}}}
+            - {name: TAP_RABBITMQ, valueFrom: {secretKeyRef: {name: {{ include "hopwake.secret" . }}, key: rabbitmq-url, optional: true}}}
+            - {name: TAP_PUBSUB_PROJECT, value: {{ $t.pubsub.project | quote }}}
+            # Read-only connection strings for store sources, and the
+            # password of the tap's OPC UA user (rules: dsn_env, password_env).
+            - {name: HOPWAKE_STORE_POSTGRES, valueFrom: {secretKeyRef: {name: {{ include "hopwake.secret" . }}, key: store-postgres, optional: true}}}
+            - {name: HOPWAKE_STORE_SQLSERVER, valueFrom: {secretKeyRef: {name: {{ include "hopwake.secret" . }}, key: store-sqlserver, optional: true}}}
+            - {name: HOPWAKE_STORE_ADX, valueFrom: {secretKeyRef: {name: {{ include "hopwake.secret" . }}, key: store-adx, optional: true}}}
+            - {name: HOPWAKE_OPCUA_PASSWORD, valueFrom: {secretKeyRef: {name: {{ include "hopwake.secret" . }}, key: opcua-password, optional: true}}}
+            {{- if $t.opcua.certSecret }}
+            # The tap's OPC UA application certificate, from a TLS Secret.
+            - {name: TAP_OPCUA_CERT, value: /etc/hopwake/opcua/tls.crt}
+            - {name: TAP_OPCUA_KEY, value: /etc/hopwake/opcua/tls.key}
+            {{- end }}
+            # The tap's own JetStream consumer and Pub/Sub subscriptions are
+            # named per release, so two releases never share one.
+            - {name: TAP_NATS_NAME, value: {{ $t.nats.name | default (printf "%s-tap" .Release.Name) | quote }}}
+            - {name: TAP_PUBSUB_NAME, value: {{ $t.pubsub.name | default (printf "%s-tap" .Release.Name) | quote }}}
             {{- range $k, $v := $t.env }}
             - {name: {{ $k }}, value: {{ $v | quote }}}
             {{- end }}
           resources: {{- toYaml $t.resources | nindent 12 }}
-          volumeMounts: [{name: config, mountPath: /etc/hopwake/config}]
+          volumeMounts:
+            - {name: config, mountPath: /etc/hopwake/config}
+            {{- if $t.opcua.certSecret }}
+            - {name: opcua, mountPath: /etc/hopwake/opcua, readOnly: true}
+            {{- end }}
       volumes:
         - name: config
-          configMap: {name: {{ include "hopwake.config" . }}}
+          {{- include "hopwake.configVolume" . | nindent 10 }}
+        {{- if $t.opcua.certSecret }}
+        - name: opcua
+          secret: {secretName: {{ $t.opcua.certSecret | quote }}}
+        {{- end }}

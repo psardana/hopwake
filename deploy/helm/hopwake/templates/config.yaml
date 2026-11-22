@@ -8,6 +8,9 @@ data:
   rules.yaml: {{ required "config.rules is needed" .Values.config.rules | quote }}
   access.yaml: {{ required "config.access is needed" .Values.config.access | quote }}
   fleet.txt: {{ .Values.config.fleet | quote }}
+  {{- range $path, $body := .Values.config.files }}
+  {{ $path | replace "/" "__" | quote }}: {{ $body | quote }}
+  {{- end }}
 {{- end }}
 ---
 apiVersion: v1
@@ -18,10 +21,16 @@ metadata:
 data:
   collector.yaml: |
     # Stock OpenTelemetry Collector: hop events in over OTLP, out to ClickHouse;
-    # only senders with the machine token get in.
+    # only senders with a token get in: the tap's (machine-token) and one per
+    # sender named in collector.senders (sender-<name>), so each can be
+    # rotated, or withdrawn, on its own.
     extensions:
       bearertokenauth:
-        tokens: ["${env:HOPWAKE_WRITER_TOKEN}"]
+        tokens:
+          - "${env:HOPWAKE_WRITER_TOKEN}"
+          {{- range $i, $s := .Values.collector.senders }}
+          - "${env:HOPWAKE_SENDER_TOKEN_{{ $i }}}"
+          {{- end }}
     receivers:
       otlp:
         protocols:

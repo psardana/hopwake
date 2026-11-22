@@ -1,0 +1,49 @@
+# Controllers behind an OPC UA gateway: two simulated controllers (Microsoft's
+# OPC PLC), each with five counters that change every two seconds; a gateway
+# subscribes to them over OPC UA and forwards every change over MQTT to
+# controllers/<controller>/<node>/telemetry. Hopwake's tap subscribes to the
+# same nodes, read-only, as the controllers' non-privileged user, and reads
+# the gateway's topic.
+#
+#   docker compose -f reference/opcua/compose.yaml up -d
+#   HOPWAKE_RULES=../reference/opcua/rules.yaml HOPWAKE_FLEET=../reference/opcua/fleet.txt \
+#     HOPWAKE_NETWORK=hopwake-opcua_default HOPWAKE_OPCUA_PASSWORD=hopwake-tap \
+#     docker compose -f deploy/compose.yaml up -d --build
+#
+# Faults, from FAULT_AFTER (default 120s) on:
+#   plc-2/SlowUInt3  falls out of the gateway's configuration: no longer forwarded
+#   plc-1/SlowUInt5  forwarded in OPC UA's own JSON encoding, after a gateway update
+# The passwords here are throwaway values for this local scenario.
+name: hopwake-opcua
+
+x-plc: &plc
+  image: mcr.microsoft.com/iotedge/opc-plc:2.15.12
+  # Five counters (SlowUInt1..5) changing every 2 s; no other simulated nodes;
+  # no anonymous sessions; the gateway as admin, Hopwake as the default,
+  # non-privileged user.
+  command: [--pn=50000, --ut, --aa, --daa, --sn=5, --sr=2, --st=UInt, --fn=0, --gn=0,
+            --au=gateway, --ac=gateway, --du=hopwake-tap, --dc=hopwake-tap]
+
+services:
+  plc-1:
+    <<: *plc
+    hostname: plc-1
+  plc-2:
+    <<: *plc
+    hostname: plc-2
+
+  mosquitto:
+    image: eclipse-mosquitto:2.0.20
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  gateway:
+    restart: on-failure
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: opcuagw}}
+    environment:
+      FAULT_AFTER: ${FAULT_AFTER:-120s}
+      DROP_NODES: plc-2/SlowUInt3
+      ENCODED_NODES: plc-1/SlowUInt5
+      GW_USER: gateway
+      GW_PASSWORD: gateway
+    depends_on: [plc-1, plc-2, mosquitto]

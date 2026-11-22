@@ -1,0 +1,58 @@
+# Plants full of sensors: 12 plants of 40 sensors each publish readings over
+# MQTT to plants/<plant>/sensors/<sensor>/telemetry; a store keeps each
+# sensor's latest reading and marks it with the Hopwake hook. Hopwake reads
+# each sensor's plant from the topic (rules: groups), judges each plant, and
+# sends its alerts to a webhook sink that keeps what it received.
+#
+#   docker compose -f reference/plants/compose.yaml up -d --build
+#   HOPWAKE_RULES=../reference/plants/rules.yaml HOPWAKE_FLEET=../reference/plants/fleet.txt \
+#     HOPWAKE_NETWORK=hopwake-plants_default docker compose -f deploy/compose.yaml up -d --build
+#
+# Faults, from FAULT_AFTER (default 120s) on:
+#   P-07              its link is cut: all 40 sensors go quiet together
+#   dev-0081..0083    three sensors of P-03 go quiet on their own
+name: hopwake-plants
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0.20
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  plants:
+    restart: on-failure
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: plantsim}}
+    environment:
+      FAULT_AFTER: ${FAULT_AFTER:-120s}
+      CUT_PLANTS: P-07
+      QUIET_SENSORS: dev-0081,dev-0082,dev-0083
+    depends_on: [mosquitto]
+
+  store:
+    restart: on-failure
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: sitestore}}
+    environment:
+      STORE_BROKER: tcp://mosquitto:1883
+      STORE_TOPIC: plants/+/sensors/+/telemetry
+      STORE_DB: postgres://readings:readings@readings-db:5432/readings
+      HOPWAKE_TENANT: plants
+      HOPWAKE_OTLP_ENDPOINT: ${HOPWAKE_OTLP_ENDPOINT:-http://collector:4318}
+      HOPWAKE_TOKEN: ${HOPWAKE_HOOK_TOKEN:-hopwake-dev-tap}
+      HOPWAKE_API: ${HOPWAKE_API:-http://journey:8090}
+    depends_on:
+      readings-db: {condition: service_healthy}
+      mosquitto: {condition: service_started}
+
+  readings-db:
+    image: postgres:17
+    environment: {POSTGRES_USER: readings, POSTGRES_PASSWORD: readings, POSTGRES_DB: readings}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U readings -d readings"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Where the alerts go: keeps every message it receives (GET /received).
+  webhook-sink:
+    restart: on-failure
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: webhooksink}}

@@ -38,6 +38,9 @@ const (
 	AttrAlias       = "hopwake.device.alias"
 	AttrChild       = "hopwake.device.child"
 	AttrSchemaRef   = "hopwake.schema.ref"
+	// AttrGroupPrefix + a group's name holds the group the device is in at
+	// this hop, such as hopwake.group.plant = P-0142.
+	AttrGroupPrefix = "hopwake.group."
 
 	// SchemaVersion hop/v1 adds the shape attributes to hop/v0.
 	SchemaVersion = "hop/v1"
@@ -81,14 +84,15 @@ type Event struct {
 	Correlation Correlation
 	Bytes       int
 	At          time.Time
-	ShapeFP     string // fingerprint of the payload's shape at this hop
-	ShapeFields string // the shape's fields, sent with the first event of a new shape only
-	Reason      string // why a reading was rejected or failed (op drop or error)
-	Payload     string // the redacted payload, for watched devices only
-	MessageType string // the message's type, for sources that name one
-	Alias       string // another name of the device at this hop, "kind:value", e.g. "assetId:100042"
-	Child       string // the device behind this gateway the reading is about, if any
-	SchemaRef   string // the registry schema the payload used, e.g. "readings-value v2 (id 7)"
+	ShapeFP     string            // fingerprint of the payload's shape at this hop
+	ShapeFields string            // the shape's fields, sent with the first event of a new shape only
+	Reason      string            // why a reading was rejected or failed (op drop or error)
+	Payload     string            // the redacted payload, for watched devices only
+	MessageType string            // the message's type, for sources that name one
+	Alias       string            // another name of the device at this hop, "kind:value", e.g. "assetId:100042"
+	Child       string            // the device behind this gateway the reading is about, if any
+	SchemaRef   string            // the registry schema the payload used, e.g. "readings-value v2 (id 7)"
+	Groups      map[string]string // the groups the reading names its device in, by group name (rules: groups)
 }
 
 // Validate reports what is wrong with an event, if anything.
@@ -161,6 +165,11 @@ func (r *Recorder) Record(ctx context.Context, e Event) error {
 	}
 	if e.Alias != "" {
 		span.SetAttributes(attribute.String(AttrAlias, e.Alias))
+	}
+	for name, v := range e.Groups {
+		if v != "" {
+			span.SetAttributes(attribute.String(AttrGroupPrefix+name, v))
+		}
 	}
 	span.End(trace.WithTimestamp(at))
 	return nil

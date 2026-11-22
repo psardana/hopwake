@@ -38,6 +38,10 @@ type Group struct {
 	Since    time.Time `json:"since"`
 	URL      string    `json:"url,omitempty"` // the device page, or the fleet for several
 	Gateways []string  `json:"gateways,omitempty"`
+	// Group is set when the devices are most of one group that fails
+	// together, such as a plant: its name:value and how many devices it has.
+	Group     string `json:"group,omitempty"`
+	GroupSize int    `json:"group_size,omitempty"`
 }
 
 // listed is how many devices a message names before "and N more".
@@ -56,6 +60,16 @@ func (g Group) Title() string {
 	who := g.Devices[0]
 	if n > 1 {
 		who = fmt.Sprintf("%d devices", n)
+	}
+	if g.Group != "" {
+		// One group failing together: say the group first.
+		name, value, _ := strings.Cut(g.Group, ":")
+		of := fmt.Sprintf("%d devices", n)
+		if g.GroupSize > 0 {
+			of = fmt.Sprintf("%d of its %d devices", n, g.GroupSize)
+		}
+		who = fmt.Sprintf("%s %s, %s,", name, value, of)
+		n = 2 // plural verbs
 	}
 	where := ""
 	switch {

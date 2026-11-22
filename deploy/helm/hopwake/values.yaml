@@ -38,12 +38,16 @@ config:
     tokens:
       - {name: taps-and-hooks, projects: [my-fleet], roles: [writer, tap], sha256: "0000000000000000000000000000000000000000000000000000000000000000"}
   fleet: ""
+  # More files beside the rules file, by their path from it, folders
+  # included: profiles/sensor.yaml, schemas/reading.json, protos/...
+  files: {}
 
 # Secrets: name an existing Secret with these keys, or let the chart make one
 # from secretValues (fine for a trial; use your secret store in production).
 #   machine-token, session-key, oidc-client-secret, clickhouse-admin-password,
 #   clickhouse-collector-password, clickhouse-journey-password,
-#   and the tap's broker credentials: mqtt-password, kafka-password (optional)
+#   and the tap's broker credentials: mqtt-password, kafka-password, nats-url,
+#   rabbitmq-url (optional); and sender-<name> for each of collector.senders
 existingSecret: ""
 secretValues: {}
 
@@ -59,6 +63,17 @@ tap:
   replicas: 1
   mqtt: {url: "", user: "", clientID: "", share: ""}
   kafka: {brokers: "", sasl: "", user: "", tls: false, group: ""}
+  # NATS (URL in the Secret's nats-url) and Pub/Sub. The tap's JetStream
+  # consumer and Pub/Sub subscriptions are named <release>-tap unless set.
+  # Every replica reads a whole stream or topic: keep jetstream and pubsub
+  # sources in a release whose tap has one replica.
+  nats: {name: ""}
+  pubsub: {project: "", name: ""}
+  # OPC UA sources that sign or encrypt: a kubernetes.io/tls Secret holding
+  # the tap's application certificate (tls.crt, tls.key). Store connection
+  # strings and the OPC UA password go in the Secret (store-postgres,
+  # store-sqlserver, store-adx, opcua-password).
+  opcua: {certSecret: ""}
   sample: 1
   env: {}            # any other TAP_* setting (docs/tap.md)
   resources: {requests: {cpu: 250m, memory: 256Mi}}
@@ -79,6 +94,10 @@ journey:
 
 collector:
   image: otel/opentelemetry-collector-contrib:0.164.0
+  # A token of its own for each service that sends marks, by name: each needs
+  # sender-<name> in the Secret, and an entry in the access file's tokens.
+  # The tap keeps machine-token. Empty: every hook sends machine-token too.
+  senders: []        # e.g. [store, readings-api]
   service: {type: ClusterIP, port: 4318}   # hooks send their marks here
   resources: {requests: {cpu: 100m, memory: 128Mi}}
 

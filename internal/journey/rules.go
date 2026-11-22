@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -70,6 +71,12 @@ type Config struct {
 
 	// Alerts tells people when a device stops; nil sends nothing.
 	Alerts *Alerts `yaml:"alerts"`
+
+	// Groups name where readings say which group a device belongs to, such
+	// as its plant or site: a label beside the device, never part of the
+	// journey ID. The fleet can be seen by group, and a group whose devices
+	// fail together gets one verdict and one alert.
+	Groups []Group `yaml:"groups"`
 
 	Dir      string              `yaml:"-"` // the rules file's directory; schema paths are relative to it
 	profiles map[string]*Profile // by name, base included
@@ -178,6 +185,26 @@ func (r TypedRoute) Holds() map[string]time.Duration {
 	return out
 }
 
+// Late is how much longer than the grace readings may take on a route
+// before they are judged: the most any of its hops is late by design. That is
+// a step's takes, plus, for a hop a store source reads, how often the tap
+// asks the store and how long it waits (every + lag), since the tap sees a
+// row only that long after it arrived.
+func (c *Config) Late(rt TypedRoute) time.Duration {
+	var most time.Duration
+	for _, st := range rt.Steps {
+		d := st.Takes
+		for _, src := range c.Sources {
+			if src.Store != nil && src.HopName() == st.Hop {
+				every, lag := src.Store.Interval()
+				d += every + lag
+			}
+		}
+		most = max(most, d)
+	}
+	return most
+}
+
 // Optional returns the route's optional hops.
 func (r TypedRoute) Optional() []string {
 	out := []string{}
@@ -281,6 +308,9 @@ type Step struct {
 	// Readings waiting here are held, not lost, until this much time has
 	// passed; once they go on, the wait is told as late.
 	Holds time.Duration `yaml:"holds"`
+	// Takes is how much longer than usual readings may take to reach this
+	// hop, as at a store that takes them in in batches.
+	Takes time.Duration `yaml:"takes"`
 }
 
 // RequiredHops returns the hops every reading should reach, in order.
@@ -432,6 +462,73 @@ func (s Source) Taught(body []byte) string {
 	return ""
 }
 
+// Group says where a reading names a group its device belongs to: a level of
+// its topic or subject ({group} in FromTopic, written like the source's
+// topic), or a field of its payload.
+type Group struct {
+	Name      string      `yaml:"name"`
+	FromTopic string      `yaml:"from_topic"`
+	Field     string      `yaml:"field"`
+	AlertWhen *GroupAlert `yaml:"alert_when"`
+}
+
+// GroupAlert says when a group's devices count as failing together: at least
+// Share of the group's devices, and at least MinDevices of them, stopped or
+// silent at the same place, starting within Within of each other.
+type GroupAlert struct {
+	Share      float64       `yaml:"share"`
+	MinDevices int           `yaml:"min_devices"`
+	Within     time.Duration `yaml:"within"`
+}
+
+// When returns the group's alert rule with its defaults: 80% of the group,
+// at least 20 devices, within 5 minutes.
+func (g Group) When() GroupAlert {
+	w := GroupAlert{Share: 0.8, MinDevices: 20, Within: 5 * time.Minute}
+	if a := g.AlertWhen; a != nil {
+		if a.Share > 0 {
+			w.Share = a.Share
+		}
+		if a.MinDevices > 0 {
+			w.MinDevices = a.MinDevices
+		}
+		if a.Within > 0 {
+			w.Within = a.Within
+		}
+	}
+	return w
+}
+
+// GroupOf finds the group a reading names: from its topic (a NATS subject
+// when subject is set), else from its payload's fields (lookup). "" when it
+// names none.
+func (g Group) GroupOf(topic string, subject bool, lookup func(path string) (any, bool)) string {
+	if g.FromTopic != "" {
+		pat := strings.Replace(g.FromTopic, "{group}", "{device}", 1)
+		v, ok := deviceFromTopic(pat, topic)
+		if subject {
+			v, ok = deviceFromSubject(pat, topic)
+		}
+		if ok {
+			return v
+		}
+		return ""
+	}
+	if g.Field != "" && lookup != nil {
+		if v, ok := lookup(g.Field); ok {
+			switch x := v.(type) {
+			case string:
+				return x
+			case json.Number:
+				return x.String()
+			case float64:
+				return strconv.FormatFloat(x, 'f', -1, 64)
+			}
+		}
+	}
+	return ""
+}
+
 // Source is one kind of message a tap reads.
 type Source struct {
 	Name            string `yaml:"name"`
@@ -505,6 +602,13 @@ type Source struct {
 	// Subject, on a jetstream source, is the subject filter the tap reads the
 	// stream (match) with: all the stream's subjects unless set.
 	Subject string `yaml:"subject"`
+	// OPCUA, on an opcua source, is the OPC UA servers and nodes the tap
+	// subscribes to, read-only.
+	OPCUA *OPCUASpec `yaml:"opcua"`
+	// Store, on a store source, is a store the tap asks, read-only, which
+	// readings arrived: for stores that take readings by themselves, where no
+	// hook fits and no consumer group can be followed.
+	Store *StoreSpec `yaml:"store"`
 	// Subscription, on a pubsub source, is a subscription made for the tap
 	// to read the topic (match) through; unless set, the tap makes one of its
 	// own.
@@ -517,6 +621,88 @@ type Source struct {
 	// names none (or a different one) but carries readings that started as
 	// that type.
 	AsType string `yaml:"as_type"`
+}
+
+// OPCUASpec is what the tap reads from OPC UA servers, such as controllers
+// behind a gateway: it subscribes to each node on each server (monitored
+// items), as a user that may browse, read and subscribe, and never writes.
+// Each change of a node's value is a reading, as JSON: {"device", "value",
+// "source_time"}, the device being <server>/<node>, so the source's rule
+// reads it like any other: device_field: device, and seq_field: value for a
+// counter or time_field: source_time.
+type OPCUASpec struct {
+	Servers     []OPCUAServer `yaml:"servers"`
+	Nodes       []string      `yaml:"nodes"`        // node IDs, such as ns=3;s=SlowUInt1
+	User        string        `yaml:"user"`         // empty: anonymous
+	PasswordEnv string        `yaml:"password_env"` // the environment variable holding the user's password
+	Interval    time.Duration `yaml:"interval"`     // how often the server samples each node; 1s unless set
+	// Security is none (the default), sign or sign_and_encrypt; with either
+	// of the last two, the tap shows the server its application certificate
+	// (TAP_OPCUA_CERT and TAP_OPCUA_KEY), which the server must trust.
+	Security string `yaml:"security"`
+	Policy   string `yaml:"policy"` // Basic256Sha256 (the default), Aes128_Sha256_RsaOaep or Aes256_Sha256_RsaPss
+}
+
+// Mode is the OPC UA security mode and policy the source asks for.
+func (o *OPCUASpec) Mode() (mode, policy string) {
+	switch o.Security {
+	case "sign":
+		mode = "Sign"
+	case "sign_and_encrypt":
+		mode = "SignAndEncrypt"
+	default:
+		return "None", "None"
+	}
+	if o.Policy == "" {
+		return mode, "Basic256Sha256"
+	}
+	return mode, o.Policy
+}
+
+// OPCUAServer is one OPC UA server: the name its devices go by, and its
+// endpoint.
+type OPCUAServer struct {
+	Name     string `yaml:"name"`
+	Endpoint string `yaml:"endpoint"` // opc.tcp://host:port
+}
+
+// NodeName is the part of a node ID that names it in a device:
+// ns=3;s=SlowUInt1 → SlowUInt1, ns=2;i=1001 → 1001.
+func NodeName(id string) string {
+	if i := strings.LastIndex(id, ";"); i >= 0 {
+		id = id[i+1:]
+	}
+	if j := strings.Index(id, "="); j >= 0 && j <= 2 {
+		id = id[j+1:]
+	}
+	return id
+}
+
+// StoreSpec is how the tap asks a store which readings arrived: a read-only
+// connection string from the environment, and a query for one window of
+// arrival time, written with {from} and {to} where the window's ends go. It
+// returns one row per reading, with the columns the source's device_field,
+// seq_field or time_field name, and optionally an "at" column: when the row
+// arrived.
+type StoreSpec struct {
+	Driver   string        `yaml:"driver"`   // postgres, sqlserver or adx
+	DSNEnv   string        `yaml:"dsn_env"`  // the environment variable holding the connection string
+	Database string        `yaml:"database"` // adx: the database
+	Query    string        `yaml:"query"`
+	Every    time.Duration `yaml:"every"` // how often to ask; 30s unless set
+	Lag      time.Duration `yaml:"lag"`   // ask only for windows that ended this long ago, so rows still being written count; 30s unless set
+}
+
+// Interval returns how often to ask and how far behind, with their defaults.
+func (s StoreSpec) Interval() (every, lag time.Duration) {
+	every, lag = 30*time.Second, 30*time.Second
+	if s.Every > 0 {
+		every = s.Every
+	}
+	if s.Lag > 0 {
+		lag = s.Lag
+	}
+	return every, lag
 }
 
 // ProtoSpec says how to decode a Protobuf source.
@@ -625,15 +811,82 @@ func (c *Config) check() error {
 	if c.Tenant == "" {
 		return errors.New("tenant is required")
 	}
+	groupNames := map[string]bool{}
+	for i, g := range c.Groups {
+		where := fmt.Sprintf("group %d (%s)", i+1, g.Name)
+		if !validGroupName(g.Name) || groupNames[g.Name] {
+			return fmt.Errorf("%s: a group needs a name of its own: letters, digits, _ and -", where)
+		}
+		groupNames[g.Name] = true
+		if (g.FromTopic == "") == (g.Field == "") {
+			return fmt.Errorf("%s: set exactly one of from_topic and field", where)
+		}
+		if g.FromTopic != "" && strings.Count(g.FromTopic, "{group}") != 1 {
+			return fmt.Errorf("%s: from_topic must contain {group} once", where)
+		}
+		if a := g.AlertWhen; a != nil && (a.Share < 0 || a.Share > 1 || a.MinDevices < 0 || a.Within < 0) {
+			return fmt.Errorf("%s: alert_when needs share between 0 and 1, min_devices and within not negative", where)
+		}
+	}
 	if len(c.Sources) == 0 {
 		return errors.New("at least one source is required")
 	}
 	for i, s := range c.Sources {
 		where := fmt.Sprintf("source %d (%s)", i+1, s.Name)
 		switch s.Kind {
-		case "mqtt", "kafka", "kinesis", "eventhub", "rabbitmq", "nats", "jetstream", "pubsub", "hook", "device", "group":
+		case "mqtt", "kafka", "kinesis", "eventhub", "rabbitmq", "nats", "jetstream", "pubsub", "store", "opcua", "hook", "device", "group":
 		default:
-			return fmt.Errorf("%s: kind must be mqtt, kafka, kinesis, eventhub, rabbitmq, nats, jetstream, pubsub, hook, device or group, not %q", where, s.Kind)
+			return fmt.Errorf("%s: kind must be mqtt, kafka, kinesis, eventhub, rabbitmq, nats, jetstream, pubsub, store, opcua, hook, device or group, not %q", where, s.Kind)
+		}
+		if (s.OPCUA != nil) != (s.Kind == "opcua") {
+			return fmt.Errorf("%s: an opcua source, and only an opcua source, needs opcua", where)
+		}
+		if o := s.OPCUA; o != nil {
+			if len(o.Servers) == 0 || len(o.Nodes) == 0 {
+				return fmt.Errorf("%s: opcua needs servers and nodes", where)
+			}
+			seen := map[string]bool{}
+			for _, sv := range o.Servers {
+				if sv.Name == "" || strings.ContainsAny(sv.Name, "/ ") || seen[sv.Name] || !strings.HasPrefix(sv.Endpoint, "opc.tcp://") {
+					return fmt.Errorf("%s: each opcua server needs a name of its own (no / or spaces) and an opc.tcp:// endpoint", where)
+				}
+				seen[sv.Name] = true
+			}
+			if (o.User == "") != (o.PasswordEnv == "") {
+				return fmt.Errorf("%s: opcua user and password_env go together", where)
+			}
+			switch o.Security {
+			case "", "none", "sign", "sign_and_encrypt":
+			default:
+				return fmt.Errorf("%s: opcua security must be none, sign or sign_and_encrypt, not %q", where, o.Security)
+			}
+			switch o.Policy {
+			case "", "Basic256Sha256", "Aes128_Sha256_RsaOaep", "Aes256_Sha256_RsaPss":
+			default:
+				return fmt.Errorf("%s: opcua policy must be Basic256Sha256, Aes128_Sha256_RsaOaep or Aes256_Sha256_RsaPss, not %q", where, o.Policy)
+			}
+			if o.Policy != "" && (o.Security == "" || o.Security == "none") {
+				return fmt.Errorf("%s: an opcua policy needs security: sign or sign_and_encrypt", where)
+			}
+		}
+		if (s.Store != nil) != (s.Kind == "store") {
+			return fmt.Errorf("%s: a store source, and only a store source, needs store", where)
+		}
+		if st := s.Store; st != nil {
+			switch st.Driver {
+			case "postgres", "sqlserver", "adx":
+			default:
+				return fmt.Errorf("%s: store.driver must be postgres, sqlserver or adx, not %q", where, st.Driver)
+			}
+			if st.DSNEnv == "" || !strings.Contains(st.Query, "{from}") || !strings.Contains(st.Query, "{to}") {
+				return fmt.Errorf("%s: store needs dsn_env and a query with {from} and {to}, the ends of the window of arrival time", where)
+			}
+			if st.Driver == "adx" && st.Database == "" {
+				return fmt.Errorf("%s: an adx store needs its database", where)
+			}
+			if s.DeviceFromTopic != "" || s.DeviceHeader != "" || s.DeviceFromKey || s.SeqFrom != "" || s.Format != "" || s.Role != "" {
+				return fmt.Errorf("%s: a store source names its columns with device_field and seq_field or time_field", where)
+			}
 		}
 		if s.Subscription != "" && s.Kind != "pubsub" {
 			return fmt.Errorf("%s: subscription is for pubsub sources", where)
@@ -916,7 +1169,7 @@ func (c *Config) Source(kind, topic string) (Source, bool) {
 			continue
 		}
 		if (kind == "mqtt" && topicMatches(s.Match, topic)) || (kind == "nats" && subjectMatches(s.Match, topic)) ||
-			((kind == "kafka" || kind == "kinesis" || kind == "eventhub" || kind == "rabbitmq" || kind == "jetstream" || kind == "pubsub") && s.Match == topic) {
+			((kind == "kafka" || kind == "kinesis" || kind == "eventhub" || kind == "rabbitmq" || kind == "jetstream" || kind == "pubsub" || kind == "store" || kind == "opcua") && s.Match == topic) {
 			return s, true
 		}
 	}
@@ -967,6 +1220,9 @@ func checkSteps(where string, steps []Step, known map[string]bool) error {
 		if st.Holds < 0 {
 			return fmt.Errorf("%s: %q holds a negative time", where, h)
 		}
+		if st.Takes < 0 {
+			return fmt.Errorf("%s: %q takes a negative time", where, h)
+		}
 		if st.Holds > 0 && !required(steps[i+1:]) {
 			return fmt.Errorf("%s: %q holds readings, but no required hop comes after it for them to go on to", where, h)
 		}
@@ -999,6 +1255,19 @@ func (c *Config) RuleOf(s Source) Rule {
 	return Rule{Tenant: c.Tenant, TopicPattern: s.DeviceFromTopic, Subject: s.Kind == "nats" || s.Kind == "jetstream", DeviceField: s.DeviceField, SeqField: s.SeqField, BootField: s.BootField,
 		DeviceHeader: s.DeviceHeader, DeviceFromKey: s.DeviceFromKey, SeqFrom: s.SeqFrom, BootFrom: s.BootFrom, TimeField: s.TimeField,
 		TimePrecision: c.TimePrecision}
+}
+
+// validGroupName is a group's name: what silences and the API name it by.
+func validGroupName(s string) bool {
+	if s == "" || len(s) > 64 {
+		return false
+	}
+	for _, r := range s {
+		if !(r == '_' || r == '-' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z') {
+			return false
+		}
+	}
+	return true
 }
 
 // subjectMatches applies NATS subject rules: * matches one token, > one or

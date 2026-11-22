@@ -1,0 +1,53 @@
+# Hopwake rules for stores that take readings by themselves (reference/stores).
+# The tap reads the broker, and asks each store, read-only, which readings
+# arrived in each window of arrival time. One channel per store.
+tenant: stores
+sources:
+  - name: readings the sensors published
+    kind: mqtt
+    match: sensors/+/telemetry
+    device_from_topic: sensors/{device}/telemetry
+    seq_field: seq
+    as_type: reading
+  - name: rows the warehouse has
+    kind: store
+    match: warehouse
+    store:
+      driver: postgres
+      dsn_env: HOPWAKE_STORE_POSTGRES
+      query: SELECT device, seq, ingested_at AS at FROM readings WHERE ingested_at > {from} AND ingested_at <= {to}
+      every: 10s
+      lag: 5s
+    device_field: device
+    seq_field: seq
+    as_type: reading
+  - name: rows Data Explorer ingested
+    kind: store
+    match: explorer
+    store:
+      driver: adx
+      dsn_env: HOPWAKE_STORE_ADX
+      database: NetDefaultDB
+      query: Readings | where ingestion_time() > {from} and ingestion_time() <= {to} | project device, seq, at = ingestion_time()
+      every: 10s
+      lag: 5s
+    device_field: device
+    seq_field: seq
+    as_type: reading
+routes:
+  - name: warehouse
+    types: [reading]
+    steps:
+      - hop: mqtt:sensors/+/telemetry
+        label: Sensors
+      - hop: store:warehouse
+        label: Warehouse
+        via: warehouse ingestion
+  - name: explorer
+    types: [reading]
+    steps:
+      - hop: mqtt:sensors/+/telemetry
+        label: Sensors
+      - hop: store:explorer
+        label: Data Explorer
+        via: data connection

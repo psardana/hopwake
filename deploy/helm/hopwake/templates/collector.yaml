@@ -30,6 +30,9 @@ spec:
           args: ["--config=/etc/hopwake/collector.yaml"]
           env:
             - {name: HOPWAKE_WRITER_TOKEN, valueFrom: {secretKeyRef: {name: {{ include "hopwake.secret" . }}, key: machine-token}}}
+            {{- range $i, $s := .Values.collector.senders }}
+            - {name: HOPWAKE_SENDER_TOKEN_{{ $i }}, valueFrom: {secretKeyRef: {name: {{ include "hopwake.secret" $ }}, key: {{ printf "sender-%s" $s | quote }}}}}
+            {{- end }}
             - {name: CLICKHOUSE_COLLECTOR_PASSWORD, valueFrom: {secretKeyRef: {name: {{ include "hopwake.secret" . }}, key: clickhouse-collector-password}}}
           ports: [{containerPort: 4318, name: otlp-http}]
           resources: {{- toYaml .Values.collector.resources | nindent 12 }}

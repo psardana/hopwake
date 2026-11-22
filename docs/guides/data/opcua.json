@@ -1,0 +1,81 @@
+{
+  "scenario": "opcua",
+  "captured_at": "2026-11-22T21:01:18Z",
+  "note": "the OPC UA scenario on one machine",
+  "tenant": "opcua",
+  "time_precision": "0s",
+  "route": "all",
+  "journey": {
+    "id": "120c27448ce801a1a867f77849b0b49d",
+    "device": "plc-1/SlowUInt1",
+    "seq": 137,
+    "hops": [
+      {
+        "hop": "opcua:controllers",
+        "label": "Controllers",
+        "op": "receive",
+        "at": "2026-11-22T21:01:15.310490552Z",
+        "payload": {
+          "device": "plc-1/SlowUInt1",
+          "source_time": "2026-11-22T21:01:14.5497572Z",
+          "value": 137
+        }
+      },
+      {
+        "hop": "mqtt:controllers/+/+/telemetry",
+        "label": "Gateway's topic",
+        "via": "gateway",
+        "op": "receive",
+        "at": "2026-11-22T21:01:15.311297885Z",
+        "payload": {
+          "device": "plc-1/SlowUInt1",
+          "source_time": "2026-11-22T21:01:14.5497572Z",
+          "value": 137
+        }
+      }
+    ]
+  },
+  "verdicts": [
+    {
+      "device": "plc-1/SlowUInt1",
+      "state": "ok",
+      "sentence": "plc-1/SlowUInt1: readings reach every hop, 1ms from first to last."
+    },
+    {
+      "device": "plc-1/SlowUInt5",
+      "state": "stopped",
+      "sentence": "plc-1/SlowUInt5: readings stop at gateway. 73 readings since 20:58:39 UTC reached opcua:controllers and never arrived at mqtt:controllers/+/+/telemetry."
+    },
+    {
+      "device": "plc-2/SlowUInt3",
+      "state": "stopped",
+      "sentence": "plc-2/SlowUInt3: readings stop at gateway. 73 readings since 20:58:39 UTC reached opcua:controllers and never arrived at mqtt:controllers/+/+/telemetry."
+    }
+  ],
+  "mappings": [
+    {
+      "from": "opcua:controllers",
+      "to": "mqtt:controllers/+/+/telemetry",
+      "via": "gateway",
+      "pairs": 102,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "device",
+          "expr": "device",
+          "kind": "equal"
+        },
+        {
+          "out": "source_time",
+          "expr": "source_time",
+          "kind": "equal"
+        },
+        {
+          "out": "value",
+          "expr": "value",
+          "kind": "equal"
+        }
+      ]
+    }
+  ]
+}

@@ -6,6 +6,20 @@ All notable changes to Hopwake. The format follows [Keep a Changelog](https://ke
 
 ### Added
 
+- A route step can say `takes`, how much longer readings take to reach it, as at a store that takes them in in batches; a route through a store source is judged after the store's own `every` and `lag` as well.
+- `scripts/stores-azure.sh` runs the stores pipeline against a real Azure Data Explorer that takes readings from Event Hubs through its own data connection; the stores scenario can use a Data Explorer emulator on another machine (`EXPLORER_URL`), since it runs on x86-64 only.
+- The Helm chart carries store connection strings, the OPC UA password and certificate (`tap.opcua.certSecret`), and files beside the rules in folders (`config.files`, such as `profiles/sensor.yaml`).
+- [Sizing](docs/sizing.md): what grows with a fleet, measured at 1.5 and 10 million sensors, and when to sample.
+- The fleet file can give each device its groups (`dev-0001 plant=P-0142`), so a device that never reported counts in its plant; a group only the fleet file names needs no rule.
+- OPC UA sources can sign, or sign and encrypt (`security`, `policy`), with the tap's application certificate from `TAP_OPCUA_CERT` and `TAP_OPCUA_KEY`, or one made for each run. The OPC UA scenario runs encrypted.
+- The fleet page says what recording costs once a fleet is large: the store's disk per day and at full retention, and what sampling one reading in 10 or 50 would need (`GET /api/storage`). Hopwake suggests sampling and never turns it on by itself. Taps report their sampling with their health.
+- Groups of devices, such as plants: `groups` reads a device's plant or site from its topic or payload; the fleet page shows the fleet by group; a group whose devices fail together gets one verdict and one alert; silences can name a group (`plant:P-0142`). A scenario with twelve plants and a guide show it.
+- Store sources: the tap asks a store that takes readings by itself, read-only and by arrival time, which readings arrived: Postgres, SQL Server and Azure Data Explorer. A scenario with a warehouse and Data Explorer on Microsoft's emulator, and a guide, show it.
+- OPC UA sources: the tap subscribes to controllers' OPC UA servers, read-only, as a user that may browse, read and subscribe. A scenario with two simulated controllers behind a gateway, and a guide, show it.
+- `scripts/check-beside.sh` checks that the tap does not change how a pipeline behaves: a probe publishes like the pipeline's own publishers, with the tap running and stopped, and compares how long publishes take and how they end.
+- `scripts/scale-test.sh` and `scripts/scale-azure.sh` measure Hopwake at fleet scale: millions of distinct devices, the tap, ClickHouse's disk per day and one round of verdicts.
+- The Helm chart gives each sender a token of its own (`collector.senders`), names the tap's JetStream consumer and Pub/Sub subscriptions per release, and takes NATS, RabbitMQ and Pub/Sub settings.
+
 - HTTP and CoAP ingest: hooks in every language mark `receive`, `route` and `drop` with a reason, so a service that devices post readings to says what it took in and what it refused, and why (a 401, a CoAP 4.13). A scenario with devices over HTTP and CoAP, the shared checks and a guide show it.
 - Google Cloud Pub/Sub: the tap reads topics through subscriptions of its own (or ones made for it), so it sees what a subscription filter leaves out; a dead-letter topic is a dead-letter source, its reason told from how often Pub/Sub tried. A scenario on Google's emulator, the shared checks and a guide show it.
 - NATS: the tap reads core subjects, and JetStream streams through a consumer of its own whose rights name only it; it never subscribes where JetStream publishers wait for an answer, since that would slow their errors. A scenario with a queue group, a stream and a worker that marks what it could not publish, the shared checks and a guide show it.
@@ -32,6 +46,14 @@ All notable changes to Hopwake. The format follows [Keep a Changelog](https://ke
 - Sparkplug B, Protobuf and Avro sources, schema registries, device kinds and channels as configuration, aggregated outputs judged against what their devices sent.
 - Hooks in Go, Java (with a Spring Boot starter), Python, .NET, Rust, Node and C for devices, all held to one contract.
 - Passive MQTT and Kafka taps, derived journey IDs, verdicts per device, and the journey view.
+
+### Changed
+
+- `scripts/size-store.sh` and `scripts/scale-test.sh` refuse to remove a Hopwake stack they did not start, unless `REPLACE=1`.
+- The fleet page keeps a name of several words, such as Data Explorer, capitalised mid-sentence.
+- The journey service keeps the fleet's sightings between rounds, in compact form, and each round reads only what ClickHouse took in since the last; a fleet larger than 20,000 devices (`HOPWAKE_FLEET_LIST_MAX`) is judged without listing its healthy devices, which are counted, also by group. The alerter and the fleet page share one copy.
+- A consumer group followed as a hop costs a constant amount of work per record however many are kept: one tap now keeps up at 20,000 readings a second on each side while following a sink's group, where it fell 18 seconds behind.
+- `scripts/qa-tap.sh` stops its rig at the end (`QA_KEEP=1` keeps it), and the run scripts read themselves whole before running, so editing one during a run no longer breaks it.
 
 ### Fixed
 

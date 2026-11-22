@@ -24,7 +24,7 @@ that on a broker and cluster that are locked down.
 | Kafka consumer group; `none` reads without one | `-group` | `TAP_GROUP` |
 | Send hop events for one reading in N (counters always cover all) | `-sample` | `TAP_SAMPLE` |
 | MQTT messages the tap may hold before it drops them, counted as its own misses (default 20,000) | `-mqtt-queue` | `TAP_MQTT_QUEUE` |
-| Records per Kafka partition kept for consumer-group hops (default 200,000, about 27 MB a partition); a group further behind is counted as the tap's own misses, never as the sink's losses | `-group-keep` | `TAP_GROUP_KEEP` |
+| Records per Kafka partition kept for consumer-group hops (default 200,000, about 27 MB a partition, at most a quarter more while it trims); a group further behind is counted as the tap's own misses, never as the sink's losses | `-group-keep` | `TAP_GROUP_KEEP` |
 | RabbitMQ AMQP URL for `rabbitmq` sources, with the tap's user and password (`amqps://` for TLS) | | `TAP_RABBITMQ` |
 | Messages the tap's own RabbitMQ queue may hold before the broker drops its oldest (default 100,000) | | `TAP_RABBITMQ_QUEUE` |
 | NATS URL for `nats` and `jetstream` sources, with the tap's user and password if it signs in that way (`tls://` for TLS) | | `TAP_NATS` |
@@ -34,6 +34,7 @@ that on a broker and cluster that are locked down.
 | Google Cloud project of the `pubsub` sources' topics; credentials come the usual Google Cloud way (`GOOGLE_APPLICATION_CREDENTIALS`, or the workload's own identity) | | `TAP_PUBSUB_PROJECT` |
 | Prefix of the subscriptions the tap makes, `<name>.<topic>` (default `hopwake-tap`; give each tap its own) | | `TAP_PUBSUB_NAME` |
 | The Pub/Sub emulator, for local runs | | `PUBSUB_EMULATOR_HOST` |
+| The tap's OPC UA application certificate and its RSA key (PEM), for `opcua` sources that sign or encrypt; without them the tap makes one for each run | | `TAP_OPCUA_CERT`, `TAP_OPCUA_KEY` |
 | Event hub over AMQP for an `eventhub` source (Azure IoT Hub's built-in endpoint): its connection string with `EntityPath` | | `TAP_EVENTHUB` |
 | Consumer group on that event hub | | `TAP_EVENTHUB_GROUP` |
 | Token for the journey service's watch list and aliases ([access.md](access.md)) | | `TAP_TOKEN` |
@@ -44,7 +45,10 @@ process list.
 ## The rights it needs
 
 **MQTT:** read (subscribe) on the topic filters in the rules file, and the
-device mark topics if there are any. No publish rights. A broker that
+device mark topics if there are any. No publish rights. Several taps that
+split the messages (`TAP_MQTT_SHARE`) subscribe to `$share/<group>/<filter>`;
+on brokers that check the full topic, such as HiveMQ's security extensions,
+allow that form as well. A broker that
 refuses a filter is logged at start:
 `mqtt: the broker refused plant/# (reason 0x87); check the tap's read rights`.
 
@@ -70,6 +74,10 @@ With these it cannot publish to the pipeline's subjects, pull from the pipeline'
 
 **Pub/Sub:** where the tap makes its own subscriptions, `pubsub.subscriptions.create` on the project, `pubsub.topics.attachSubscription` on each topic it reads, and `pubsub.subscriptions.get` and `pubsub.subscriptions.consume` on its subscriptions. A custom role with those four permissions does it; `roles/pubsub.subscriber` on the topics covers all but `create`. Where the subscriptions are made for it (`subscription` in the rules file), `roles/pubsub.subscriber` on those subscriptions is all it needs. It never publishes, and never reads the pipeline's subscriptions.
 
+**Store sources:** a read-only login that may run the source's query and nothing else: `SELECT` on the table in Postgres or SQL Server; in Data Explorer the `viewer` role on the database, for the tap's managed identity or app.
+
+**OPC UA:** a user that may browse, read and subscribe to the nodes in the rules file, nothing more. The tap never writes a node or calls a method. On Microsoft's OPC PLC that is the default, non-privileged user; other servers set it per node or per role.
+
 **Kafka, with a consumer group:** also `Read` on that group. Several taps
 in one group split the partitions between them.
 
@@ -80,6 +88,10 @@ their committed offsets. The tap never joins them or commits for them.
 Neither needs `Write`, `Create`, `Alter` or `IdempotentWrite`. The rig in
 `reference/qa` grants exactly these rights and checks that writing is
 refused (`scripts/qa-tap.sh --rights`).
+
+## Checking that it changes nothing
+
+Read-only rights keep the tap from writing, but a reader can still change how a pipeline behaves: on NATS, a subscription makes a JetStream publish that no stream takes wait for its timeout instead of failing at once ([rules](rules.md#nats-sources)). `scripts/check-beside.sh <scenario>` publishes the way the pipeline's own publishers do, with the tap running and then stopped, and compares how long each publish takes and how it ends. On MQTT, Kafka, RabbitMQ and Pub/Sub nothing changes; on NATS only that one case does.
 
 ## Brokers that want a client certificate
 

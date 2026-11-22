@@ -12,4 +12,6 @@ GRANT CREATE TABLE, CREATE VIEW, INSERT, SELECT ON hopwake.otel_traces_trace_id_
 GRANT CREATE TABLE, CREATE VIEW, INSERT, SELECT ON hopwake.otel_traces_trace_id_ts_mv TO hopwake_collector;
 CREATE USER IF NOT EXISTS hopwake_journey IDENTIFIED WITH sha256_password BY '${CLICKHOUSE_JOURNEY_PASSWORD}';
 GRANT ALL ON hopwake.* TO hopwake_journey;
+-- The size of its tables, for the storage estimate (GET /api/storage).
+GRANT SELECT(database, table, bytes_on_disk, rows, active) ON system.parts TO hopwake_journey;
 SQL

@@ -44,6 +44,7 @@ func (r retention) statements() []string {
 	return []string{
 		ttl("hop_events", "toDateTime(ts)", r.keep),
 		ttl("hop_last_seen", "toDateTime(day)", r.keep+24*time.Hour),
+		ttl("device_groups", "toDateTime(last)", r.keep),
 		ttl("tap_health", "toDateTime(ts)", r.keep),
 		ttl("window_records", "toDateTime(ts)", r.keep),
 		ttl("device_counters", "bucket", r.keep),

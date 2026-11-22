@@ -1,0 +1,10 @@
+plc-1/SlowUInt1
+plc-1/SlowUInt2
+plc-1/SlowUInt3
+plc-1/SlowUInt4
+plc-1/SlowUInt5
+plc-2/SlowUInt1
+plc-2/SlowUInt2
+plc-2/SlowUInt3
+plc-2/SlowUInt4
+plc-2/SlowUInt5

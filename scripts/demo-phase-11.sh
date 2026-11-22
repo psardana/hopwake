@@ -10,6 +10,9 @@
 #   scripts/demo-phase-11.sh             walk through it, pausing between steps
 #   scripts/demo-phase-11.sh --no-pause  run straight through (about 20 minutes)
 set -uo pipefail
+# The whole script is one block, so bash reads it all before running any of
+# it, and an edit to this file during a run cannot break that run.
+{
 cd "$(dirname "$0")/.."
 
 PAUSE=1
@@ -133,3 +136,5 @@ step "6. Hooks in six languages mark receive, route and drop with a reason"
 printf '  scripts/check-hooks.sh: '
 scripts/check-hooks.sh >/dev/null 2>&1 && echo "every hook follows the contract" || echo "a hook does not follow the contract"
 bold "Done."
+exit
+}

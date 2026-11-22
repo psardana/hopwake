@@ -74,6 +74,7 @@ type project struct {
 	name     string
 	rules    *journey.Config
 	expected []string
+	groups   map[string]map[string]string // from the fleet file: group name → device → group
 }
 
 func (spec projectSpec) load() (project, error) {
@@ -94,8 +95,26 @@ func (spec projectSpec) load() (project, error) {
 	}
 	p := project{name: rules.Tenant, rules: rules}
 	if spec.Fleet != "" {
-		if p.expected, err = fleet.Load(spec.Fleet); err != nil {
+		list, err := fleet.Load(spec.Fleet)
+		if err != nil {
 			return project{}, err
+		}
+		p.expected, p.groups = list.Devices, list.Groups
+		// A group only the fleet file names is judged like one the rules
+		// name, with the default alert_when.
+		var names []string
+		for name := range list.Groups {
+			known := false
+			for _, g := range rules.Groups {
+				known = known || g.Name == name
+			}
+			if !known {
+				names = append(names, name)
+			}
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			rules.Groups = append(rules.Groups, journey.Group{Name: name})
 		}
 	}
 	return p, nil

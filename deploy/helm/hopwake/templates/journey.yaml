@@ -58,7 +58,7 @@ spec:
           volumeMounts: [{name: config, mountPath: /etc/hopwake/config}]
       volumes:
         - name: config
-          configMap: {name: {{ include "hopwake.config" . }}}
+          {{- include "hopwake.configVolume" . | nindent 10 }}
 {{- if $j.ingress.enabled }}
 ---
 apiVersion: networking.k8s.io/v1

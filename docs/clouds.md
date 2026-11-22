@@ -189,6 +189,10 @@ the device, but does not set a Kafka key.
 3. **A listen-only shared access policy** on the Event Hubs namespace, for
    the pipeline's own event hub, and a consumer group there, or
    `TAP_GROUP=none`. Kafka on Event Hubs needs the Standard tier or above.
+   Event Hubs allows five readers per partition in a consumer group, and a
+   reader without a group may count against `$Default`'s: where the
+   pipeline's own consumers already read `$Default`, give the tap a
+   consumer group of its own.
 4. **Optionally, one hook call** in the consumer, to see the stored hop.
 
 The ARM template the real run uses is `reference/azure/cloud.json`: the hub

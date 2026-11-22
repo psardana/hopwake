@@ -20,7 +20,7 @@ const longestSilence = 30 * 24 * time.Hour
 
 type silence struct {
 	ID      string    `json:"id"`
-	Devices string    `json:"devices"`           // a pattern: SN00000042, SN000000*, plant/edge-2/*, or * for all
+	Devices string    `json:"devices"`           // a pattern: SN00000042, SN000000*, plant/edge-2/*, * for all, or a group: plant:P-0142, plant:P-01*
 	Channel string    `json:"channel,omitempty"` // empty: every channel
 	From    time.Time `json:"from"`
 	Until   time.Time `json:"until"`
@@ -29,7 +29,10 @@ type silence struct {
 }
 
 // holds says whether the silence keeps a stop of device on channel quiet now.
-func (sl silence) holds(device, channel string, now time.Time) bool {
+// groups are the device's groups by name (rules: groups): a pattern that
+// starts with one of their names and a colon, such as plant:P-0142, holds
+// every device of the groups it matches.
+func (sl silence) holds(device string, groups map[string]string, channel string, now time.Time) bool {
 	if now.Before(sl.From) || !now.Before(sl.Until) {
 		return false
 	}
@@ -38,6 +41,12 @@ func (sl silence) holds(device, channel string, now time.Time) bool {
 	}
 	if sl.Devices == "*" {
 		return true
+	}
+	if name, pat, ok := strings.Cut(sl.Devices, ":"); ok {
+		if v, in := groups[name]; in {
+			ok, err := path.Match(pat, v)
+			return err == nil && ok
+		}
 	}
 	ok, err := path.Match(sl.Devices, device)
 	return err == nil && ok

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"sort"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -29,12 +30,44 @@ type groupFollower struct {
 	groups map[string][]string // group → the topics it is followed on
 	keep   int                 // records kept per partition
 
-	mu       sync.Mutex
-	read     map[topicPart][]readRecord // what the tap read, oldest first
-	readTo   map[topicPart]int64        // the offset after the newest record the tap read
-	trimmed  map[topicPart]int64        // the offset after the newest record let go to stay within keep
-	done     map[groupPart]int64        // the committed offset already handled
+	partsMu sync.RWMutex
+	parts   map[topicPart]*partRecords // what the tap read, per partition
+
+	mu       sync.Mutex // done and rejected
+	done     map[groupPart]int64
 	rejected map[string]map[string]time.Time
+}
+
+// partRecords is what the tap read in one partition, oldest first, behind its
+// own lock, so reading one partition never waits on another. Records let go
+// to stay within keep are dropped from the front in batches: the slice is
+// compacted once a quarter of keep has been let go, so each record costs a
+// constant amount of work however large keep is, and memory stays under
+// 1.25 times keep.
+type partRecords struct {
+	mu      sync.Mutex
+	recs    []readRecord // recs[start:] are kept
+	start   int
+	readTo  int64 // the offset after the newest record the tap read
+	trimmed int64 // the offset after the newest record let go to stay within keep
+}
+
+func (p *partRecords) kept() []readRecord { return p.recs[p.start:] }
+
+func (g *groupFollower) part(k topicPart, create bool) *partRecords {
+	g.partsMu.RLock()
+	p := g.parts[k]
+	g.partsMu.RUnlock()
+	if p != nil || !create {
+		return p
+	}
+	g.partsMu.Lock()
+	defer g.partsMu.Unlock()
+	if p = g.parts[k]; p == nil {
+		p = &partRecords{}
+		g.parts[k] = p
+	}
+	return p
 }
 
 type topicPart struct {
@@ -66,8 +99,8 @@ type reached struct {
 }
 
 func newGroupFollower(groups map[string][]string, keep int) *groupFollower {
-	return &groupFollower{groups: groups, keep: keep, read: map[topicPart][]readRecord{}, readTo: map[topicPart]int64{},
-		trimmed: map[topicPart]int64{}, done: map[groupPart]int64{}, rejected: map[string]map[string]time.Time{}}
+	return &groupFollower{groups: groups, keep: keep, parts: map[topicPart]*partRecords{},
+		done: map[groupPart]int64{}, rejected: map[string]map[string]time.Time{}}
 }
 
 // follows reports whether some group is followed on topic.
@@ -84,16 +117,19 @@ func (g *groupFollower) follows(topic string) bool {
 
 // remember keeps a record the tap read from a followed topic.
 func (g *groupFollower) remember(topic string, part int32, r readRecord) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	k := topicPart{topic, part}
-	rs := append(g.read[k], r)
-	if n := len(rs) - g.keep; n > 0 {
-		g.trimmed[k] = rs[n-1].offset + 1
-		rs = append(rs[:0:0], rs[n:]...)
+	p := g.part(topicPart{topic, part}, true)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.recs = append(p.recs, r)
+	if n := len(p.recs) - p.start - g.keep; n > 0 {
+		p.start += n
+		p.trimmed = p.recs[p.start-1].offset + 1
+		if p.start >= max(g.keep/4, 1) {
+			p.recs = append(make([]readRecord, 0, g.keep+g.keep/4), p.kept()...)
+			p.start = 0
+		}
 	}
-	g.read[k] = rs
-	g.readTo[k] = max(g.readTo[k], r.offset+1)
+	p.readTo = max(p.readTo, r.offset+1)
 }
 
 // reject notes that a dead letter named a reading for a group's hop: the
@@ -182,32 +218,39 @@ func (g *groupFollower) advance(cs []committed) ([]reached, map[string]int64) {
 	missed := map[string]int64{}
 	for _, c := range cs {
 		k := groupPart{c.group, topicPart{c.topic, c.part}}
+		p := g.part(k.topicPart, true)
+		p.mu.Lock()
 		prev, ok := g.done[k]
 		if !ok {
 			g.done[k] = c.offset
+			p.mu.Unlock()
 			continue
 		}
 		to := c.offset
-		if read := g.readTo[k.topicPart]; to > read {
-			to = max(prev, read)
+		if to > p.readTo {
+			to = max(prev, p.readTo)
 		}
 		g.done[k] = to
 		if to <= prev {
+			p.mu.Unlock()
 			continue
 		}
 		groupHop := "group:" + c.group
-		if t := g.trimmed[k.topicPart]; t > prev {
-			missed[groupHop] += min(t, to) - prev
+		if p.trimmed > prev {
+			missed[groupHop] += min(p.trimmed, to) - prev
 		}
-		for _, r := range g.read[k.topicPart] {
-			if r.offset < prev || r.offset >= to {
-				continue
-			}
+		// Offsets only grow within a partition: find the first record at or
+		// past prev, then take records until to.
+		kept := p.kept()
+		i := sort.Search(len(kept), func(i int) bool { return kept[i].offset >= prev })
+		for ; i < len(kept) && kept[i].offset < to; i++ {
+			r := kept[i]
 			if _, no := g.rejected[groupHop][r.jid]; no {
 				continue
 			}
 			out = append(out, reached{hop: groupHop, topic: c.topic, readRecord: r})
 		}
+		p.mu.Unlock()
 	}
 	return out, missed
 }

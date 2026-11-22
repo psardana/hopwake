@@ -21,6 +21,7 @@ const (
 	AttrTapMissed    = "hopwake.tap.missed"
 	AttrTapDelay     = "hopwake.tap.delay_ms"
 	AttrTapEvery     = "hopwake.tap.every_ms"
+	AttrTapSample    = "hopwake.tap.sample"
 )
 
 // Health is what a tap says about one hop it watches, once per interval: so
@@ -35,6 +36,7 @@ type Health struct {
 	Missed    int           // messages the tap knows it dropped in the interval
 	MaxDelay  time.Duration // the longest a message waited before the tap read it
 	Every     time.Duration // the interval; a missing report means the tap was not watching
+	Sample    uint64        // the tap sends hop events for one reading in Sample (TAP_SAMPLE)
 	At        time.Time     // end of the interval
 }
 
@@ -61,6 +63,7 @@ func (r *Recorder) RecordHealth(ctx context.Context, h Health) error {
 			attribute.Int(AttrTapMissed, h.Missed),
 			attribute.Int64(AttrTapDelay, h.MaxDelay.Milliseconds()),
 			attribute.Int64(AttrTapEvery, h.Every.Milliseconds()),
+			attribute.Int64(AttrTapSample, int64(max(h.Sample, 1))),
 		))
 	span.End(trace.WithTimestamp(at))
 	return nil

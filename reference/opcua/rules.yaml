@@ -1,0 +1,31 @@
+# Hopwake rules for controllers behind an OPC UA gateway (reference/opcua).
+# The tap subscribes to the controllers' nodes, read-only, and reads what the
+# gateway forwards. A node's value is a counter here, so it numbers readings.
+tenant: opcua
+sources:
+  - name: what the controllers hold
+    kind: opcua
+    match: controllers
+    opcua:
+      servers:
+        - {name: plc-1, endpoint: "opc.tcp://plc-1:50000"}
+        - {name: plc-2, endpoint: "opc.tcp://plc-2:50000"}
+      nodes: ["ns=3;s=SlowUInt1", "ns=3;s=SlowUInt2", "ns=3;s=SlowUInt3", "ns=3;s=SlowUInt4", "ns=3;s=SlowUInt5"]
+      user: hopwake-tap
+      password_env: HOPWAKE_OPCUA_PASSWORD
+      # Signed and encrypted, as plants require; OPC PLC trusts the tap's
+      # certificate by itself (--aa), a real server once an admin accepts it.
+      security: sign_and_encrypt
+    device_field: device
+    seq_field: value
+  - name: what the gateway forwards
+    kind: mqtt
+    match: controllers/+/+/telemetry
+    device_field: device
+    seq_field: value
+route:
+  - hop: opcua:controllers
+    label: Controllers
+  - hop: mqtt:controllers/+/+/telemetry
+    label: Gateway's topic
+    via: gateway

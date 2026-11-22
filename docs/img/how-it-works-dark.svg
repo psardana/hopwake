@@ -19,9 +19,10 @@
 <rect x="92.0" y="194" width="50.0" height="22" rx="11" fill="#2a2140" stroke="#b392f0" stroke-width="1"/>
 <text x="117.0" y="209" text-anchor="middle" font-size="12.5" font-weight="600" fill="#b392f0">marks</text>
 <rect x="207" y="84" width="138" height="100" rx="10" fill="#0d1117" stroke="#6e7681" stroke-width="1.25"/>
-<text x="276.0" y="118" text-anchor="middle" font-size="16" font-weight="600" fill="#e6edf3">Broker or ingest</text>
-<text x="276.0" y="142" text-anchor="middle" font-size="13" fill="#9198a1">MQTT, Sparkplug B,</text>
-<text x="276.0" y="160" text-anchor="middle" font-size="13" fill="#9198a1">LoRaWAN, IoT Hub</text>
+<text x="276.0" y="109" text-anchor="middle" font-size="16" font-weight="600" fill="#e6edf3">Broker or ingest</text>
+<text x="276.0" y="133" text-anchor="middle" font-size="13" fill="#9198a1">MQTT, Sparkplug B,</text>
+<text x="276.0" y="151" text-anchor="middle" font-size="13" fill="#9198a1">LoRaWAN, OPC UA,</text>
+<text x="276.0" y="169" text-anchor="middle" font-size="13" fill="#9198a1">IoT Hub</text>
 <rect x="254.6" y="194" width="42.8" height="22" rx="11" fill="#10302c" stroke="#3fb9a8" stroke-width="1"/>
 <text x="276.0" y="209" text-anchor="middle" font-size="12.5" font-weight="600" fill="#3fb9a8">read</text>
 <path d="M188 134.0H204" stroke="#6e7681" stroke-width="1.5" marker-end="url(#arrow)"/>
@@ -46,11 +47,12 @@
 <text x="753.0" y="209" text-anchor="middle" font-size="12.5" font-weight="600" fill="#b392f0">hooks</text>
 <path d="M665 134.0H681" stroke="#6e7681" stroke-width="1.5" marker-end="url(#arrow)"/>
 <rect x="843" y="84" width="138" height="100" rx="10" fill="#0d1117" stroke="#6e7681" stroke-width="1.25"/>
-<text x="912.0" y="118" text-anchor="middle" font-size="16" font-weight="600" fill="#e6edf3">Sinks</text>
-<text x="912.0" y="142" text-anchor="middle" font-size="13" fill="#9198a1">Kafka Connect,</text>
-<text x="912.0" y="160" text-anchor="middle" font-size="13" fill="#9198a1">Flink</text>
-<rect x="861.8" y="194" width="100.4" height="22" rx="11" fill="#10302c" stroke="#3fb9a8" stroke-width="1"/>
-<text x="912.0" y="209" text-anchor="middle" font-size="12.5" font-weight="600" fill="#3fb9a8">commits read</text>
+<text x="912.0" y="109" text-anchor="middle" font-size="16" font-weight="600" fill="#e6edf3">Sinks, stores</text>
+<text x="912.0" y="133" text-anchor="middle" font-size="13" fill="#9198a1">Kafka Connect,</text>
+<text x="912.0" y="151" text-anchor="middle" font-size="13" fill="#9198a1">Flink, Data</text>
+<text x="912.0" y="169" text-anchor="middle" font-size="13" fill="#9198a1">Explorer, SQL</text>
+<rect x="890.6" y="194" width="42.8" height="22" rx="11" fill="#10302c" stroke="#3fb9a8" stroke-width="1"/>
+<text x="912.0" y="209" text-anchor="middle" font-size="12.5" font-weight="600" fill="#3fb9a8">read</text>
 <path d="M824 134.0H840" stroke="#6e7681" stroke-width="1.5" marker-end="url(#arrow)"/>
 <rect x="1002" y="84" width="138" height="100" rx="10" fill="#0d1117" stroke="#6e7681" stroke-width="1.25"/>
 <text x="1071.0" y="118" text-anchor="middle" font-size="16" font-weight="600" fill="#e6edf3">Apps and APIs</text>

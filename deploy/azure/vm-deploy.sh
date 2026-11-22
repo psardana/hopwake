@@ -77,6 +77,13 @@ stack() { # stack <env file> <compose files...>
 stack "$ROOT/azure.env" -f reference/azure/cloud.compose.yaml -f deploy/azure/images.azure.yaml
 stack "$ROOT/mqtt-kafka.env" -f reference/mqtt-kafka/compose.yaml -f deploy/azure/images.mqtt-kafka.yaml
 stack "$ROOT/hopwake.env" -f deploy/azure/vm.compose.yaml
+# Grants added since the store was first set up: its init script runs only
+# on an empty volume. Each is safe to repeat.
+for i in $(seq 1 30); do
+  docker compose --env-file "$ROOT/hopwake.env" -f deploy/azure/vm.compose.yaml exec -T clickhouse \
+    sh -c 'clickhouse-client --user hopwake --password "$CLICKHOUSE_PASSWORD" -q "GRANT SELECT(database, table, bytes_on_disk, rows, active) ON system.parts TO hopwake_journey"' && break
+  sleep 5
+done
 
 docker image prune -af --filter until=72h >/dev/null
 docker compose ls

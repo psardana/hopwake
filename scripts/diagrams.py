@@ -260,6 +260,46 @@ GUIDES = {
         notes=[("A", "dev-03: sends last year's token; refused with 401, and the hook says why"),
                ("B", "dev-08: CoAP payloads over the 512-byte limit; refused with 4.13, and the hook says why")],
     ),
+    "plants": dict(
+        cols=4, title="Each sensor's plant read from its topic; a plant whose sensors fail together gets one verdict",
+        parts={
+            "plants": (0, 0, "device", "12 plants", "40 sensors each", []),
+            "broker": (1, 0, "flow", "MQTT broker", "plants/+/sensors/+/telemetry", [(1, "tap")]),
+            "store": (2, 0, "svc", "store", "Go", [(2, "hook")]),
+            "db": (3, 0, "store", "readings-db", "latest reading", []),
+        },
+        edges=[("plants", "broker"), ("broker", "store"), ("store", "db")],
+        faults={"plants": ["A", "B"]},
+        notes=[("A", "P-07: the plant's link is cut; all 40 sensors go quiet together"),
+               ("B", "dev-0081 to dev-0083: three sensors of P-03 go quiet on their own")],
+    ),
+    "stores": dict(
+        cols=4, title="Stores that take readings by themselves, asked read-only which readings arrived",
+        parts={
+            "devices": (0, 0, "device", "Sensors", "MQTT, JSON", []),
+            "broker": (1, 0, "flow", "MQTT broker", "sensors/+/telemetry", [(1, "tap")]),
+            "loader": (2, 0, "svc", "stores' ingestion", "no team code", []),
+            "pg": (3, 0, "store", "Warehouse", "Postgres", [(2, "tap")]),
+            "adx": (3, 1, "store", "Data Explorer", "emulator", [(2, "tap")]),
+        },
+        edges=[("devices", "broker"), ("broker", "loader"), ("loader", "pg"), ("loader", "adx", "vh")],
+        faults={"loader": ["A", "B"]},
+        notes=[("A", "dev-05: Data Explorer's ingestion leaves its readings out"),
+               ("B", "dev-06: the warehouse's ingestion leaves its readings out")],
+    ),
+    "opcua": dict(
+        cols=4, title="Controllers read over OPC UA, read-only, and the gateway's topic beside them",
+        parts={
+            "plc1": (0, 0, "flow", "plc-1", "OPC UA, 5 counters", [(1, "tap")]),
+            "plc2": (0, 1, "flow", "plc-2", "OPC UA, 5 counters", [(1, "tap")]),
+            "gw": (1, 0, "svc", "gateway", "OPC UA to MQTT", []),
+            "broker": (2, 0, "flow", "MQTT broker", "controllers/+/+/telemetry", [(2, "tap")]),
+        },
+        edges=[("plc1", "gw"), ("plc2", "gw", "hv"), ("gw", "broker")],
+        faults={"gw": ["A", "B"]},
+        notes=[("A", "plc-2/SlowUInt3: falls out of the gateway's configuration"),
+               ("B", "plc-1/SlowUInt5: forwarded in OPC UA's own JSON encoding after a gateway update")],
+    ),
     "aws": dict(
         cols=6, title="AWS IoT Core into Kinesis, read with a read-only certificate and role",
         parts={
@@ -433,11 +473,11 @@ def how(t):
     a(f'<rect x="24" y="24" width="{W - 48}" height="214" rx="14" fill="{t["band"]}" stroke="{t["bandline"]}"/>')
     a(f'<text x="48" y="56" font-size="15" font-weight="600" fill="{t["quiet"]}" letter-spacing=".04em">YOUR PIPELINE, UNCHANGED</text>')
     steps = [("Devices", ["sensors, edge", "gateways"], "hook", "marks"),
-             ("Broker or ingest", ["MQTT, Sparkplug B,", "LoRaWAN, IoT Hub"], "tap", "read"),
+             ("Broker or ingest", ["MQTT, Sparkplug B,", "LoRaWAN, OPC UA,", "IoT Hub"], "tap", "read"),
              ("Bridge or rule", ["routes readings", "onward"], None, ""),
              ("Stream", ["Kafka, RabbitMQ,", "NATS, Pub/Sub,", "Kinesis, Event Hubs"], "tap", "read"),
              ("Services", ["reshape, store,", "serve"], "hook", "hooks"),
-             ("Sinks", ["Kafka Connect,", "Flink"], "tap", "commits read"),
+             ("Sinks, stores", ["Kafka Connect,", "Flink, Data", "Explorer, SQL"], "tap", "read"),
              ("Apps and APIs", ["what people", "see"], "hook", "hooks")]
     bw, bh, gap, x0, y0 = 138, 100, 21, 48, 84
     for i, (name, sub, by, word) in enumerate(steps):
