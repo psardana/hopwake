@@ -12,7 +12,7 @@ All notable changes to Hopwake. The format follows [Keep a Changelog](https://ke
 - Payload samples from every hook for watched devices, so the mapping page proposes how services change the fields.
 - Access by group from Entra ID and Google Workspace.
 - Alerts when a device stops, by webhook, Slack, Teams or e-mail.
-- Sign-in through any OpenID Connect provider, credentials scoped to one project, several projects in one journey service; a deployment that runs always on in Azure.
+- Sign-in through any OpenID Connect provider, credentials scoped to one project, several projects in one journey service; a deployment in Azure that one script starts, stops and redeploys.
 - Managed clouds followed from what they deliver: AWS IoT Core with Kinesis, Azure IoT Hub's built-in endpoint.
 - Sparkplug B, Protobuf and Avro sources, schema registries, device kinds and channels as configuration, aggregated outputs judged against what their devices sent.
 - Hooks in Go, Java (with a Spring Boot starter), Python, .NET, Rust, Node and C for devices, all held to one contract.

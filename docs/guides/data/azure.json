@@ -1,7 +1,7 @@
 {
   "scenario": "azure",
   "captured_at": "2026-11-21T13:58:23Z",
-  "note": "Hopwake's always-on deployment on Azure: real IoT Hub and Event Hubs in germanywestcentral, the devices and the function on a VM beside them",
+  "note": "Hopwake's own deployment on Azure: real IoT Hub and Event Hubs in germanywestcentral, the devices and the function on a VM beside them",
   "tenant": "azure",
   "time_precision": "1s",
   "route": "all",

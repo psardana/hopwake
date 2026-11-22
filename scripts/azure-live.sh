@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hopwake on Azure, always on (ADR 0033): the journey service as a Container
+# Hopwake on Azure (ADR 0033): the journey service as a Container
 # App at Azure's default address, a data VM with ClickHouse, the collector,
 # the taps and both projects' pipelines, the Azure IoT Hub project's hub and
 # Event Hubs namespace, a registry and a Key Vault, all in one resource group
@@ -8,10 +8,13 @@
 #   scripts/azure-live.sh up        create or update everything, then deploy
 #   scripts/azure-live.sh infra     only the resources, secrets and devices (no images)
 #   scripts/azure-live.sh deploy    build and push the images, then roll the app and the VM onto them
+#                                   (a stopped deployment is started for it, and stopped again)
+#   scripts/azure-live.sh start     start the VM and its stacks, and keep the app up
+#   scripts/azure-live.sh stop      stop the VM (deallocated: no compute billed) and let the app scale to zero
 #   scripts/azure-live.sh google    store the Google OAuth client's ID and secret (asked for, never echoed)
 #   scripts/azure-live.sh checks    run the shared checks of both projects against the cloud
 #   scripts/azure-live.sh cost      this month's cost of the group so far, by meter
-#   scripts/azure-live.sh status    what runs on the VM, and the app's revision
+#   scripts/azure-live.sh status    running or stopped, what runs on the VM, and the app's revision
 #   scripts/azure-live.sh down      delete the group (and purge its vault)
 #
 # The first `up` needs HOPWAKE_OWNER, the Google e-mail that gets full access;
@@ -25,6 +28,8 @@ DEVICES=${DEVICES:-10}
 
 name() { az group show -n "$GROUP" --query 'tags."hopwake-name"' -o tsv; }
 out() { az deployment group show -g "$GROUP" -n live --query "properties.outputs.$1.value" -o tsv; }
+power() { az vm get-instance-view -g "$GROUP" -n hopwake-data --query "instanceView.statuses[?starts_with(code, 'PowerState/')].code | [0]" -o tsv 2>/dev/null | sed 's|PowerState/||'; }
+stopped() { [ "$(power)" = deallocated ]; }
 
 bicep() { # bicep <withApp> [journey image]
   local key; key=$(mktemp -d)
@@ -35,7 +40,7 @@ bicep() { # bicep <withApp> [journey image]
   fi
   az deployment group create -g "$GROUP" -n live --template-file deploy/azure/live.bicep \
     --parameters name="$(name)" tag=$TAG_APP withApp="$1" deployerObjectId="$(az ad signed-in-user show --query id -o tsv)" \
-      sshPublicKey="$(cat "$key/k.pub")" ${2:+journeyImage=$2} \
+      sshPublicKey="$(cat "$key/k.pub")" ${2:+journeyImage=$2} appMinReplicas="$(stopped && echo 0 || echo 1)" \
     --query properties.provisioningState -o tsv
   rm -rf "$key"
 }
@@ -148,6 +153,7 @@ infra() { # the resources, secrets and devices, without images or the app's firs
 }
 
 up() {
+  [ "$(az group exists -n "$GROUP")" = false ] || ! stopped || az vm start -g "$GROUP" -n hopwake-data -o none
   infra
   local tag; tag=$(newtag)
   images "$tag"
@@ -160,11 +166,37 @@ up() {
 }
 
 deploy() {
-  local tag; tag=$(newtag)
+  local tag was_stopped=""; tag=$(newtag)
+  stopped && was_stopped=1
   images "$tag"
   app "$tag"
+  # The VM takes its new images only while it runs; a stopped deployment is
+  # started for that and stopped again, so it stays as it was found.
+  [ -z "$was_stopped" ] || az vm start -g "$GROUP" -n hopwake-data -o none
   vm "$tag"
-  echo "deployed $tag at $(out publicUrl)"
+  [ -z "$was_stopped" ] || az vm deallocate -g "$GROUP" -n hopwake-data -o none
+  echo "deployed $tag at $(out publicUrl)${was_stopped:+ (stopped again: scripts/azure-live.sh start runs it)}"
+}
+
+scale() { # scale <min replicas>: 1 keeps the app up; 0 lets it scale to zero when nobody calls it
+  az containerapp update -g "$GROUP" -n hopwake --min-replicas "$1" --max-replicas 1 -o none
+}
+
+start() {
+  az vm start -g "$GROUP" -n hopwake-data -o none
+  scale 1
+  # The stacks again, on the images the app runs now (also after a deploy
+  # made while stopped): the pipelines' containers restart only on failure,
+  # so a boot alone leaves them down.
+  local image; image=$(az containerapp show -g "$GROUP" -n hopwake --query 'properties.template.containers[0].image' -o tsv)
+  vm "${image##*:}"
+  echo "running at $(out publicUrl)"
+}
+
+stop() {
+  scale 0
+  az vm deallocate -g "$GROUP" -n hopwake-data -o none
+  echo "stopped: the VM is deallocated and the app scales to zero; the hub, the namespace, the disk, the IP and the registry are still billed"
 }
 
 google() {
@@ -185,6 +217,7 @@ reload() { # a new revision on the same image, so the app reads the vault's secr
 }
 
 checks() {
+  ! stopped || { echo "stopped: scripts/azure-live.sh start first"; exit 1; }
   VAULT=$(out vault)
   local token url; token=$(get checks-token) url=$(out publicUrl)
   HOPWAKE_CHECKS_TOKEN=$token API=$url/p/azure scripts/check-scenario.sh reference/azure/cloud-checks.env
@@ -200,7 +233,9 @@ cost() {
 }
 
 status() {
-  az containerapp show -g "$GROUP" -n hopwake --query '{revision:properties.latestRevisionName,image:properties.template.containers[0].image,url:properties.configuration.ingress.fqdn}' -o table
+  echo "VM: $(power)"
+  az containerapp show -g "$GROUP" -n hopwake --query '{revision:properties.latestRevisionName,image:properties.template.containers[0].image,minReplicas:properties.template.scale.minReplicas,url:properties.configuration.ingress.fqdn}' -o table
+  stopped && return
   az vm run-command invoke -g "$GROUP" -n hopwake-data --command-id RunShellScript \
     --scripts 'docker compose ls; docker ps --format "{{.Names}}\t{{.Status}}" | sort; uptime; df -h / | tail -1' \
     --query 'value[0].message' -o tsv
@@ -216,6 +251,6 @@ down() {
 }
 
 case ${1:-} in
-  up|infra|deploy|google|checks|cost|status|down) "$1" ;;
-  *) sed -n '2,20p' "$0"; exit 2 ;;
+  up|infra|deploy|start|stop|google|checks|cost|status|down) "$1" ;;
+  *) sed -n '2,23p' "$0"; exit 2 ;;
 esac

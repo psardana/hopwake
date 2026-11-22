@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Phase 7 demo: Hopwake on Azure, always on, with sign-in and two projects.
+# Phase 7 demo: Hopwake on Azure, with sign-in and two projects.
 # It runs against the live deployment (scripts/azure-live.sh) and changes
 # nothing there; it reads the tokens it needs from the deployment's vault.
 #

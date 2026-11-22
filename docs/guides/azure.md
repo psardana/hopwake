@@ -13,11 +13,11 @@ IoT Hub is no broker a tap can subscribe to. It does keep everything it received
 - how Hopwake names the hub's route as the place readings stop.
 
 <!-- guide:captured -->
-*Values captured from a run on 21 November 2026, Hopwake's always-on deployment on Azure: real IoT Hub and Event Hubs in germanywestcentral, the devices and the function on a VM beside them (`go run ./cmd/guidedoc capture`).*
+*Values captured from a run on 21 November 2026, Hopwake's own deployment on Azure: real IoT Hub and Event Hubs in germanywestcentral, the devices and the function on a VM beside them (`go run ./cmd/guidedoc capture`).*
 <!-- /guide -->
 
 > [!NOTE]
-> Every value below was captured from Hopwake's own deployment on Azure, which runs this pipeline all the time, by `cmd/guidedoc`, and CI checks the guide still matches it. Your run will show other numbers and times, in the same shape.
+> Every value below was captured from Hopwake's own deployment on Azure, which runs this pipeline whenever it is started, by `cmd/guidedoc`, and CI checks the guide still matches it. Your run will show other numbers and times, in the same shape.
 
 ## The pipeline
 

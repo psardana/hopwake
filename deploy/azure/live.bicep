@@ -1,4 +1,4 @@
-// Hopwake on Azure, always on (ADR 0033): the journey service as one Container
+// Hopwake on Azure (ADR 0033): the journey service as one Container
 // App at Azure's default address, and one Arm VM, reachable only from the
 // Container Apps subnet, running ClickHouse, the collector, the taps and both
 // projects' pipelines with docker compose. The Azure IoT Hub project's hub and
@@ -21,6 +21,10 @@ param stopDevice string = 'dev-00003'
 
 @description('Whether to create the journey service yet: the first run creates the registry, then pushes its image.')
 param withApp bool = true
+@description('The journey service\'s fewest replicas: 1 while the deployment runs, 0 while it is stopped (scripts/azure-live.sh stop).')
+@minValue(0)
+@maxValue(1)
+param appMinReplicas int = 1
 @description('Object ID of whoever deploys: may set the vault\'s secrets.')
 param deployerObjectId string
 
@@ -342,7 +346,7 @@ resource journey 'Microsoft.App/containerApps@2024-03-01' = if (withApp) {
         }
       ]
       volumes: [{name: 'access', storageType: 'Secret', secrets: [{secretRef: 'access-yaml', path: 'access.yaml'}]}]
-      scale: {minReplicas: 1, maxReplicas: 1}
+      scale: {minReplicas: appMinReplicas, maxReplicas: 1}
     }
   }
 }

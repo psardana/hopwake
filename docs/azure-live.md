@@ -1,4 +1,4 @@
-# Hopwake on Azure, always on
+# Hopwake on Azure
 
 One deployment of Hopwake on Azure watches two pipelines as two projects
 (ADR 0033): the Azure IoT Hub pipeline (`/p/azure/`) and the energy-storage
@@ -16,8 +16,28 @@ sign in with Google; nothing that holds data is reachable from the internet.
 | Container Registry (Basic) | The images, and a files image with the VM's compose and configuration files |
 
 All of it is one resource group, `hopwake-live`, in Germany West Central,
-tagged `app=hopwake`. At list prices it costs about $128 a month
-(ADR 0033 has the line items).
+tagged `app=hopwake`. It runs while someone uses it and is stopped otherwise
+(`start` and `stop` below).
+
+## Running and stopped
+
+| | Billed | At list prices |
+| --- | --- | --- |
+| Stopped | The IoT hub ($10.00 a month), the Event Hubs throughput unit ($21.90), the VM's disk ($11.23), its public IP ($3.65) and the registry ($5.37) | about $52 a month |
+| Running | The same, and the VM ($0.084 an hour) and the app (free for its first 200 hours a month, then $0.027 an hour) | about 8 cents more an hour |
+
+Running all month would be about $128 (ADR 0033 has the line items). A
+smaller VM saves little: the stacks use about 3.4 GiB of the VM's 8 GiB, so
+the 4 GiB sizes are too small, and an 8 GiB burstable one costs $5 a month
+less while running. A Standard SSD costs less to keep but bills each disk
+operation, and ClickHouse writes about 80 times a second while running, so it
+would cost more.
+
+While stopped, the VM is deallocated and the app may scale to zero; the first
+request after that waits a few seconds for it, and the pages show no data.
+The devices run on the VM, so no readings flow while stopped and the hub and
+the event hub stay idle. After a start, each view shows the stopped time as a
+gap.
 
 The VM accepts nothing from the internet. Only the Container Apps subnet may
 reach ClickHouse's native port. It is managed with `az vm run-command`, so it
@@ -31,10 +51,12 @@ their managed identities and pull images the same way.
 | Command | Does |
 | --- | --- |
 | `HOPWAKE_OWNER=<google e-mail> scripts/azure-live.sh up` | Creates or updates everything, makes the secrets once, registers the devices, builds and pushes the images, and starts it all. `HOPWAKE_OWNER` is needed the first time only; it is kept in the vault, nowhere else |
-| `scripts/azure-live.sh deploy` | After a change: builds and pushes the images under a new tag, rolls the Container App to a new revision, and restarts the VM's stacks on the new images and files |
+| `scripts/azure-live.sh deploy` | After a change: builds and pushes the images under a new tag, rolls the Container App to a new revision, and restarts the VM's stacks on the new images and files. A stopped deployment is started for this and stopped again |
+| `scripts/azure-live.sh start` | Starts the VM, keeps the app up, and starts the VM's stacks on the images the app runs (about three minutes) |
+| `scripts/azure-live.sh stop` | Deallocates the VM and lets the app scale to zero |
 | `scripts/azure-live.sh google` | Asks for the Google OAuth client's ID and secret, stores them in the vault, and starts a new revision |
-| `scripts/azure-live.sh checks` | Runs both projects' shared checks against the cloud with the checks token |
-| `scripts/azure-live.sh status` | The app's revision and image; the VM's containers, load and disk |
+| `scripts/azure-live.sh checks` | Runs both projects' shared checks against the cloud with the checks token (running only) |
+| `scripts/azure-live.sh status` | Running or stopped; the app's revision, image and fewest replicas; while running, the VM's containers, load and disk |
 | `scripts/azure-live.sh cost` | This month's cost of the group so far, by meter |
 | `scripts/azure-live.sh down` | Deletes the group and purges its vault |
 
