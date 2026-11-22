@@ -35,6 +35,7 @@ import (
 
 	"github.com/psardana/hopwake/internal/alias"
 	"github.com/psardana/hopwake/internal/journey"
+	"github.com/psardana/hopwake/internal/verdict"
 )
 
 const testClickHouseImage = "clickhouse/clickhouse-server:24.8" // as deploy/compose.yaml
@@ -455,5 +456,128 @@ func TestDBJourneyShowsOneReadingWhenAnIDComesBack(t *testing.T) {
 	hops, others = get("?at=" + url.QueryEscape(day1.Add(ms).Format(time.RFC3339Nano)))
 	if len(hops) != 3 || hops[2].Hop != "hook:store.stored" || len(others) != 1 || !others[0].First.Equal(day2) {
 		t.Fatalf("the reading a day earlier: %+v, others %+v", hops, others)
+	}
+}
+
+// twoHops is a project whose readings go kafka:in → kafka:out through svc.
+func twoHops(db driver.Conn, tenant string) *server {
+	s := projectServer(db, tenant)
+	s.rules.Route = []journey.Step{{Hop: "kafka:in"}, {Hop: "kafka:out", Via: "svc"}}
+	return s
+}
+
+// fleetStates is the fleet page's verdicts as device → state[@stopped after].
+func fleetStates(t *testing.T, s *server) map[string]string {
+	t.Helper()
+	v, err := s.fleetView(context.Background(), 15*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, d := range v["devices"].([]fleetDevice) {
+		out[d.Device] = string(d.State)
+		if d.StoppedAfter != "" {
+			out[d.Device] += "@" + d.StoppedAfter
+		}
+	}
+	return out
+}
+
+func TestDBFleetJudgesEachDeviceWithinItsProject(t *testing.T) {
+	db := testStore(t)
+	north, south := twoHops(db, "north"), twoHops(db, "south")
+	north.expected = []string{"ok-1", "stops-1", "never-1"}
+	t0 := time.Now().Add(-75 * time.Second)
+	var spans []hopSpan
+	for i := uint64(1); i <= 5; i++ {
+		at := t0.Add(time.Duration(i) * 10 * time.Second)
+		spans = append(spans,
+			hopSpan{tenant: "north", device: "ok-1", hop: "kafka:in", op: "receive", at: at, seq: i},
+			hopSpan{tenant: "north", device: "ok-1", hop: "kafka:out", op: "receive", at: at.Add(20 * time.Millisecond), seq: i},
+			hopSpan{tenant: "north", device: "stops-1", hop: "kafka:in", op: "receive", at: at, seq: i},
+			// The same name in another project reaches every hop there.
+			hopSpan{tenant: "south", device: "stops-1", hop: "kafka:in", op: "receive", at: at, seq: i},
+			hopSpan{tenant: "south", device: "stops-1", hop: "kafka:out", op: "receive", at: at.Add(20 * time.Millisecond), seq: i},
+		)
+	}
+	write(t, db, spans...)
+	got := fleetStates(t, north)
+	want := map[string]string{"ok-1": "ok", "stops-1": "stopped@kafka:in", "never-1": "unknown"}
+	for d, w := range want {
+		if got[d] != w {
+			t.Errorf("north %s: %q, want %q", d, got[d], w)
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("north lists %v", got)
+	}
+	if got := fleetStates(t, south); len(got) != 1 || got["stops-1"] != "ok" {
+		t.Errorf("south: %v", got)
+	}
+}
+
+func TestDBDevicePageSaysWhereReadingsStop(t *testing.T) {
+	db := testStore(t)
+	s := twoHops(db, "north")
+	t0 := time.Now().Add(-75 * time.Second)
+	for i := uint64(1); i <= 4; i++ {
+		write(t, db, hopSpan{tenant: "north", device: "stops-1", hop: "kafka:in", op: "receive", at: t0.Add(time.Duration(i) * 10 * time.Second), seq: i})
+	}
+	get := func(device string) (int, verdict.Verdict) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", "/api/devices/"+device, nil)
+		r.SetPathValue("device", device)
+		s.device(rec, r)
+		var body struct {
+			Verdict verdict.Verdict `json:"verdict"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &body)
+		return rec.Code, body.Verdict
+	}
+	code, v := get("stops-1")
+	if code != 200 || v.State != verdict.Stopped || v.StoppedAfter != "kafka:in" || !strings.Contains(v.Sentence, "readings stop at svc") {
+		t.Fatalf("%d %+v", code, v)
+	}
+	// Another project's device is not this project's.
+	write(t, db, hopSpan{tenant: "south", device: "south-1", hop: "kafka:in", op: "receive", at: t0, seq: 1})
+	if _, v := get("south-1"); v.State == verdict.Stopped || v.State == verdict.OK {
+		t.Fatalf("south's device judged in north: %+v", v)
+	}
+}
+
+func TestDBATapThatStopsWatchingIsBlindNotALoss(t *testing.T) {
+	db := testStore(t)
+	s := twoHops(db, "north")
+	now := time.Now()
+	from := now.Add(-10 * time.Minute)
+	beat := func(tenant, hop string, at time.Time, connected bool) {
+		t.Helper()
+		batch, err := db.PrepareBatch(context.Background(), "INSERT INTO otel_traces (Timestamp, TraceId, SpanId, SpanName, SpanKind, ServiceName, SpanAttributes)")
+		if err != nil {
+			t.Fatal(err)
+		}
+		attrs := map[string]string{"hopwake.schema": "tap/v1", "hopwake.tenant": tenant, "hopwake.hop": hop,
+			"hopwake.tap.id": "tap-1", "hopwake.tap.connected": strconv.FormatBool(connected), "hopwake.tap.every_ms": "5000"}
+		if err := batch.Append(at, "00000000000000000000000000000000", "0000000000000001", "tap health", "Internal", "tap", attrs); err != nil {
+			t.Fatal(err)
+		}
+		if err := batch.Send(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// kafka:in is watched throughout; kafka:out loses its connection five minutes ago.
+	for at := from; at.Before(now); at = at.Add(5 * time.Second) {
+		beat("north", "kafka:in", at, true)
+		beat("north", "kafka:out", at, at.Before(now.Add(-5*time.Minute)))
+		beat("south", "kafka:in", at, false) // another project's tap says nothing about this one
+	}
+	blind, err := s.blindness(context.Background(), from, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := blind["kafka:out"]
+	if len(blind) != 1 || out == nil || !out.Away || out.From.Before(now.Add(-6*time.Minute)) {
+		t.Fatalf("blind hops: %+v", blind)
 	}
 }
