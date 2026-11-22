@@ -6,13 +6,15 @@ All notable changes to Hopwake. The format follows [Keep a Changelog](https://ke
 
 ### Added
 
+- A walkthrough from a first look to Hopwake watching your own pipeline, and a release checklist with `scripts/publish-day.sh`, which checks everything is ready to publish and then publishes step by step.
+- The Azure deployment starts and stops with one script, and a deploy made while it is stopped starts it and stops it again.
 - Guides that follow one real reading through every hop of each published scenario, with values and screenshots captured from a real run (`cmd/guidedoc`, `scripts/guide-capture.sh`) and checked in CI.
 - Tests of the journey service's queries against a real ClickHouse.
 - The lists taps and hooks poll are cached for 2 seconds per project.
 - Payload samples from every hook for watched devices, so the mapping page proposes how services change the fields.
 - Access by group from Entra ID and Google Workspace.
 - Alerts when a device stops, by webhook, Slack, Teams or e-mail.
-- Sign-in through any OpenID Connect provider, credentials scoped to one project, several projects in one journey service; a deployment in Azure that one script starts, stops and redeploys.
+- Sign-in through any OpenID Connect provider, credentials scoped to one project, several projects in one journey service; a deployment in Azure.
 - Managed clouds followed from what they deliver: AWS IoT Core with Kinesis, Azure IoT Hub's built-in endpoint.
 - Sparkplug B, Protobuf and Avro sources, schema registries, device kinds and channels as configuration, aggregated outputs judged against what their devices sent.
 - Hooks in Go, Java (with a Spring Boot starter), Python, .NET, Rust, Node and C for devices, all held to one contract.

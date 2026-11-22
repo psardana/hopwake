@@ -6,7 +6,7 @@
 [![Go](https://img.shields.io/github/go-mod/go-version/psardana/hopwake)](go.mod)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-[Guides](docs/guides/README.md) · [How it works](docs/architecture.md) · [Rules file](docs/rules.md) · [Hooks](docs/hooks.md) · [Contributing](CONTRIBUTING.md)
+[Walkthrough](docs/walkthrough.md) · [Guides](docs/guides/README.md) · [How it works](docs/architecture.md) · [Rules file](docs/rules.md) · [Hooks](docs/hooks.md) · [Contributing](CONTRIBUTING.md)
 
 A reading leaves a device, crosses an MQTT broker, a bridge, Kafka and a few services that reshape, store and serve it, and finally reaches an app or a dashboard. When it does not arrive, finding where it stopped means reading broker logs, consumer offsets and service logs one at a time.
 
@@ -92,14 +92,14 @@ Each guide runs a scenario on your machine and follows one real reading through 
 
 | | |
 | --- | --- |
-| **Learn** | [Guides](docs/guides/README.md): one scenario each, hop by hop |
+| **Learn** | [Walkthrough](docs/walkthrough.md): from first look to your own pipeline · [Guides](docs/guides/README.md): one scenario each, hop by hop |
 | **Do** | [Describe a pipeline](docs/rules.md) · [Run a tap](docs/tap.md) · [Add a hook](docs/hooks.md) · [Set up alerts](docs/alerts.md) · [Sign-in and access](docs/access.md) · [Managed clouds](docs/clouds.md) · [Run it on Azure](docs/azure-live.md) |
 | **Look up** | [Rules file](docs/rules.md) · [Hook contract](docs/hooks.md) · [Hop events](docs/hop-event.md) · [HTTP API](docs/api.md) |
 | **Understand** | [Architecture](docs/architecture.md) · [Compared with plain OpenTelemetry](docs/baseline-opentelemetry.md) · [Roadmap and status](docs/roadmap.md) |
 
 ## Status
 
-Hopwake runs against its own reference scenarios, every day on Azure, and once on real AWS. It has not yet run against a production fleet: if you try it on yours, we would like to hear how it went. See the [roadmap](docs/roadmap.md).
+Hopwake runs against its own reference scenarios, on Azure, and once on real AWS. It has not yet run against a production fleet: if you try it on yours, we would like to hear how it went. See the [roadmap](docs/roadmap.md).
 
 ## Contributing
 
