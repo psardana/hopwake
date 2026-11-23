@@ -1,0 +1,42 @@
+# Hopwake rules for the Pub/Sub, Dataflow and BigQuery pipeline
+# (reference/dataflow). The tap reads both topics through subscriptions of
+# its own and asks BigQuery, read-only, which rows arrived; the job marks what
+# it parsed with the Java hook.
+tenant: dataflow
+sources:
+  - name: readings the gateway published
+    kind: pubsub
+    match: telemetry
+    device_header: device
+    seq_field: seq
+  - name: the readings job, after parsing
+    kind: hook
+    match: dataflow.parsed
+  - name: rows BigQuery has
+    kind: store
+    match: bigquery
+    store:
+      driver: bigquery
+      dsn_env: HOPWAKE_STORE_BIGQUERY
+      query: SELECT device, seq, site, temperature_c, humidity_percent, arrived AS `at` FROM telemetry.readings WHERE arrived > {from} AND arrived <= {to}
+      every: 15s
+      lag: 10s
+    device_field: device
+    seq_field: seq
+  - name: readings the job sent to the dead-letter topic
+    kind: pubsub
+    match: readings-dead
+    device_header: device
+    seq_field: seq
+    role: dead-letter
+    rejects: store:bigquery
+    reason_header: reason
+route:
+  - hop: pubsub:telemetry
+    label: Telemetry topic
+  - hop: hook:dataflow.parsed
+    label: Readings job
+    via: Dataflow job
+  - hop: store:bigquery
+    label: BigQuery
+    via: BigQuery insert

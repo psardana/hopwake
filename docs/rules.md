@@ -532,7 +532,7 @@ Some stores take readings by themselves, with no code of the team's in between: 
     kind: store
     match: explorer                       # the hop: store:explorer
     store:
-      driver: adx                         # postgres, sqlserver or adx
+      driver: adx                         # postgres, sqlserver, adx or bigquery
       dsn_env: HOPWAKE_STORE_ADX          # the variable holding a read-only connection string
       database: Telemetry                 # adx only
       query: Readings | where ingestion_time() > {from} and ingestion_time() <= {to} | project device, seq, at = ingestion_time()
@@ -543,10 +543,12 @@ Some stores take readings by themselves, with no code of the team's in between: 
 ```
 
 - The query takes one window of arrival time: `{from}` and `{to}` are its ends, as the store's own parameters. It returns one row per reading, with the columns `device_field` and `seq_field` (or `time_field`) name, and optionally `at`, when the row arrived, which times the hop.
-- Ask by arrival time, not by the reading's own time, so late readings are found: `ingestion_time()` in Data Explorer, a column the database stamps in Postgres or SQL Server.
+- Ask by arrival time, not by the reading's own time, so late readings are found: `ingestion_time()` in Data Explorer, a column the database stamps in Postgres or SQL Server. BigQuery keeps no arrival time of its own: give the table a column such as `arrived TIMESTAMP DEFAULT CURRENT_TIMESTAMP()`, which BigQuery fills on a streaming insert or a Storage Write API write when the row leaves it out, and partition the table by it so each question reads only today's rows.
 - `lag` leaves rows still being written to the next window; a window the store does not answer is asked again with the next.
 - The tap sees a row up to `every` + `lag` after it arrived, so a route through the store is judged that much later; a store that takes readings in in batches, such as Data Explorer's data connections (minutes by default), needs `takes` on its step as well ([route steps](#route)).
 - Connection strings: Postgres and SQL Server take their usual URL; Data Explorer takes a Kusto connection string. With no credentials in it, the tap signs in the usual Azure way (its workload's identity or `az` login); `Data Source=http://…` (the local emulator) takes no sign-in.
+- BigQuery takes the project, or `project=…;location=…;endpoint=…` (`location` the dataset's, such as `europe-west3`; `endpoint` an emulator's, which takes no sign-in). The tap signs in the usual Google way: GKE's workload identity, `GOOGLE_APPLICATION_CREDENTIALS`, or gcloud's application default credentials. It needs `roles/bigquery.dataViewer` on the dataset and `roles/bigquery.jobUser` on the project. In the query, `{from}` and `{to}` become `@from` and `@to`, and `at` is a reserved word, so write ``AS `at` ``. Every question is a query BigQuery bills by the bytes it reads: partition the table by the arrival column, so a question reads only today's rows, and for a fleet that runs all month ask every minute or less often. On a real project, 67 questions in 16 minutes on a small partitioned table were billed nothing.
+- `reference/dataflow` runs a Dataflow job that writes to BigQuery, on emulators; [the Dataflow guide](guides/dataflow.md) follows one reading into BigQuery.
 - `reference/stores` runs a warehouse on Postgres and Data Explorer on Microsoft's emulator; [the stores guide](guides/stores.md) follows one reading into both.
 
 ## OPC UA sources

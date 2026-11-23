@@ -1,0 +1,157 @@
+{
+  "scenario": "dataflow",
+  "captured_at": "2026-11-23T08:27:08Z",
+  "note": "the Dataflow scenario on Google's Pub/Sub emulator and a BigQuery emulator, the job on Beam's direct runner, on one machine",
+  "tenant": "dataflow",
+  "time_precision": "0s",
+  "route": "all",
+  "journey": {
+    "id": "926e12aa5ad99c76097eefda2e4d7f9b",
+    "device": "dev-01",
+    "seq": 167,
+    "hops": [
+      {
+        "hop": "pubsub:telemetry",
+        "label": "Telemetry topic",
+        "op": "receive",
+        "at": "2026-11-23T08:26:48.84904948Z",
+        "payload": {
+          "device": "dev-01",
+          "humidity_percent": 53,
+          "seq": 167,
+          "site": "s1",
+          "temperature_c": 18.37,
+          "time": "2026-11-23T08:26:48.792584679Z"
+        }
+      },
+      {
+        "hop": "hook:dataflow.parsed",
+        "label": "Readings job",
+        "via": "Dataflow job",
+        "op": "receive",
+        "at": "2026-11-23T08:26:48.867372797Z",
+        "payload": {
+          "site": "s1",
+          "humidity_percent": 53.0,
+          "temperature_c": 18.37,
+          "time": "2026-11-23T08:26:48.792584679Z",
+          "device": "dev-01",
+          "seq": 167.0
+        }
+      },
+      {
+        "hop": "store:bigquery",
+        "label": "BigQuery",
+        "via": "BigQuery insert",
+        "op": "store",
+        "at": "2026-11-23T08:26:49.093635Z",
+        "payload": {
+          "at": "2026-11-23T08:26:49.093635Z",
+          "device": "dev-01",
+          "humidity_percent": 53,
+          "seq": 167,
+          "site": "s1",
+          "temperature_c": 18.37
+        }
+      }
+    ]
+  },
+  "verdicts": [
+    {
+      "device": "dev-01",
+      "state": "ok",
+      "sentence": "dev-01: readings reach every hop, 16ms from first to last."
+    },
+    {
+      "device": "dev-03",
+      "state": "stopped",
+      "sentence": "dev-03: readings stop at Dataflow job. 97 readings since 08:23:14 UTC reached pubsub:telemetry and never arrived at hook:dataflow.parsed."
+    },
+    {
+      "device": "dev-07",
+      "state": "stopped",
+      "sentence": "dev-07: the BigQuery insert rejected 97 readings since 08:23:14 UTC: BigQuery refused it: strconv.ParseFloat: parsing \"eyJoZWFkZXIiOiJzdHJpbmciLCJib2R5Ijoibi9hIn0=\": invalid syntax."
+    }
+  ],
+  "mappings": [
+    {
+      "from": "pubsub:telemetry",
+      "to": "hook:dataflow.parsed",
+      "via": "Dataflow job",
+      "pairs": 137,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "device",
+          "expr": "device",
+          "kind": "equal"
+        },
+        {
+          "out": "humidity_percent",
+          "expr": "humidity_percent",
+          "kind": "equal"
+        },
+        {
+          "out": "seq",
+          "expr": "seq",
+          "kind": "equal"
+        },
+        {
+          "out": "site",
+          "expr": "site",
+          "kind": "equal"
+        },
+        {
+          "out": "temperature_c",
+          "expr": "temperature_c",
+          "kind": "equal"
+        },
+        {
+          "out": "time",
+          "expr": "time",
+          "kind": "equal"
+        }
+      ]
+    },
+    {
+      "from": "hook:dataflow.parsed",
+      "to": "store:bigquery",
+      "via": "BigQuery insert",
+      "pairs": 122,
+      "devices": 2,
+      "relations": [
+        {
+          "out": "device",
+          "expr": "device",
+          "kind": "equal"
+        },
+        {
+          "out": "humidity_percent",
+          "expr": "humidity_percent",
+          "kind": "equal"
+        },
+        {
+          "out": "seq",
+          "expr": "seq",
+          "kind": "equal"
+        },
+        {
+          "out": "site",
+          "expr": "site",
+          "kind": "equal"
+        },
+        {
+          "out": "temperature_c",
+          "expr": "temperature_c",
+          "kind": "equal"
+        }
+      ],
+      "dropped": [
+        "time"
+      ],
+      "new": [
+        "at"
+      ]
+    }
+  ]
+}

@@ -1,27 +1,27 @@
 {
   "scenario": "pubsub",
-  "captured_at": "2026-11-22T15:22:20Z",
-  "note": "the Pub/Sub scenario on Google's Pub/Sub emulator, on one machine",
+  "captured_at": "2026-11-23T08:37:13Z",
+  "note": "the Pub/Sub scenario on a real Google Cloud project; the devices, workers and Hopwake on one machine",
   "tenant": "pubsub",
   "time_precision": "0s",
   "route": "all",
   "journey": {
-    "id": "51a5ff58b3db304429a6511f7f276973",
+    "id": "2676954bcec88d8d30d69361156be34a",
     "device": "dev-01",
-    "seq": 142,
+    "seq": 169,
     "hops": [
       {
         "hop": "pubsub:telemetry",
         "label": "Telemetry topic",
         "op": "receive",
-        "at": "2026-11-22T15:22:13.519765399Z",
+        "at": "2026-11-23T08:37:09.310334006Z",
         "payload": {
           "device": "dev-01",
-          "humidity_percent": 45,
-          "seq": 142,
+          "humidity_percent": 53,
+          "seq": 169,
           "site": "s1",
-          "temperature_c": 17,
-          "time": "2026-11-22T15:22:13.478774641Z"
+          "temperature_c": 18.58,
+          "time": "2026-11-23T08:37:09.234315721Z"
         }
       },
       {
@@ -29,14 +29,14 @@
         "label": "Readings topic",
         "via": "ingest",
         "op": "receive",
-        "at": "2026-11-22T15:22:13.537348446Z",
+        "at": "2026-11-23T08:37:09.374790363Z",
         "payload": {
           "device": "dev-01",
-          "humidity_percent": 45,
-          "seq": 142,
+          "humidity_percent": 53,
+          "seq": 169,
           "site": "s1",
-          "temperature_c": 17,
-          "time": "2026-11-22T15:22:13.478774641Z"
+          "temperature_c": 18.58,
+          "time": "2026-11-23T08:37:09.234315721Z"
         }
       },
       {
@@ -44,14 +44,14 @@
         "label": "Store",
         "via": "store",
         "op": "store",
-        "at": "2026-11-22T15:22:13.566026147Z",
+        "at": "2026-11-23T08:37:09.382840299Z",
         "payload": {
           "device": "dev-01",
-          "humidity_percent": 45,
-          "seq": 142,
+          "humidity_percent": 53,
+          "seq": 169,
           "site": "s1",
-          "temperature_c": 17,
-          "time": "2026-11-22T15:22:13.478774641Z"
+          "temperature_c": 18.58,
+          "time": "2026-11-23T08:37:09.234315721Z"
         }
       },
       {
@@ -59,19 +59,19 @@
         "label": "Readings API",
         "via": "readings-api",
         "op": "serve",
-        "at": "2026-11-22T15:22:15.128729725Z",
+        "at": "2026-11-23T08:37:11.1122307Z",
         "payload": {
           "data": {
             "device": "dev-01",
-            "humidity_percent": 45,
-            "seq": 142,
+            "humidity_percent": 53,
+            "seq": 169,
             "site": "s1",
-            "temperature_c": 17,
-            "time": "2026-11-22T15:22:13.478774641Z"
+            "temperature_c": 18.58,
+            "time": "2026-11-23T08:37:09.234315721Z"
           },
           "device": "dev-01",
-          "seq": 142,
-          "time": "2026-11-22T15:22:13.478774641Z"
+          "seq": 169,
+          "time": "2026-11-23T08:37:09.234315721Z"
         }
       },
       {
@@ -79,17 +79,17 @@
         "label": "Dashboard",
         "via": "dashboard",
         "op": "serve",
-        "at": "2026-11-22T15:22:15.1288516Z",
+        "at": "2026-11-23T08:37:11.112921285Z",
         "payload": {
           "device": "dev-01",
-          "time": "2026-11-22T15:22:13.478774641Z",
+          "time": "2026-11-23T08:37:09.234315721Z",
           "values": {
             "device": "dev-01",
-            "humidity_percent": 45,
-            "seq": 142,
+            "humidity_percent": 53,
+            "seq": 169,
             "site": "s1",
-            "temperature_c": 17,
-            "time": "2026-11-22T15:22:13.478774641Z"
+            "temperature_c": 18.58,
+            "time": "2026-11-23T08:37:09.234315721Z"
           }
         }
       }
@@ -99,17 +99,17 @@
     {
       "device": "dev-01",
       "state": "ok",
-      "sentence": "dev-01: readings reach every hop, 64ms from first to last."
+      "sentence": "dev-01: readings reach every hop, 87ms from first to last."
     },
     {
       "device": "dev-06",
       "state": "stopped",
-      "sentence": "dev-06: readings stop at ingest. 79 readings since 15:19:29 UTC reached pubsub:telemetry and never arrived at pubsub:readings."
+      "sentence": "dev-06: readings stop at ingest. 96 readings since 08:34:01 UTC reached pubsub:telemetry and never arrived at pubsub:readings."
     },
     {
       "device": "dev-08",
       "state": "stopped",
-      "sentence": "dev-08: the store rejected 79 readings since 15:19:29 UTC: Pub/Sub gave up after 5 deliveries to readings-store."
+      "sentence": "dev-08: the store rejected 87 readings since 08:34:03 UTC: Pub/Sub gave up after 5 deliveries to readings-store. 1 more never arrived at hook:store.stored."
     }
   ],
   "mappings": [
@@ -117,7 +117,7 @@
       "from": "pubsub:telemetry",
       "to": "pubsub:readings",
       "via": "ingest",
-      "pairs": 112,
+      "pairs": 102,
       "devices": 2,
       "relations": [
         {
@@ -156,7 +156,7 @@
       "from": "pubsub:readings",
       "to": "hook:store.stored",
       "via": "store",
-      "pairs": 108,
+      "pairs": 100,
       "devices": 2,
       "relations": [
         {
@@ -195,7 +195,7 @@
       "from": "hook:store.stored",
       "to": "hook:api.served",
       "via": "readings-api",
-      "pairs": 110,
+      "pairs": 103,
       "devices": 2,
       "relations": [
         {
@@ -249,7 +249,7 @@
       "from": "hook:api.served",
       "to": "hook:dashboard.served",
       "via": "dashboard",
-      "pairs": 114,
+      "pairs": 106,
       "devices": 2,
       "relations": [
         {

@@ -12,10 +12,13 @@ import (
 	"sync/atomic"
 	"time"
 
+	"cloud.google.com/go/bigquery"
 	"github.com/Azure/azure-kusto-go/azkustodata"
 	"github.com/Azure/azure-kusto-go/azkustodata/kql"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	_ "github.com/microsoft/go-mssqldb"
+	"google.golang.org/api/iterator"
+	"google.golang.org/api/option"
 
 	"github.com/psardana/hopwake/internal/journey"
 )
@@ -122,8 +125,92 @@ func newStoreReader(src journey.Source, emit func(journey.Source, map[string]any
 			}
 			return out, nil
 		}
+	case "bigquery":
+		bq, err := parseBigQueryDSN(dsn)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %s: %w", src.HopName(), st.DSNEnv, err)
+		}
+		// The emulator (an http:// endpoint) takes no sign-in. Otherwise
+		// Google's usual credentials: GKE's workload identity, a service
+		// account's key in GOOGLE_APPLICATION_CREDENTIALS, or gcloud's.
+		var opts []option.ClientOption
+		if bq.endpoint != "" {
+			opts = append(opts, option.WithEndpoint(bq.endpoint))
+			if strings.HasPrefix(bq.endpoint, "http://") {
+				opts = append(opts, option.WithoutAuthentication())
+			}
+		}
+		client, err := bigquery.NewClient(context.Background(), bq.project, opts...)
+		if err != nil {
+			return nil, err
+		}
+		if bq.location != "" {
+			client.Location = bq.location
+		}
+		q := strings.NewReplacer("{from}", "@from", "{to}", "@to").Replace(st.Query)
+		r.ask = func(ctx context.Context, f, t time.Time) ([]map[string]any, error) {
+			query := client.Query(q)
+			query.Parameters = []bigquery.QueryParameter{{Name: "from", Value: f.UTC()}, {Name: "to", Value: t.UTC()}}
+			it, err := query.Read(ctx)
+			if err != nil {
+				return nil, err
+			}
+			var out []map[string]any
+			for {
+				var row map[string]bigquery.Value
+				err := it.Next(&row)
+				if err == iterator.Done {
+					return out, nil
+				}
+				if err != nil {
+					return nil, err
+				}
+				m := make(map[string]any, len(row))
+				for k, v := range row {
+					m[k] = v
+				}
+				out = append(out, m)
+			}
+		}
 	}
 	return r, nil
+}
+
+// bigQueryDSN is a BigQuery store's connection string: a project ID, or
+// key=value pairs separated by semicolons: project, location (the dataset's,
+// such as europe-west3) and endpoint (the emulator's, such as
+// http://bigquery:9050/bigquery/v2/).
+type bigQueryDSN struct{ project, location, endpoint string }
+
+func parseBigQueryDSN(s string) (bigQueryDSN, error) {
+	var d bigQueryDSN
+	if !strings.Contains(s, "=") {
+		d.project = strings.TrimSpace(s)
+		return d, nil
+	}
+	for _, kv := range strings.Split(s, ";") {
+		k, v, ok := strings.Cut(strings.TrimSpace(kv), "=")
+		if !ok {
+			if strings.TrimSpace(kv) == "" {
+				continue
+			}
+			return d, fmt.Errorf("%q is not key=value", kv)
+		}
+		switch strings.ToLower(strings.TrimSpace(k)) {
+		case "project":
+			d.project = strings.TrimSpace(v)
+		case "location":
+			d.location = strings.TrimSpace(v)
+		case "endpoint":
+			d.endpoint = strings.TrimSpace(v)
+		default:
+			return d, fmt.Errorf("unknown key %q: project, location or endpoint", k)
+		}
+	}
+	if d.project == "" {
+		return d, fmt.Errorf("no project")
+	}
+	return d, nil
 }
 
 func (r *storeReader) run(ctx context.Context) {

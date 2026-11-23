@@ -1,6 +1,6 @@
 # Follow a reading through Google Cloud Pub/Sub
 
-**Level:** beginner · **Time:** about 15 minutes · **Scenario:** [`reference/pubsub`](../../reference/pubsub/), on Google's Pub/Sub emulator
+**Level:** beginner · **Time:** about 15 minutes · **Scenario:** [`reference/pubsub`](../../reference/pubsub/), on Google’s Pub/Sub emulator or a real Google Cloud project (this guide’s values come from a real one)
 
 A gateway publishes ten devices' readings to the Pub/Sub topic `telemetry`, with the device, its site and its model as message attributes. An ingest worker reads its subscription there, which is filtered to the device models it knows, and publishes each reading to `readings`. A store reads its subscription on `readings` and keeps each device's latest reading. A reading it cannot store is retried, then moved by Pub/Sub to the dead-letter topic `readings-dead`. A readings API serves what was stored, and a dashboard shows it.
 
@@ -13,7 +13,7 @@ In this guide we follow **one real reading** from the first topic to the dashboa
 - how a dead-letter topic becomes a stop at the service that gave up.
 
 <!-- guide:captured -->
-*Values captured from a run on 22 November 2026, the Pub/Sub scenario on Google's Pub/Sub emulator, on one machine (`go run ./cmd/guidedoc capture`).*
+*Values captured from a run on 23 November 2026, the Pub/Sub scenario on a real Google Cloud project; the devices, workers and Hopwake on one machine (`go run ./cmd/guidedoc capture`).*
 <!-- /guide -->
 
 > [!NOTE]
@@ -60,10 +60,10 @@ Open <http://localhost:8090> and sign in as `owner@hopwake.test` with the passwo
 | # | Hop | Seen by | Op | After the first hop |
 | --- | --- | --- | --- | --- |
 | 1 | Telemetry topic (`pubsub:telemetry`) | tap | receive | 0 ms |
-| 2 | Readings topic (`pubsub:readings`) | tap | receive | 17 ms |
-| 3 | Store (`hook:store.stored`) | hook in store | store | 46 ms |
-| 4 | Readings API (`hook:api.served`) | hook in readings-api | serve | 1608 ms |
-| 5 | Dashboard (`hook:dashboard.served`) | hook in dashboard | serve | 1609 ms |
+| 2 | Readings topic (`pubsub:readings`) | tap | receive | 64 ms |
+| 3 | Store (`hook:store.stored`) | hook in store | store | 72 ms |
+| 4 | Readings API (`hook:api.served`) | hook in readings-api | serve | 1801 ms |
+| 5 | Dashboard (`hook:dashboard.served`) | hook in dashboard | serve | 1802 ms |
 <!-- /guide -->
 
 Each device counts its readings, and every worker passes the count on, so a reading is known by the device and that number:
@@ -73,8 +73,8 @@ Each device counts its readings, and every worker passes the count on, so a read
 | --- | --- |
 | project (tenant) | `pubsub` |
 | device | `dev-01` |
-| sequence number | `142` |
-| **journey ID** | **`51a5ff58b3db304429a6511f7f276973`** |
+| sequence number | `169` |
+| **journey ID** | **`2676954bcec88d8d30d69361156be34a`** |
 <!-- /guide -->
 
 ### 1. The telemetry topic
@@ -95,11 +95,11 @@ Pub/Sub hands each message to every subscription of its topic. The tap makes one
 ```json
 {
   "device": "dev-01",
-  "humidity_percent": 45,
-  "seq": 142,
+  "humidity_percent": 53,
+  "seq": 169,
   "site": "s1",
-  "temperature_c": 17,
-  "time": "2026-11-22T15:22:13.478774641Z"
+  "temperature_c": 18.58,
+  "time": "2026-11-23T08:37:09.234315721Z"
 }
 ```
 <!-- /guide -->
@@ -126,11 +126,11 @@ The store reads its subscription on `readings`, keeps each device's latest readi
 ```json
 {
   "device": "dev-01",
-  "humidity_percent": 45,
-  "seq": 142,
+  "humidity_percent": 53,
+  "seq": 169,
   "site": "s1",
-  "temperature_c": 17,
-  "time": "2026-11-22T15:22:13.478774641Z"
+  "temperature_c": 18.58,
+  "time": "2026-11-23T08:37:09.234315721Z"
 }
 ```
 <!-- /guide -->
@@ -140,7 +140,7 @@ The store reads its subscription on `readings`, keeps each device's latest readi
 A readings API serves a device's latest readings to whoever asks, and a dashboard shows them; viewers keep four devices' dashboards open. Both hops are on demand, so Hopwake never counts a reading nobody asked for as a stop.
 
 <!-- guide:verdict device=dev-01 -->
-> dev-01: readings reach every hop, 64ms from first to last.
+> dev-01: readings reach every hop, 87ms from first to last.
 <!-- /guide -->
 
 <!-- guide:screenshot name=device alt="The device page for dev-01: its readings reach every hop" -->
@@ -153,7 +153,7 @@ A readings API serves a device's latest readings to whoever asks, and a dashboar
 ## How the ingest worker changes the fields
 
 <!-- guide:mapping from=pubsub:telemetry to=pubsub:readings -->
-From 112 paired readings of 2 watched devices:
+From 102 paired readings of 2 watched devices:
 
 | Field at `pubsub:readings` | Proposed from `pubsub:telemetry` | Kind |
 | --- | --- | --- |
@@ -175,8 +175,8 @@ From 112 paired readings of 2 watched devices:
 <!-- guide:verdicts -->
 | Device | State | What Hopwake says |
 | --- | --- | --- |
-| `dev-06` | stopped | dev-06: readings stop at ingest. 79 readings since 15:19:29 UTC reached pubsub:telemetry and never arrived at pubsub:readings. |
-| `dev-08` | stopped | dev-08: the store rejected 79 readings since 15:19:29 UTC: Pub/Sub gave up after 5 deliveries to readings-store. |
+| `dev-06` | stopped | dev-06: readings stop at ingest. 96 readings since 08:34:01 UTC reached pubsub:telemetry and never arrived at pubsub:readings. |
+| `dev-08` | stopped | dev-08: the store rejected 87 readings since 08:34:03 UTC: Pub/Sub gave up after 5 deliveries to readings-store. 1 more never arrived at hook:store.stored. |
 <!-- /guide -->
 
 <!-- guide:screenshot name=stopped alt="The device page for dev-06: its readings reach the telemetry topic and never reach the readings topic" -->

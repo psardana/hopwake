@@ -64,6 +64,7 @@ scripts/try.sh mqtt-kafka
 | `rabbitmq` | RabbitMQ topic exchanges, an ingest worker, a store that refuses with a reason | JSON | ~2 GB |
 | `nats` | NATS subjects, a queue group, a JetStream stream, a store that refuses with a reason | JSON | ~2 GB |
 | `pubsub` | Google Cloud Pub/Sub on Google's emulator, a filtered subscription, a dead-letter topic | JSON | ~2 GB |
+| `dataflow` | Pub/Sub, a Dataflow job with the Java hook and BigQuery, on emulators; BigQuery's refusals dead-lettered | JSON | ~3 GB |
 | `http-coap` | Devices posting over HTTP and CoAP to an ingest service that marks each reading | JSON | ~2 GB |
 | `plants` | Twelve plants of 40 sensors; one plant's link is cut and gets one alert | JSON | ~2 GB |
 | `stores` | A warehouse and Azure Data Explorer (Microsoft's emulator, `ACCEPT_EULA=Y`) that take readings by themselves | JSON | ~4 GB |
@@ -97,6 +98,7 @@ Pick the guide closest to your pipeline. Each runs a scenario on your machine, o
 | [RabbitMQ](docs/guides/rabbitmq.md) | RabbitMQ topic exchanges, an ingest worker, a store, a readings API and a dashboard | your machine |
 | [NATS](docs/guides/nats.md) | NATS core subjects, a queue group, a JetStream stream, a store, a readings API and a dashboard | your machine |
 | [Google Cloud Pub/Sub](docs/guides/pubsub.md) | Pub/Sub topics, a filtered subscription, a dead-letter topic, a store, a readings API and a dashboard | your machine, on Google's emulator; `scripts/cloud-gcp.sh` on a real project |
+| [Pub/Sub, Dataflow and BigQuery](docs/guides/dataflow.md) | A Dataflow job between Pub/Sub and BigQuery, a hook in the job, BigQuery asked which rows arrived | your machine, on emulators; `scripts/cloud-gcp-dataflow.sh` on a real project, Hopwake on GKE |
 | [HTTP and CoAP ingest](docs/guides/http-coap.md) | Devices posting over HTTP and CoAP, an ingest service, MQTT, a store, a readings API and a dashboard | your machine |
 | [Plants](docs/guides/plants.md) | Twelve plants of sensors over MQTT, a store; a plant that fails as a whole | your machine |
 | [Stores that take readings by themselves](docs/guides/stores.md) | Sensors, a warehouse on Postgres and Azure Data Explorer, each ingesting by itself | your machine, on Microsoft's emulator |

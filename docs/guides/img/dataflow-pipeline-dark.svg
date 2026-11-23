@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 416" width="1200" height="416" role="img" aria-label="A Dataflow job between Pub/Sub and BigQuery: a hook in the job, BigQuery asked which rows arrived">
+<title>A Dataflow job between Pub/Sub and BigQuery: a hook in the job, BigQuery asked which rows arrived</title>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6e7681"/></marker>
+<marker id="tarrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#3fb9a8"/></marker>
+<marker id="harrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#b392f0"/></marker>
+<marker id="aarrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#3fb9a8"/></marker>
+<marker id="garrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#e3964a"/></marker>
+<marker id="carrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#d29922"/></marker>
+</defs>
+<rect width="1200" height="416" fill="#0d1117"/>
+<g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif">
+<text x="32" y="34" font-size="16" font-weight="600" fill="#e6edf3">A Dataflow job between Pub/Sub and BigQuery: a hook in the job, BigQuery asked which rows arrived</text>
+<path d="M244.2 96.0H273.2" fill="none" stroke="#6e7681" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<path d="M471.4 96.0H500.4" fill="none" stroke="#6e7681" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<path d="M698.5999999999999 96.0H727.5999999999999" fill="none" stroke="#6e7681" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<path d="M600.0 130V220.0H727.5999999999999" fill="none" stroke="#6e7681" stroke-width="1.5"  marker-end="url(#arrow)"/>
+<rect x="49.0" y="64" width="193.2" height="64" rx="10" fill="#0d1117" stroke="#6e7681" stroke-width="1.25"/>
+<text x="145.6" y="94" text-anchor="middle" font-size="14.5" font-weight="600" fill="#e6edf3">Gateway</text>
+<text x="145.6" y="113" text-anchor="middle" font-size="12" fill="#9198a1">Pub/Sub, JSON</text>
+<rect x="276.2" y="64" width="193.2" height="64" rx="4" fill="#161b22" stroke="#6e7681" stroke-width="1.25"/>
+<path d="M276.2 72H469.4" stroke="#6e7681" stroke-width="1"/>
+<text x="372.79999999999995" y="94" text-anchor="middle" font-size="14.5" font-weight="600" fill="#e6edf3">Topic</text>
+<text x="372.79999999999995" y="113" text-anchor="middle" font-size="12" fill="#9198a1">telemetry</text>
+<circle cx="278.2" cy="63" r="11" fill="#3fb9a8"/>
+<text x="278.2" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#0d1117">1</text>
+<rect x="503.4" y="64" width="193.2" height="64" rx="10" fill="#0d1117" stroke="#6e7681" stroke-width="1.25"/>
+<text x="600.0" y="94" text-anchor="middle" font-size="14.5" font-weight="600" fill="#e6edf3">readings job</text>
+<text x="600.0" y="113" text-anchor="middle" font-size="12" fill="#9198a1">Dataflow, Java</text>
+<circle cx="505.4" cy="63" r="11" fill="#b392f0"/>
+<text x="505.4" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#0d1117">2</text>
+<circle cx="694.5999999999999" cy="63" r="11" fill="#3a1717" stroke="#f85149" stroke-width="1.5"/>
+<text x="694.5999999999999" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#f85149">A</text>
+<rect x="730.5999999999999" y="64" width="193.2" height="64" rx="18" fill="#0d1117" stroke="#6e7681" stroke-width="1.25"/>
+<text x="827.1999999999999" y="94" text-anchor="middle" font-size="14.5" font-weight="600" fill="#e6edf3">BigQuery</text>
+<text x="827.1999999999999" y="113" text-anchor="middle" font-size="12" fill="#9198a1">telemetry.readings</text>
+<circle cx="732.5999999999999" cy="63" r="11" fill="#3fb9a8"/>
+<text x="732.5999999999999" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#0d1117">3</text>
+<circle cx="921.8" cy="63" r="11" fill="#3a1717" stroke="#f85149" stroke-width="1.5"/>
+<text x="921.8" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#f85149">B</text>
+<rect x="730.5999999999999" y="188" width="193.2" height="64" rx="4" fill="#161b22" stroke="#6e7681" stroke-width="1.25"/>
+<path d="M730.5999999999999 196H923.8" stroke="#6e7681" stroke-width="1"/>
+<text x="827.1999999999999" y="218" text-anchor="middle" font-size="14.5" font-weight="600" fill="#e6edf3">Topic</text>
+<text x="827.1999999999999" y="237" text-anchor="middle" font-size="12" fill="#9198a1">readings-dead</text>
+<circle cx="732.5999999999999" cy="187" r="11" fill="#3fb9a8"/>
+<circle cx="41" cy="327" r="7" fill="#3fb9a8"/>
+<text x="54" y="332" font-size="13" fill="#9198a1">the tap reads it</text>
+<circle cx="188.6" cy="327" r="7" fill="#b392f0"/>
+<text x="201.6" y="332" font-size="13" fill="#9198a1">a hook marks it</text>
+<circle cx="41" cy="354" r="9" fill="#3a1717" stroke="#f85149" stroke-width="1.25"/>
+<text x="41" y="358" text-anchor="middle" font-size="11" font-weight="700" fill="#f85149">A</text>
+<text x="58" y="358" font-size="13.5" fill="#e6edf3">dev-03: moves to site s4, which the job does not know; it leaves those readings out</text>
+<circle cx="41" cy="378" r="9" fill="#3a1717" stroke="#f85149" stroke-width="1.25"/>
+<text x="41" y="382" text-anchor="middle" font-size="11" font-weight="700" fill="#f85149">B</text>
+<text x="58" y="382" font-size="13.5" fill="#e6edf3">dev-07: sends its humidity as text; BigQuery refuses the rows, and the job dead-letters them with BigQuery&#x27;s reason</text>
+</g></svg>

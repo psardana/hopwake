@@ -2,8 +2,10 @@
 // Cloud Pub/Sub: each reading goes to the topic "telemetry", as JSON, with
 // its device, site and device model in the message's attributes.
 //
-// Fault, from FAULT_AFTER (120 s) on: NEW_MODEL_DEVICES are replaced by a new
-// model, HX-1, and WET_DEVICES report a humidity of 140 %, a broken sensor.
+// Faults, from FAULT_AFTER (120 s) on: NEW_MODEL_DEVICES are replaced by a
+// new model, HX-1; WET_DEVICES report a humidity of 140 %, a broken sensor;
+// MOVED_DEVICES are moved to a new site, s4; TEXT_DEVICES get a firmware that
+// sends their humidity as text, "n/a" when it has none.
 package main
 
 import (
@@ -31,6 +33,7 @@ func main() {
 	defer stop()
 	faultAt := time.Now().Add(envDuration("FAULT_AFTER", 120*time.Second))
 	newModel, wet := set(os.Getenv("NEW_MODEL_DEVICES")), set(os.Getenv("WET_DEVICES"))
+	moved, text := set(os.Getenv("MOVED_DEVICES")), set(os.Getenv("TEXT_DEVICES"))
 	client, err := pubsub.NewClient(ctx, *project)
 	if err != nil {
 		log.Fatal(err)
@@ -53,7 +56,7 @@ func main() {
 				seq[i]++
 				x := float64(seq[i]) / 30
 				temp := math.Round((21+4*math.Sin(x+float64(i)))*100) / 100
-				hum := math.Round(45 + 10*math.Cos(x+float64(i)))
+				var hum any = math.Round(45 + 10*math.Cos(x+float64(i)))
 				model := "TH-2"
 				if now.After(faultAt) {
 					if newModel[dev] {
@@ -61,6 +64,12 @@ func main() {
 					}
 					if wet[dev] {
 						hum = 140
+					}
+					if moved[dev] {
+						site = "s4"
+					}
+					if text[dev] {
+						hum = "n/a"
 					}
 				}
 				b, _ := json.Marshal(map[string]any{"device": dev, "site": site, "seq": seq[i], "time": now.UTC().Format(time.RFC3339Nano),

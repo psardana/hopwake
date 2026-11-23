@@ -1,0 +1,78 @@
+# A Google Cloud pipeline of Pub/Sub, Dataflow and BigQuery, on Google's
+# Pub/Sub emulator and a BigQuery emulator: devices' gateway publishes
+# readings to the topic telemetry; a Dataflow job (an Apache Beam job, here
+# on Beam's direct runner) reads its subscription, keeps readings from the
+# sites it knows, marks each as parsed with the Hopwake hook, and writes it to
+# the BigQuery table telemetry.readings; a reading BigQuery refuses goes to
+# the topic readings-dead with BigQuery's reason. Hopwake's tap reads the two
+# topics through subscriptions of its own and asks BigQuery, read-only, which
+# rows arrived.
+#
+#   docker compose -f reference/dataflow/compose.yaml up -d --build
+#   HOPWAKE_RULES=../reference/dataflow/rules.yaml HOPWAKE_FLEET=../reference/dataflow/fleet.txt \
+#     HOPWAKE_NETWORK=hopwake-dataflow_default TAP_PUBSUB_PROJECT=hopwake-local PUBSUB_EMULATOR_HOST=pubsub:8085 \
+#     HOPWAKE_STORE_BIGQUERY='project=hopwake-local;endpoint=http://bigquery:9050' \
+#     docker compose -f deploy/compose.yaml up -d --build
+#
+# Faults, from FAULT_AFTER (default 120s) on:
+#   dev-03  moves to a new site, s4, which the job does not know: it leaves those readings out
+#   dev-07  gets a firmware that sends its humidity as text, "n/a": BigQuery refuses the rows
+name: hopwake-dataflow
+
+x-gcp: &gcp
+  PUBSUB_EMULATOR_HOST: pubsub:8085
+  PUBSUB_PROJECT: hopwake-local
+
+services:
+  pubsub:
+    image: gcr.io/google.com/cloudsdktool/google-cloud-cli:591.0.0-emulators
+    command: ["gcloud", "beta", "emulators", "pubsub", "start", "--host-port=0.0.0.0:8085", "--project=hopwake-local"]
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8085"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  bigquery:
+    image: ghcr.io/goccy/bigquery-emulator:0.8.1
+    command: ["--project=hopwake-local", "--dataset=telemetry", "--port=9050"]
+
+  # The topics, the job's subscription and the table, as the team's
+  # infrastructure code makes them.
+  setup:
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: dataflowsetup}}
+    environment:
+      <<: *gcp
+      BIGQUERY_URL: http://bigquery:9050
+    depends_on:
+      pubsub: {condition: service_healthy}
+      bigquery: {condition: service_started}
+    restart: on-failure
+
+  devices:
+    restart: on-failure
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: pubsubsim}}
+    environment:
+      <<: *gcp
+      FAULT_AFTER: ${FAULT_AFTER:-120s}
+      MOVED_DEVICES: dev-03
+      TEXT_DEVICES: dev-07
+    depends_on:
+      setup: {condition: service_completed_successfully}
+
+  # The Dataflow job, on Beam's direct runner against the emulators.
+  job:
+    restart: on-failure
+    build: {context: ../.., dockerfile: reference/dataflow/job/Dockerfile}
+    command:
+      - --project=hopwake-local
+      - --pubsubRootUrl=http://pubsub:8085
+      - --credentialFactoryClass=org.apache.beam.sdk.extensions.gcp.auth.NoopCredentialFactory
+      - --bigQueryHost=http://bigquery:9050
+      - --fillArrived=true
+      - --hopwakeTenant=dataflow
+      - --hopwakeEndpoint=${HOPWAKE_OTLP_ENDPOINT:-http://collector:4318}
+      - --hopwakeToken=${HOPWAKE_HOOK_TOKEN:-hopwake-dev-tap}
+      - --hopwakeApi=${HOPWAKE_API:-http://journey:8090}
+    depends_on:
+      setup: {condition: service_completed_successfully}

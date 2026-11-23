@@ -37,3 +37,21 @@ func TestOPCUANodeNames(t *testing.T) {
 		}
 	}
 }
+
+// A BigQuery store's connection string is its project, or key=value pairs
+// naming the project, the dataset's location and an emulator's endpoint.
+func TestBigQueryDSN(t *testing.T) {
+	d, err := parseBigQueryDSN("hopwake")
+	if err != nil || d != (bigQueryDSN{project: "hopwake"}) {
+		t.Fatalf("%+v %v", d, err)
+	}
+	d, err = parseBigQueryDSN("project=hopwake-local; location=europe-west3;endpoint=http://bigquery:9050")
+	if err != nil || d != (bigQueryDSN{"hopwake-local", "europe-west3", "http://bigquery:9050"}) {
+		t.Fatalf("%+v %v", d, err)
+	}
+	for _, bad := range []string{"location=eu", "project=p;user=me", "project=p;oops"} {
+		if _, err := parseBigQueryDSN(bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}

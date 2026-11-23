@@ -72,9 +72,14 @@ tap:
   # OPC UA sources that sign or encrypt: a kubernetes.io/tls Secret holding
   # the tap's application certificate (tls.crt, tls.key). Store connection
   # strings and the OPC UA password go in the Secret (store-postgres,
-  # store-sqlserver, store-adx, opcua-password).
+  # store-sqlserver, store-adx, store-bigquery, opcua-password).
   opcua: {certSecret: ""}
   sample: 1
+  # The tap's Kubernetes service account, for a cloud identity of its own:
+  # on GKE, grant Google Cloud roles to it (Workload Identity Federation for
+  # GKE), so the tap reads Pub/Sub and BigQuery with no key; on EKS or AKS,
+  # its annotations name the role or identity to use.
+  serviceAccount: {create: false, name: "", annotations: {}}
   env: {}            # any other TAP_* setting (docs/tap.md)
   resources: {requests: {cpu: 250m, memory: 256Mi}}
 
@@ -84,7 +89,9 @@ journey:
   payloadRetention: 24h
   env: {}            # alert channels and other HOPWAKE_* settings (docs/alerts.md)
   resources: {requests: {cpu: 100m, memory: 128Mi}}
-  service: {type: ClusterIP, port: 8090}
+  # Hooks fetch the capture list (which devices' payloads to send) here; for
+  # hooks outside the cluster, an internal load balancer as for the collector.
+  service: {type: ClusterIP, port: 8090, annotations: {}}
   ingress:
     enabled: false
     className: ""
@@ -98,7 +105,10 @@ collector:
   # sender-<name> in the Secret, and an entry in the access file's tokens.
   # The tap keeps machine-token. Empty: every hook sends machine-token too.
   senders: []        # e.g. [store, readings-api]
-  service: {type: ClusterIP, port: 4318}   # hooks send their marks here
+  # Hooks send their marks here. For hooks outside the cluster in the same
+  # network, such as a Dataflow job's workers on GKE: type LoadBalancer with
+  # annotations {networking.gke.io/load-balancer-type: Internal}.
+  service: {type: ClusterIP, port: 4318, annotations: {}}
   resources: {requests: {cpu: 100m, memory: 128Mi}}
 
 clickhouse:

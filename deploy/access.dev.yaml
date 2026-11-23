@@ -32,6 +32,9 @@ projects:
   edge:
     viewers:  [user:viewer@hopwake.test]
     watchers: [user:owner@hopwake.test]
+  dataflow:
+    viewers:  [user:viewer@hopwake.test]
+    watchers: [user:owner@hopwake.test]
   sinks:
     viewers:  [user:viewer@hopwake.test]
     watchers: [user:owner@hopwake.test]
@@ -63,5 +66,5 @@ projects:
     viewers:  [user:viewer@hopwake.test]
     watchers: [user:owner@hopwake.test]
 tokens:
-  - {name: dev-tap, projects: [reference, registry, rig, aws, azure, sparkplug, mqtt-kafka, lorawan, edge, sinks, rabbitmq, nats, pubsub, gcp, http-coap, plants, stores, opcua, scale], roles: [writer, tap], sha256: "71c20a0e9717d3f70e5ce86579d5372ed9b49ea18017d3439132a4afbb07515f"}
-  - {name: dev-checks, projects: [reference, registry, rig, aws, azure, sparkplug, mqtt-kafka, lorawan, edge, sinks, rabbitmq, nats, pubsub, gcp, http-coap, plants, stores, opcua, scale], roles: [viewer, watcher], sha256: "da7425e6c680a5adadf841492c5d4917b32c2f4f145513dd480eacb4d3609bb8"}
+  - {name: dev-tap, projects: [reference, registry, rig, aws, azure, sparkplug, mqtt-kafka, lorawan, edge, sinks, rabbitmq, nats, pubsub, dataflow, gcp, http-coap, plants, stores, opcua, scale], roles: [writer, tap], sha256: "71c20a0e9717d3f70e5ce86579d5372ed9b49ea18017d3439132a4afbb07515f"}
+  - {name: dev-checks, projects: [reference, registry, rig, aws, azure, sparkplug, mqtt-kafka, lorawan, edge, sinks, rabbitmq, nats, pubsub, dataflow, gcp, http-coap, plants, stores, opcua, scale], roles: [viewer, watcher], sha256: "da7425e6c680a5adadf841492c5d4917b32c2f4f145513dd480eacb4d3609bb8"}

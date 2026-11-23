@@ -17,7 +17,7 @@ cd "$(dirname "$0")/.."
 
 API=http://localhost:8090
 TOKEN=hopwake-dev-checks
-PIPELINES="mqtt-kafka plant registry sparkplug lorawan edge sinks rabbitmq nats pubsub http-coap plants stores opcua aws azure"
+PIPELINES="mqtt-kafka plant registry sparkplug lorawan edge sinks rabbitmq nats pubsub dataflow http-coap plants stores opcua aws azure"
 
 describe() {
   case $1 in
@@ -31,6 +31,7 @@ describe() {
     rabbitmq)   echo "RabbitMQ topic exchanges, an ingest worker and a store that refuses with a reason (~2 GB)" ;;
     nats)       echo "NATS subjects, a queue group, a JetStream stream and a store that refuses with a reason (~2 GB)" ;;
     pubsub)     echo "Google Cloud Pub/Sub (Google's emulator), a filtered subscription and a dead-letter topic (~2 GB)" ;;
+    dataflow)   echo "Pub/Sub, a Dataflow job and BigQuery (emulators, Beam's direct runner), BigQuery's refusals dead-lettered (~3 GB)" ;;
     http-coap)  echo "Devices posting over HTTP and CoAP to an ingest service that marks and forwards each reading (~2 GB)" ;;
     plants)     echo "Twelve plants of 40 sensors; one plant's link is cut, and it gets one verdict and one alert (~2 GB)" ;;
     stores)     echo "A warehouse and Azure Data Explorer (Microsoft's emulator) that take readings by themselves (~4 GB)" ;;
@@ -141,6 +142,10 @@ case $p in
     [ "$p" = rabbitmq ] && extra=(TAP_RABBITMQ=amqp://hopwake-tap:hopwake-tap@rabbitmq:5672/)
     [ "$p" = nats ] && extra=(TAP_NATS=nats://hopwake-tap:hopwake-tap@nats:4222)
     [ "$p" = pubsub ] && extra=(TAP_PUBSUB_PROJECT=hopwake-local PUBSUB_EMULATOR_HOST=pubsub:8085)
+    if [ "$p" = dataflow ]; then
+      fault=120 # the job takes a while to start on the direct runner
+      extra=(TAP_PUBSUB_PROJECT=hopwake-local PUBSUB_EMULATOR_HOST=pubsub:8085 "HOPWAKE_STORE_BIGQUERY=project=hopwake-local;endpoint=http://bigquery:9050")
+    fi
     [ "$p" = opcua ] && extra=(HOPWAKE_OPCUA_PASSWORD=hopwake-tap)
     if [ "$p" = stores ]; then
       fault=150 # the emulator takes a while to start

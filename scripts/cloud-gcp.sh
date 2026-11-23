@@ -4,6 +4,7 @@
 #
 #   scripts/cloud-gcp.sh up     makes the tap's service account and its role
 #   scripts/cloud-gcp.sh run    runs devices, workers and Hopwake locally against the project, then the shared checks
+#   scripts/cloud-gcp.sh capture  captures the Pub/Sub guide's values and screenshots from a run on the project
 #   scripts/cloud-gcp.sh down   deletes everything up and run made, and lists anything left with the label
 #
 # Needs: the gcloud CLI, signed in (gcloud auth login) with application default
@@ -41,12 +42,20 @@ up() {
   echo "Pub/Sub and IAM credentials APIs"
   g services enable pubsub.googleapis.com iamcredentials.googleapis.com
   echo "role $ROLE"
-  g iam roles describe "$ROLE" >/dev/null 2>&1 || g iam roles create "$ROLE" --title "Hopwake tap" \
-    --description "Read Pub/Sub topics through subscriptions of its own" \
-    --permissions pubsub.subscriptions.create,pubsub.subscriptions.get,pubsub.subscriptions.consume,pubsub.topics.attachSubscription
+  # A role deleted less than 7 days ago cannot be made again, only undeleted.
+  if ! g iam roles describe "$ROLE" >/dev/null 2>&1 || [ "$(g iam roles describe "$ROLE" --format 'value(deleted)')" = True ]; then
+    g iam roles undelete "$ROLE" >/dev/null 2>&1 || g iam roles create "$ROLE" --title "Hopwake tap" \
+      --description "Read Pub/Sub topics through subscriptions of its own" \
+      --permissions pubsub.subscriptions.create,pubsub.subscriptions.get,pubsub.subscriptions.consume,pubsub.topics.attachSubscription
+  fi
   echo "service account $SA"
   g iam service-accounts describe "$SA" >/dev/null 2>&1 || g iam service-accounts create hopwake-tap --display-name "Hopwake tap"
-  g projects add-iam-policy-binding "$P" --member "serviceAccount:$SA" --role "projects/$P/roles/$ROLE" --condition None >/dev/null
+  # A service account just made takes a few seconds to be known to IAM.
+  for i in 1 2 3 4 5 6; do
+    g projects add-iam-policy-binding "$P" --member "serviceAccount:$SA" --role "projects/$P/roles/$ROLE" --condition None >/dev/null 2>&1 && break
+    [ "$i" = 6 ] && { echo "could not grant $ROLE to $SA" >&2; exit 1; }
+    sleep 10
+  done
   g iam service-accounts add-iam-policy-binding "$SA" --member "user:$ME" --role roles/iam.serviceAccountTokenCreator >/dev/null
   # The tap's credentials: your own, used to act as hopwake-tap.
   python3 - "$ADC" "$SA" "$STATE/tap.json" <<'PY'
@@ -104,6 +113,9 @@ down() {
 case ${1:-} in
   up) up ;;
   run) run ;;
+  capture) [ -f "$STATE/tap.json" ] || { echo "run scripts/cloud-gcp.sh up first" >&2; exit 1; }
+    scripts/try.sh stop >/dev/null || true
+    GCP_PROJECT=$P HOPWAKE_CLOUD_DIR=$STATE scripts/guide-capture.sh pubsub ;;
   down) down ;;
-  *) sed -n '2,8p' "$0"; exit 2 ;;
+  *) sed -n '2,9p' "$0"; exit 2 ;;
 esac

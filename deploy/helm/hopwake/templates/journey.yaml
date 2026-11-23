@@ -5,6 +5,9 @@ kind: Service
 metadata:
   name: {{ .Release.Name }}-journey
   labels: {{- include "hopwake.labels" . | nindent 4 }}
+  {{- with $j.service.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
 spec:
   type: {{ $j.service.type }}
   selector: {{- include "hopwake.select" $c | nindent 4 }}

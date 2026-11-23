@@ -242,6 +242,20 @@ GUIDES = {
         notes=[("A", "dev-06: a new model, HX-1, which the ingest subscription's filter leaves out"),
                ("B", "dev-08: a humidity of 140 %; the store cannot store it, and Pub/Sub dead-letters it after five tries")],
     ),
+    "dataflow": dict(
+        cols=5, title="A Dataflow job between Pub/Sub and BigQuery: a hook in the job, BigQuery asked which rows arrived",
+        parts={
+            "devices": (0, 0, "device", "Gateway", "Pub/Sub, JSON", []),
+            "tele": (1, 0, "flow", "Topic", "telemetry", [(1, "tap")]),
+            "job": (2, 0, "svc", "readings job", "Dataflow, Java", [(2, "hook")]),
+            "bq": (3, 0, "store", "BigQuery", "telemetry.readings", [(3, "tap")]),
+            "dead": (3, 1, "flow", "Topic", "readings-dead", [("", "tap")]),
+        },
+        edges=[("devices", "tele"), ("tele", "job"), ("job", "bq"), ("job", "dead")],
+        faults={"job": ["A"], "bq": ["B"]},
+        notes=[("A", "dev-03: moves to site s4, which the job does not know; it leaves those readings out"),
+               ("B", "dev-07: sends its humidity as text; BigQuery refuses the rows, and the job dead-letters them with BigQuery's reason")],
+    ),
     "http-coap": dict(
         cols=6, title="Devices post over HTTP and CoAP; the ingest service's hook marks each reading, accepted or refused",
         parts={

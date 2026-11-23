@@ -90,6 +90,7 @@ services:
       HOPWAKE_STORE_POSTGRES: ${HOPWAKE_STORE_POSTGRES:-}
       HOPWAKE_STORE_SQLSERVER: ${HOPWAKE_STORE_SQLSERVER:-}
       HOPWAKE_STORE_ADX: ${HOPWAKE_STORE_ADX:-}
+      HOPWAKE_STORE_BIGQUERY: ${HOPWAKE_STORE_BIGQUERY:-}
       # The password of the tap's OPC UA user (rules: opcua.password_env).
       HOPWAKE_OPCUA_PASSWORD: ${HOPWAKE_OPCUA_PASSWORD:-}
       # The tap's OPC UA application certificate and key (PEM), for sources

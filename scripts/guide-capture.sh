@@ -238,12 +238,29 @@ case $scenario in
     stop() { docker compose -f deploy/compose.yaml down -v; docker compose -f "$compose" down -v; } ;;
   pubsub)
     compose=reference/pubsub/compose.yaml
+    # On Google's emulator; with GCP_PROJECT, on that real project instead,
+    # with the credentials scripts/cloud-gcp.sh up made (scripts/cloud-gcp.sh capture).
+    pipeline_env=() tap_env=(TAP_PUBSUB_PROJECT=hopwake-local PUBSUB_EMULATOR_HOST=pubsub:8085)
+    note="the Pub/Sub scenario on Google's Pub/Sub emulator, on one machine"
+    if [ -n "${GCP_PROJECT:-}" ]; then
+      gst=${HOPWAKE_CLOUD_DIR:-${TMPDIR:-/tmp}/hopwake-gcp}
+      [ -f "$gst/tap.json" ] || { echo "run scripts/cloud-gcp.sh up first" >&2; exit 1; }
+      pipeline_env=(PUBSUB_EMULATOR_HOST= PUBSUB_PROJECT="$GCP_PROJECT" GCP_CREDENTIALS="$gst/pipeline.json")
+      tap_env=(TAP_PUBSUB_PROJECT="$GCP_PROJECT" PUBSUB_EMULATOR_HOST= HOPWAKE_GCP_CREDENTIALS="$gst/tap.json")
+      note="the Pub/Sub scenario on a real Google Cloud project; the devices, workers and Hopwake on one machine"
+    fi
     # 120 s in, dev-06 becomes a model the ingest subscription's filter leaves
     # out, and dev-08 reports a humidity of 140 %, which Pub/Sub dead-letters.
-    HOPWAKE_OTLP_ENDPOINT=http://collector:4318 HOPWAKE_API=http://journey:8090 FAULT_AFTER=120s \
+    env ${pipeline_env[@]+"${pipeline_env[@]}"} HOPWAKE_OTLP_ENDPOINT=http://collector:4318 HOPWAKE_API=http://journey:8090 FAULT_AFTER=120s \
       docker compose -f "$compose" up -d --build
-    HOPWAKE_RULES=../reference/pubsub/rules.yaml HOPWAKE_FLEET=../reference/pubsub/fleet.txt \
-    TAP_PUBSUB_PROJECT=hopwake-local PUBSUB_EMULATOR_HOST=pubsub:8085 \
+    if [ -n "${GCP_PROJECT:-}" ]; then
+      # Pub/Sub moves dead letters as its own service agent.
+      agent=serviceAccount:service-$(gcloud projects describe "$GCP_PROJECT" --format 'value(projectNumber)')@gcp-sa-pubsub.iam.gserviceaccount.com
+      wait_for "the topics" gcloud --project "$GCP_PROJECT" pubsub subscriptions describe readings-store --format 'value(name)'
+      gcloud --project "$GCP_PROJECT" --quiet pubsub topics add-iam-policy-binding readings-dead --member "$agent" --role roles/pubsub.publisher >/dev/null
+      gcloud --project "$GCP_PROJECT" --quiet pubsub subscriptions add-iam-policy-binding readings-store --member "$agent" --role roles/pubsub.subscriber >/dev/null
+    fi
+    env "${tap_env[@]}" HOPWAKE_RULES=../reference/pubsub/rules.yaml HOPWAKE_FLEET=../reference/pubsub/fleet.txt \
     HOPWAKE_NETWORK=hopwake-pubsub_default docker compose -f deploy/compose.yaml up -d --build
     started=$SECONDS
     device=dev-01 stopped=dev-06
@@ -253,7 +270,27 @@ case $scenario in
     past_faults 170
     wait_for "the planted faults" sh -c "[ \"\$(\"$0\" --state dev-06)\" = stopped ] && [ \"\$(\"$0\" --state dev-08)\" = stopped ]"
     sleep 30
-    note="the Pub/Sub scenario on Google's Pub/Sub emulator, on one machine"
+    alerts="" also="" precision=0s
+    stop() { docker compose -f deploy/compose.yaml down -v; docker compose -f "$compose" down -v; } ;;
+  dataflow)
+    compose=reference/dataflow/compose.yaml
+    # 120 s in, dev-03 moves to a site the job does not know, and dev-07 sends
+    # its humidity as text, which BigQuery refuses.
+    HOPWAKE_OTLP_ENDPOINT=http://collector:4318 HOPWAKE_API=http://journey:8090 FAULT_AFTER=120s \
+      docker compose -f "$compose" up -d --build
+    HOPWAKE_RULES=../reference/dataflow/rules.yaml HOPWAKE_FLEET=../reference/dataflow/fleet.txt \
+    TAP_PUBSUB_PROJECT=hopwake-local PUBSUB_EMULATOR_HOST=pubsub:8085 \
+    HOPWAKE_STORE_BIGQUERY='project=hopwake-local;endpoint=http://bigquery:9050' \
+    HOPWAKE_NETWORK=hopwake-dataflow_default docker compose -f deploy/compose.yaml up -d --build
+    started=$SECONDS
+    device=dev-01 stopped=dev-03
+    wait_for "Hopwake" curl -sf -o /dev/null -H "Authorization: Bearer $token" "$api/api/fleet"
+    curl -s -o /dev/null -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+      -d '{"minutes":120,"note":"guide capture"}' "$api/api/devices/dev-02/watch"
+    past_faults 200
+    wait_for "the planted faults" sh -c "[ \"\$(\"$0\" --state dev-03)\" = stopped ] && [ \"\$(\"$0\" --state dev-07)\" = stopped ]"
+    sleep 30
+    note="the Dataflow scenario on Google's Pub/Sub emulator and a BigQuery emulator, the job on Beam's direct runner, on one machine"
     alerts="" also="" precision=0s
     stop() { docker compose -f deploy/compose.yaml down -v; docker compose -f "$compose" down -v; } ;;
   http-coap)

@@ -72,6 +72,8 @@ $JS.API.CONSUMER.MSG.NEXT.<stream>.hopwake-tap
 
 With these it cannot publish to the pipeline's subjects, pull from the pipeline's consumers or change them. Its consumer acks nothing, keeps its state in memory, and is removed by the server two minutes after the tap goes. `reference/nats/nats.conf` grants exactly these rights.
 
+**BigQuery** (store sources): `roles/bigquery.dataViewer` on the dataset and `roles/bigquery.jobUser` on the project, to run its read-only queries.
+
 **Pub/Sub:** where the tap makes its own subscriptions, `pubsub.subscriptions.create` on the project, `pubsub.topics.attachSubscription` on each topic it reads, and `pubsub.subscriptions.get` and `pubsub.subscriptions.consume` on its subscriptions. A custom role with those four permissions does it; `roles/pubsub.subscriber` on the topics covers all but `create`. Where the subscriptions are made for it (`subscription` in the rules file), `roles/pubsub.subscriber` on those subscriptions is all it needs. It never publishes, and never reads the pipeline's subscriptions.
 
 **Store sources:** a read-only login that may run the source's query and nothing else: `SELECT` on the table in Postgres or SQL Server; in Data Explorer the `viewer` role on the database, for the tap's managed identity or app.

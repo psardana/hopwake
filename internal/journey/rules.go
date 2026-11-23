@@ -696,7 +696,7 @@ func NodeName(id string) string {
 // seq_field or time_field name, and optionally an "at" column: when the row
 // arrived.
 type StoreSpec struct {
-	Driver   string        `yaml:"driver"`   // postgres, sqlserver or adx
+	Driver   string        `yaml:"driver"`   // postgres, sqlserver, adx or bigquery
 	DSNEnv   string        `yaml:"dsn_env"`  // the environment variable holding the connection string
 	Database string        `yaml:"database"` // adx: the database
 	Query    string        `yaml:"query"`
@@ -885,9 +885,9 @@ func (c *Config) check() error {
 		}
 		if st := s.Store; st != nil {
 			switch st.Driver {
-			case "postgres", "sqlserver", "adx":
+			case "postgres", "sqlserver", "adx", "bigquery":
 			default:
-				return fmt.Errorf("%s: store.driver must be postgres, sqlserver or adx, not %q", where, st.Driver)
+				return fmt.Errorf("%s: store.driver must be postgres, sqlserver, adx or bigquery, not %q", where, st.Driver)
 			}
 			if st.DSNEnv == "" || !strings.Contains(st.Query, "{from}") || !strings.Contains(st.Query, "{to}") {
 				return fmt.Errorf("%s: store needs dsn_env and a query with {from} and {to}, the ends of the window of arrival time", where)
