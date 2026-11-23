@@ -153,7 +153,15 @@ func TestSignInEndToEnd(t *testing.T) {
 	r := sessionOf(rec)
 	c, _ := r.Cookie(sessionCookie)
 	bad := httptest.NewRequest("GET", "/", nil)
-	bad.AddCookie(&http.Cookie{Name: sessionCookie, Value: c.Value[:len(c.Value)-2] + "AA"})
+	// Change a character in the middle, always to a different one (a fixed
+	// replacement would leave a cookie that already holds it unchanged).
+	v := []byte(c.Value)
+	if i := len(v) / 2; v[i] == 'A' {
+		v[i] = 'B'
+	} else {
+		v[i] = 'A'
+	}
+	bad.AddCookie(&http.Cookie{Name: sessionCookie, Value: string(v)})
 	if _, ok := s.Session(bad); ok {
 		t.Error("tampered cookie accepted")
 	}
