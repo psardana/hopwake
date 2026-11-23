@@ -167,6 +167,15 @@ func (k Key) ID() string {
 // ErrNoMatch means the message does not carry what the rule looks for.
 var ErrNoMatch = errors.New("journey: message does not match the rule")
 
+// UnnumberedError is a message from a known device whose sequence number,
+// time or boot field is there but cannot be read as one, such as a sequence
+// field holding an object after a gateway changed its encoding. It is
+// ErrNoMatch too; Why says what was wrong.
+type UnnumberedError struct{ Device, Why string }
+
+func (e *UnnumberedError) Error() string { return ErrNoMatch.Error() + ": " + e.Why }
+func (e *UnnumberedError) Unwrap() error { return ErrNoMatch }
+
 // Extract applies the rule to one JSON message.
 func (r Rule) Extract(topic string, payload []byte) (Key, error) {
 	return r.ExtractMeta(topic, payload, Meta{})
@@ -268,7 +277,14 @@ func (r Rule) extract(k Key, lookup func(string) (any, bool), m Meta) (Key, erro
 		}
 		seq, err := strconv.ParseUint(raw, 10, 64)
 		if err != nil {
-			return Key{}, fmt.Errorf("%w: %q is not a sequence number", ErrNoMatch, name)
+			if r.SeqField != "" {
+				v, _ := lookup(r.SeqField)
+				return Key{}, &UnnumberedError{k.Device, fmt.Sprintf("%q holds %s, not a sequence number", name, describe(v))}
+			}
+			if raw == "" {
+				return Key{}, fmt.Errorf("%w: no %q", ErrNoMatch, name)
+			}
+			return Key{}, &UnnumberedError{k.Device, fmt.Sprintf("%q is %s, not a sequence number", name, describe(raw))}
 		}
 		k.Seq = seq
 	case r.TimeField != "":
@@ -286,7 +302,7 @@ func (r Rule) extract(k Key, lookup func(string) (any, bool), m Meta) (Key, erro
 		}
 		t, err := timeOf(v)
 		if err != nil {
-			return Key{}, fmt.Errorf("%w: %q is not a time", ErrNoMatch, r.TimeField)
+			return Key{}, &UnnumberedError{k.Device, fmt.Sprintf("%q holds %s, not a time", r.TimeField, describe(v))}
 		}
 		k.Time = FormatTime(t, r.TimePrecision)
 	default:
@@ -300,7 +316,7 @@ func (r Rule) extract(k Key, lookup func(string) (any, bool), m Meta) (Key, erro
 		}
 		k.Boot = scalar(v)
 		if k.Boot == "" {
-			return Key{}, fmt.Errorf("%w: %q is empty", ErrNoMatch, r.BootField)
+			return Key{}, &UnnumberedError{k.Device, fmt.Sprintf("%q holds %s, not a boot number", r.BootField, describe(v))}
 		}
 	case r.BootFrom != "":
 		if k.Boot = m.header(r.BootFrom); k.Boot == "" {
@@ -381,6 +397,34 @@ func scalar(v any) string {
 		return strconv.FormatBool(x)
 	}
 	return ""
+}
+
+// describe says what a field holds, for a reason a person reads: its kind,
+// and a short value as it is.
+func describe(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return "null"
+	case map[string]any:
+		return "an object"
+	case []any:
+		return "a list"
+	case bool:
+		return fmt.Sprintf("%t", x)
+	case json.Number:
+		return x.String()
+	case float64:
+		return strconv.FormatFloat(x, 'g', -1, 64)
+	case string:
+		if x == "" {
+			return "nothing"
+		}
+		if len(x) > 24 {
+			x = x[:24] + "…"
+		}
+		return fmt.Sprintf("the text %q", x)
+	}
+	return fmt.Sprintf("a %T", v)
 }
 
 // timeOf reads a time written as RFC 3339 text or as Unix seconds or

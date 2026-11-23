@@ -138,6 +138,9 @@ func stopsOfDevice(fd fleetDevice) []alertStop {
 			switch {
 			case ch.Broken != "":
 				reason = "Readings break the schema at " + ch.Broken
+				if ch.Unnumbered {
+					reason = "Readings arrive at " + ch.Broken + " but cannot be numbered there"
+				}
 				if ch.BrokenReason != "" {
 					reason += ": " + ch.BrokenReason
 				}

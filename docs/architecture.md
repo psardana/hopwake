@@ -32,7 +32,7 @@ The rules file declares the **route** a reading should take, per message type. F
 | Verdict | Means |
 | --- | --- |
 | ok | Readings reach every hop of the route |
-| stopped | Readings stop at a named hop: lost, refused with a reason, or unreadable because they break the schema |
+| stopped | Readings stop at a named hop: lost, refused with a reason, unreadable because they break the schema, or arriving in a form the rules cannot number, such as a value a gateway now forwards in another encoding |
 | held | Readings wait at a hop that keeps them, such as an edge gateway that stores and forwards, for no longer than the route allows |
 | silent | Nothing from the device on that channel for longer than its kind allows |
 | unknown | A device the fleet list expects has never been seen |

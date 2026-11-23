@@ -13,7 +13,7 @@ In this guide we follow **one real value** from a controller to the gateway's to
 - what a gateway that changes its output format looks like.
 
 <!-- guide:captured -->
-*Values captured from a run on 22 November 2026, the OPC UA scenario on one machine (`go run ./cmd/guidedoc capture`).*
+*Values captured from a run on 23 November 2026, the OPC UA scenario on one machine (`go run ./cmd/guidedoc capture`).*
 <!-- /guide -->
 
 > [!NOTE]
@@ -57,7 +57,7 @@ Open <http://localhost:8090> and sign in as `owner@hopwake.test` with the passwo
 | # | Hop | Seen by | Op | After the first hop |
 | --- | --- | --- | --- | --- |
 | 1 | Controllers (`opcua:controllers`) | tap | receive | 0 ms |
-| 2 | Gateway's topic (`mqtt:controllers/+/+/telemetry`) | tap | receive | 0 ms |
+| 2 | Gateway's topic (`mqtt:controllers/+/+/telemetry`) | tap | receive | 305 ms |
 <!-- /guide -->
 
 Each node here is a counter: its value goes up by one at each change, so the value numbers the readings, and the tap and the gateway work out the same journey ID from it:
@@ -67,8 +67,8 @@ Each node here is a counter: its value goes up by one at each change, so the val
 | --- | --- |
 | project (tenant) | `opcua` |
 | device | `plc-1/SlowUInt1` |
-| sequence number | `137` |
-| **journey ID** | **`120c27448ce801a1a867f77849b0b49d`** |
+| sequence number | `132` |
+| **journey ID** | **`8604e6b3dfb8f231716ffd02ca808803`** |
 <!-- /guide -->
 
 ### 1. The controllers
@@ -97,8 +97,8 @@ The tap opens one session per controller, as the controllers' default, non-privi
 ```json
 {
   "device": "plc-1/SlowUInt1",
-  "source_time": "2026-11-22T21:01:14.5497572Z",
-  "value": 137
+  "source_time": "2026-11-23T04:52:21.3863184Z",
+  "value": 132
 }
 ```
 <!-- /guide -->
@@ -118,7 +118,7 @@ The gateway, signed in as the controllers' admin user, forwards each change over
 <!-- /guide -->
 
 <!-- guide:verdict device=plc-1/SlowUInt1 -->
-> plc-1/SlowUInt1: readings reach every hop, 1ms from first to last.
+> plc-1/SlowUInt1: readings reach every hop, 305ms from first to last.
 <!-- /guide -->
 
 ## How the gateway changes the fields
@@ -143,8 +143,8 @@ From 102 paired readings of 2 watched devices:
 <!-- guide:verdicts -->
 | Device | State | What Hopwake says |
 | --- | --- | --- |
-| `plc-1/SlowUInt5` | stopped | plc-1/SlowUInt5: readings stop at gateway. 73 readings since 20:58:39 UTC reached opcua:controllers and never arrived at mqtt:controllers/+/+/telemetry. |
-| `plc-2/SlowUInt3` | stopped | plc-2/SlowUInt3: readings stop at gateway. 73 readings since 20:58:39 UTC reached opcua:controllers and never arrived at mqtt:controllers/+/+/telemetry. |
+| `plc-1/SlowUInt5` | stopped | plc-1/SlowUInt5: readings stop at gateway. 68 readings since 04:49:55 UTC reached opcua:controllers and never arrived at mqtt:controllers/+/+/telemetry. 74 readings arrived at mqtt:controllers/+/+/telemetry but could not be numbered there: "value" holds an object, not a sequence number. |
+| `plc-2/SlowUInt3` | stopped | plc-2/SlowUInt3: readings stop at gateway. 68 readings since 04:49:55 UTC reached opcua:controllers and never arrived at mqtt:controllers/+/+/telemetry. |
 <!-- /guide -->
 
 <!-- guide:screenshot name=stopped alt="The device page for plc-2/SlowUInt3: its values reach the controllers and never the gateway's topic" -->
@@ -154,7 +154,7 @@ From 102 paired readings of 2 watched devices:
 </picture>
 <!-- /guide -->
 
-A value forwarded in another encoding no longer numbers the reading at the gateway's topic (`seq_field: value` finds an object, not a number), so it cannot be tied to the controller's value: Hopwake says the readings stop at the gateway, as for a tag the gateway dropped. The tag's own page tells the two apart only once you watch it and look at its payloads; saying why a reading could not be numbered is not built yet.
+A value forwarded in another encoding no longer numbers the reading at the gateway's topic (`seq_field: value` finds an object, not a number), so it cannot be tied to the controller's value, and the readings stop at the gateway as for the tag it dropped. The two are told apart all the same: the tap records each reading it could not number beside the gateway's topic, with why, so the verdict for `plc-1/SlowUInt5` says its readings arrive there but cannot be numbered, while `plc-2/SlowUInt3`'s never arrive at all.
 
 ## Make it yours
 

@@ -185,6 +185,7 @@ services:
       # Past this many devices the fleet lists only those with trouble and
       # counts the rest (docs/sizing.md).
       HOPWAKE_FLEET_LIST_MAX: ${HOPWAKE_FLEET_LIST_MAX:-20000}
+      HOPWAKE_SLOW_ROUND: ${HOPWAKE_SLOW_ROUND:-10s}
       HOPWAKE_RAW_RETENTION: ${HOPWAKE_RAW_RETENTION:-1d}
     volumes:
       - ${HOPWAKE_RULES:-../reference/journey-rules.yaml}:/etc/hopwake/journey-rules.yaml:ro

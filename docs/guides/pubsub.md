@@ -31,7 +31,7 @@ In this guide we follow **one real reading** from the first topic to the dashboa
 - Docker with Compose, and about 2 GB of free memory.
 - The repository cloned; commands run from its root.
 
-The emulator needs no Google Cloud account. Running the same pipeline on real Pub/Sub only changes where the tap connects and how it signs in ([Make it yours](#make-it-yours)).
+The emulator needs no Google Cloud account. Running the same pipeline on real Pub/Sub only changes where the tap connects and how it signs in ([Make it yours](#make-it-yours)): `scripts/cloud-gcp.sh up`, `run` and `down` do it on a project of yours, and on a real project the same checks pass and Hopwake says the same about both faults ([Managed clouds](../clouds.md#running-them-for-real)).
 
 ## Start the pipeline and Hopwake
 

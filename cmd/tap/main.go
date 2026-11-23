@@ -20,6 +20,7 @@ import (
 	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -382,6 +383,24 @@ func main() {
 			sh = shape.New([]shape.Field{{Path: "$", Type: "binary"}})
 		}
 		if err != nil {
+			// A reading from a known device that cannot be numbered, such as
+			// a sequence field holding an object after a gateway changed its
+			// encoding: recorded beside the hop with why, so it is told
+			// apart from a reading the hop never had.
+			var un *journey.UnnumberedError
+			if errors.As(err, &un) && !src.DeadLetter() {
+				sum := sha256.Sum256(payload)
+				k := journey.Key{Tenant: rules.Tenant, Device: un.Device, Type: msgType, Time: "unnumbered:" + hex.EncodeToString(sum[:8])}
+				side := journey.UnnumberedHop(src.HopName())
+				ctr.add(side, k.Device, true)
+				ok := true
+				if sampled(k.ID(), *sample) || watched.has(k.Device, time.Now()) {
+					ok = rec.Record(ctx, hop.Event{JourneyID: k.ID(), Tenant: k.Tenant, Device: k.Device, Hop: side, System: kind,
+						Destination: topic, Op: hop.OpError, Reason: un.Why, Bytes: len(payload), At: time.Now(), MessageType: msgType}) == nil
+				}
+				hl.saw(src.HopName(), delay, ok)
+				return
+			}
 			hl.saw(src.HopName(), delay, false)
 			return
 		}

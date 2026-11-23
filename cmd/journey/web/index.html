@@ -488,6 +488,7 @@ function causeOf(d, c, routeName) {
     ? { key: `${c.route}|silent`, mark: 'silent', t: `Silent on ${chName(c.route)}`, why: (d.channels || []).some(x => x.route !== c.route && x.state !== 'silent' && x.state !== 'unknown') ? 'Its other channels still arrive' : 'Nothing on this channel' }
     : { key: '|silent', mark: 'silent', t: 'Silent on every channel', why: 'Nothing at any hop' };
   if (c.state === 'held') { const a = c.stopped_after, n = r.hops[r.hops.indexOf(a) + 1]; return { key: `${c.route}|held:${a}|${c.stopped_at || ''}`, mark: 'wait', t: c.stopped_at ? `Held at the ${c.stopped_at}` : `Held at ${theHop(a, r)}`, why: `They reach ${theHop(a, r)} and wait there, not yet at ${theHop(n, r)}; not lost while the hop may keep them` }; }
+  if (c.broken && c.unnumbered) return { key: `${c.route}|unnumbered:${c.broken}|${c.broken_reason || ''}`, mark: 'cross', t: `Can't be numbered at ${theHop(c.broken, r)}`, why: c.broken_reason || 'They arrive, but not as readings the rules can number' };
   if (c.broken) return { key: `${c.route}|broken:${c.broken}|${c.broken_reason || ''}`, mark: 'cross', t: `Can't be read at ${theHop(c.broken, r)}`, why: c.broken_reason || 'They break the declared schema' };
   const after = c.stopped_after, i = r.hops.indexOf(after), next = i >= 0 ? r.hops[i + 1] : '';
   if (c.rejected && !after) return { key: `${c.route}|rej:|${c.stopped_at || ''}`, mark: 'cut', t: c.stopped_at ? `Rejected by the ${c.stopped_at}` : `Rejected at ${theHop(r.hops[0], r)}`, why: `The first hop refuses them itself` };
@@ -758,7 +759,10 @@ async function renderDevice(device, wantRoute) {
   const breakCause = v.state === 'stopped' && v.stopped_at && v.not_reached && !v.rejected && broken && broken.hop === v.stopped_after;
   const drawStop = stopIdx >= 0 ? stopIdx : schemaStop ? route.indexOf(broken.hop) : v.state === 'stopped' && v.rejected && v.not_reached === route[0] ? 0 : -1;
   if (selHop === null) selHop = drawStop >= 0 ? drawStop : lastRequired;
+  // Readings that arrive at the hop they stop before, but cannot be numbered there.
+  const unnumbered = v.state === 'stopped' && v.unnumbered && v.unnumbered_at === v.not_reached;
   const sentence = waiting ? `${tapText(waiting)}; no verdict until it catches up.`
+    : unnumbered ? `${v.unnumbered} readings arrived at ${t(v.not_reached)} but could not be numbered there: ${v.unnumbered_why}.${v.stopped_after ? ` Readings since ${time(v.since)} reached ${t(v.stopped_after)} and none could be followed further.` : ''}`
     : schemaStop ? `${broken.invalid} readings at ${t(broken.hop)} could not be read. Readings since ${time(v.since)} reach no hop after it.`
     : breakCause ? `${v.missing} readings since ${time(v.since)} reached ${t(broken.hop)} and never arrived at ${t(v.not_reached)}, most likely because the ${v.stopped_at} cannot read them.`
     : v.state === 'stopped' && v.not_reached && v.rejected
@@ -774,7 +778,8 @@ async function renderDevice(device, wantRoute) {
   // Readings that waited at a hop that keeps them, and kept ones that never went on.
   const lateLost = [v.late ? `${v.late} readings arrived late, after waiting up to ${span(v.late_max_ns)} at ${t(v.late_at)}.` : '',
     v.lost ? `${v.lost} readings kept at ${t(v.lost_at)} since ${time(v.lost_since)} never went on${v.lost_why ? `: ${v.lost_why}` : ''}.` : ''].filter(Boolean).join(' ');
-  const headline = breakCause ? `Readings can't be read at ${t(broken.hop)}`
+  const headline = unnumbered ? `Readings can't be numbered at ${t(v.not_reached)}`
+    : breakCause ? `Readings can't be read at ${t(broken.hop)}`
     : v.state === 'stopped' && v.stopped_at && v.rejected ? `The ${v.stopped_at} rejects readings`
     : v.state === 'stopped' && v.stopped_at ? `Readings are lost at the ${v.stopped_at}`
     : v.state === 'stopped' && v.stopped_after ? `Readings stop after ${t(v.stopped_after)}`
@@ -796,6 +801,7 @@ async function renderDevice(device, wantRoute) {
   const kidsBad = kids.filter(k => BAD.has(k.state));
   const quietSince = chNow && chNow.state === 'silent' && v.state !== 'silent' && chNow.last ? `Since ${time(chNow.last)} nothing at all has arrived on this channel.` : '';
   const advice = waiting ? 'Hopwake could not see one of the hops this depends on. The verdict comes back once the tap catches up.'
+    : unnumbered ? `What writes to ${t(v.not_reached)}${v.stopped_at ? `, the ${v.stopped_at}` : ''}: readings arrive there in a form the rules cannot number, such as a value sent in another encoding, so Hopwake cannot follow them from there. Whatever reads them after ${t(v.not_reached)} may not understand them either.`
     : breakCause ? `What writes to ${t(broken.hop)}: its readings do not fit their schema. The ${v.stopped_at} after it receives them and passes none on; once the writer is fixed, readings should reach ${t(v.not_reached)} again.`
     : v.state === 'stopped' && v.not_reached && !v.stopped_after ? `The ${v.stopped_at || 'service that marks ' + t(v.not_reached)}${v.since ? `, from ${hm(v.since)} on` : ''}: it refuses these readings itself${v.reason ? `: ${v.reason}` : ''}.`
     : v.state === 'stopped' && v.not_reached ? `${v.stopped_at ? `The ${v.stopped_at}, which carries readings from ${t(v.stopped_after)} to ${t(v.not_reached)}${v.since ? `, from ${hm(v.since)} on` : ''}.` : `Whatever sits between ${t(v.stopped_after)} and ${t(v.not_reached)}.`}`

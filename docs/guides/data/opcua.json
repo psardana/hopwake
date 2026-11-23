@@ -1,24 +1,24 @@
 {
   "scenario": "opcua",
-  "captured_at": "2026-11-22T21:01:18Z",
+  "captured_at": "2026-11-23T04:52:25Z",
   "note": "the OPC UA scenario on one machine",
   "tenant": "opcua",
   "time_precision": "0s",
   "route": "all",
   "journey": {
-    "id": "120c27448ce801a1a867f77849b0b49d",
+    "id": "8604e6b3dfb8f231716ffd02ca808803",
     "device": "plc-1/SlowUInt1",
-    "seq": 137,
+    "seq": 132,
     "hops": [
       {
         "hop": "opcua:controllers",
         "label": "Controllers",
         "op": "receive",
-        "at": "2026-11-22T21:01:15.310490552Z",
+        "at": "2026-11-23T04:52:21.823036063Z",
         "payload": {
           "device": "plc-1/SlowUInt1",
-          "source_time": "2026-11-22T21:01:14.5497572Z",
-          "value": 137
+          "source_time": "2026-11-23T04:52:21.3863184Z",
+          "value": 132
         }
       },
       {
@@ -26,11 +26,11 @@
         "label": "Gateway's topic",
         "via": "gateway",
         "op": "receive",
-        "at": "2026-11-22T21:01:15.311297885Z",
+        "at": "2026-11-23T04:52:22.128710624Z",
         "payload": {
           "device": "plc-1/SlowUInt1",
-          "source_time": "2026-11-22T21:01:14.5497572Z",
-          "value": 137
+          "source_time": "2026-11-23T04:52:21.3863184Z",
+          "value": 132
         }
       }
     ]
@@ -39,17 +39,24 @@
     {
       "device": "plc-1/SlowUInt1",
       "state": "ok",
-      "sentence": "plc-1/SlowUInt1: readings reach every hop, 1ms from first to last."
+      "sentence": "plc-1/SlowUInt1: readings reach every hop, 305ms from first to last."
     },
     {
       "device": "plc-1/SlowUInt5",
       "state": "stopped",
-      "sentence": "plc-1/SlowUInt5: readings stop at gateway. 73 readings since 20:58:39 UTC reached opcua:controllers and never arrived at mqtt:controllers/+/+/telemetry."
+      "sentence": "plc-1/SlowUInt5: readings stop at gateway. 68 readings since 04:49:55 UTC reached opcua:controllers and never arrived at mqtt:controllers/+/+/telemetry. 74 readings arrived at mqtt:controllers/+/+/telemetry but could not be numbered there: \"value\" holds an object, not a sequence number.",
+      "invalid": [
+        {
+          "hop": "mqtt:controllers/+/+/telemetry",
+          "invalid": 74,
+          "invalid_reason": "\"value\" holds an object, not a sequence number"
+        }
+      ]
     },
     {
       "device": "plc-2/SlowUInt3",
       "state": "stopped",
-      "sentence": "plc-2/SlowUInt3: readings stop at gateway. 73 readings since 20:58:39 UTC reached opcua:controllers and never arrived at mqtt:controllers/+/+/telemetry."
+      "sentence": "plc-2/SlowUInt3: readings stop at gateway. 68 readings since 04:49:55 UTC reached opcua:controllers and never arrived at mqtt:controllers/+/+/telemetry."
     }
   ],
   "mappings": [

@@ -120,3 +120,32 @@ func TestBootSeparatesReadingsWithTheSameSeq(t *testing.T) {
 		t.Fatalf("missing boot field: %v", err)
 	}
 }
+
+// A sequence field that is there but holds something else, such as a value
+// a gateway now forwards in another encoding, is a reading from a known
+// device that cannot be numbered: it says so, and why. A missing field is
+// another kind of message and stays a plain no-match.
+func TestUnnumberedReadingsSayWhy(t *testing.T) {
+	r := Rule{Tenant: "t", DeviceField: "device", SeqField: "value"}
+	cases := []struct{ payload, why string }{
+		{`{"device":"plc-1/SlowUInt5","value":{"Type":7,"Body":135}}`, `"value" holds an object, not a sequence number`},
+		{`{"device":"plc-1/SlowUInt5","value":"12a"}`, `"value" holds the text "12a", not a sequence number`},
+		{`{"device":"plc-1/SlowUInt5","value":-3}`, `"value" holds -3, not a sequence number`},
+	}
+	for _, c := range cases {
+		_, err := r.Extract("", []byte(c.payload))
+		var un *UnnumberedError
+		if !errors.As(err, &un) || un.Device != "plc-1/SlowUInt5" || un.Why != c.why || !errors.Is(err, ErrNoMatch) {
+			t.Fatalf("%s: %v", c.payload, err)
+		}
+	}
+	_, err := r.Extract("", []byte(`{"device":"plc-1/SlowUInt5","status":"up"}`))
+	var un *UnnumberedError
+	if errors.As(err, &un) || !errors.Is(err, ErrNoMatch) {
+		t.Fatalf("a message without the field is no reading: %v", err)
+	}
+	tr := Rule{Tenant: "t", DeviceField: "device", TimeField: "ts"}
+	if _, err := tr.Extract("", []byte(`{"device":"d","ts":[1]}`)); !errors.As(err, &un) || un.Why != `"ts" holds a list, not a time` {
+		t.Fatal(err)
+	}
+}

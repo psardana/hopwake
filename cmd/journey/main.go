@@ -17,9 +17,12 @@ import (
 	"os"
 	"os/signal"
 	"regexp"
+	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -789,6 +792,21 @@ func (s *server) device(w http.ResponseWriter, r *http.Request) {
 	byHop := map[string]*hopStat{}
 	stats := []hopStat{}
 	for _, t := range typedStats {
+		// Readings a hop took in but the tap could not number count as
+		// unreadable there, never as seen.
+		if base, side := journey.NumberedHop(t.Hop); side {
+			if h := byHop[base]; h != nil || slices.Contains(rt.Hops(), base) {
+				if h == nil {
+					h = &hopStat{Hop: base}
+					byHop[base] = h
+				}
+				h.Invalid += t.Invalid
+				if t.InvalidReason != "" {
+					h.InvalidReason = t.InvalidReason
+				}
+			}
+			continue
+		}
 		follows := len(rt.Types) == 0
 		for _, r := range s.rules.RoutesFor(t.msgType) {
 			if r.Name == rt.Name {
@@ -989,6 +1007,7 @@ type channelState struct {
 	Rejected     bool          `json:"rejected,omitempty"`
 	Broken       string        `json:"broken,omitempty"`        // readings stop because they break the schema at this hop
 	BrokenReason string        `json:"broken_reason,omitempty"` // the latest reason
+	Unnumbered   bool          `json:"unnumbered,omitempty"`    // Broken: readings arrive there but cannot be numbered
 	Last         time.Time     `json:"last"`                    // the latest sighting at any of the route's hops
 }
 
@@ -1032,6 +1051,19 @@ func fleetListMax() int {
 // than fleetListMax lists only its devices with trouble and counts the
 // healthy ones ("devices_total", "healthy_not_listed"), unless listAll: a list
 // of millions helps no page and no alert, and costs gigabytes to hold.
+// judgeChunk is the fewest devices a round gives each core to judge: below
+// it, starting another worker costs more than it saves.
+var judgeChunk = 50_000
+
+// slowRound is how long a round of verdicts may take before the journey
+// service logs each of its steps (HOPWAKE_SLOW_ROUND, 10 s).
+func slowRound() time.Duration {
+	if d, err := time.ParseDuration(os.Getenv("HOPWAKE_SLOW_ROUND")); err == nil && d >= 0 {
+		return d
+	}
+	return 10 * time.Second
+}
+
 func (s *server) fleetView(ctx context.Context, window time.Duration, listAll bool) (map[string]any, error) {
 	now := time.Now()
 	// How long each step of a round takes, logged when the round is slow.
@@ -1042,12 +1074,24 @@ func (s *server) fleetView(ctx context.Context, window time.Duration, listAll bo
 		mark = time.Now()
 	}
 	defer func() {
-		if d := time.Since(now); d > 10*time.Second {
+		if d := time.Since(now); d > slowRound() {
 			log.Printf("project %s: a round of verdicts over %s took %.1fs: %s", s.rules.Tenant, window, d.Seconds(), strings.Join(steps, ", "))
 		}
 	}()
+	// Payload shape changes: one scan of the window's hop events, read
+	// while the sightings are brought up to date.
+	type shapeResult struct {
+		changes []shapeChange
+		err     error
+	}
+	shapesDone := make(chan shapeResult, 1)
+	go func() {
+		c, err := s.shapeChanges(ctx, now.Add(-min(window, shapeWindow)))
+		shapesDone <- shapeResult{c, err}
+	}()
 	sg, done, err := s.sightingsFor(ctx, window, now)
 	if err != nil {
+		<-shapesDone
 		return nil, err
 	}
 	defer done()
@@ -1071,8 +1115,7 @@ func (s *server) fleetView(ctx context.Context, window time.Duration, listAll bo
 	// A device's sightings in the window: by type and hop, and by hop of any
 	// type. The inner maps are reused from device to device: over millions of
 	// devices, allocation is most of a round's work.
-	var spare []map[string]time.Time
-	typedAll := func(d int32, typed map[string]map[string]time.Time, all map[string]time.Time) {
+	typedAll := func(d int32, typed map[string]map[string]time.Time, all map[string]time.Time, spare *[]map[string]time.Time) {
 		for _, x := range sg.by[d] {
 			if x.at < from {
 				continue
@@ -1090,8 +1133,8 @@ func (s *server) fleetView(ctx context.Context, window time.Duration, listAll bo
 				msgType = ""
 			}
 			if typed[msgType] == nil {
-				if n := len(spare); n > 0 {
-					typed[msgType], spare = spare[n-1], spare[:n-1]
+				if n := len(*spare); n > 0 {
+					typed[msgType], *spare = (*spare)[n-1], (*spare)[:n-1]
 				} else {
 					typed[msgType] = map[string]time.Time{}
 				}
@@ -1101,23 +1144,14 @@ func (s *server) fleetView(ctx context.Context, window time.Duration, listAll bo
 			}
 		}
 	}
-	changed := map[string]bool{}
 	step("count")
-	crows, err := s.db.Query(ctx, `
-		SELECT DISTINCT device FROM (
-			SELECT device, hop, message_type FROM hop_events
-			WHERE tenant = ? AND ts >= ? AND schema_fp != ''
-			GROUP BY device, hop, message_type
-			HAVING uniqExact(schema_fp) > 1)`, s.rules.Tenant, now.Add(-min(window, shapeWindow)))
-	if err != nil {
-		return nil, err
+	shapes := <-shapesDone
+	if shapes.err != nil {
+		return nil, shapes.err
 	}
-	for crows.Next() {
-		var d string
-		if err := crows.Scan(&d); err != nil {
-			return nil, err
-		}
-		changed[d] = true
+	changed := map[string]bool{}
+	for _, c := range shapes.changes {
+		changed[c.Device] = true
 	}
 	// Schema breaks per device and hop: a stop right after a hop where the
 	// device's readings break the schema is that break, not the next service.
@@ -1186,31 +1220,34 @@ func (s *server) fleetView(ctx context.Context, window time.Duration, listAll bo
 	// the window never does: over millions of devices it is the largest read.
 	var ever map[string]map[string]time.Time
 	var everErr error
+	var everOnce sync.Once
 	everOf := func(device string) map[string]time.Time {
-		if ever == nil && everErr == nil {
-			ever, everErr = s.everByType(ctx, "")
-		}
+		everOnce.Do(func() { ever, everErr = s.everByType(ctx, "") })
 		return ever[device]
 	}
 	step("blind taps, watches")
 	routes := s.rules.AllRoutes()
-	var unrouted unroutedCount
-	all, typed, seen := map[string]time.Time{}, map[string]map[string]time.Time{}, map[string]time.Time{}
-	healthy := 0
-	okBy := map[string]map[string]int{} // group name → group → healthy devices not listed
-	for d := range sg.by {
-		if !inWindow(int32(d)) {
-			continue
+	// Devices are judged on every core: each worker takes a range of them
+	// with maps of its own, and their results are put together in order.
+	type worker struct {
+		out      []fleetDevice
+		unrouted unroutedCount
+		healthy  int
+		okBy     map[string]map[string]int // group name → group → healthy devices not listed
+	}
+	judgeOne := func(d int32, wk *worker, all map[string]time.Time, typed map[string]map[string]time.Time, seen map[string]time.Time, spare *[]map[string]time.Time) (fleetDevice, bool) {
+		if !inWindow(d) {
+			return fleetDevice{}, false
 		}
 		device := sg.names[d]
 		clear(all)
 		for t, m := range typed {
 			clear(m)
-			spare = append(spare, m)
+			*spare = append(*spare, m)
 			delete(typed, t)
 		}
-		typedAll(int32(d), typed, all)
-		unrouted.add(s.rules, typed)
+		typedAll(d, typed, all, spare)
+		wk.unrouted.add(s.rules, typed)
 		// Judge each route on the readings whose types follow it, and show
 		// the worst. The device's kind says which routes it is expected on
 		// and how often.
@@ -1260,6 +1297,13 @@ func (s *server) fleetView(ctx context.Context, window time.Duration, listAll bo
 			if b, ok := breaks[device][fd.StoppedAfter]; ok && fd.State == verdict.Stopped && !b.last.Before(seen[fd.StoppedAfter].Add(-s.grace)) {
 				ch.Broken, ch.BrokenReason = fd.StoppedAfter, b.reason
 			}
+			// Readings that arrive at the next hop but cannot be numbered
+			// there: the stop is at that hop, and this is why.
+			if next := nextHop(rt.Hops(), fd.StoppedAfter); next != "" && fd.State == verdict.Stopped && ch.Broken == "" {
+				if b, ok := breaks[device][journey.UnnumberedHop(next)]; ok && !b.last.Before(seen[fd.StoppedAfter].Add(-s.grace)) {
+					ch.Broken, ch.BrokenReason, ch.Unnumbered = next, b.reason, true
+				}
+			}
 			for _, at := range seen {
 				if at.After(ch.Last) {
 					ch.Last = at
@@ -1279,19 +1323,53 @@ func (s *server) fleetView(ctx context.Context, window time.Duration, listAll bo
 			best.Channels = nil // one channel says no more than the device does
 		}
 		if !listed && best.State == verdict.OK && best.WrongValues == 0 {
-			healthy++
+			wk.healthy++
 			for _, g := range s.rules.Groups {
 				if v := s.groupOf(sg, g.Name, device); v != "" {
-					if okBy[g.Name] == nil {
-						okBy[g.Name] = map[string]int{}
+					if wk.okBy[g.Name] == nil {
+						wk.okBy[g.Name] = map[string]int{}
 					}
-					okBy[g.Name][v]++
+					wk.okBy[g.Name][v]++
 				}
 			}
-			continue
+			return fleetDevice{}, false
 		}
 		best.LastSeen = maps.Clone(all)
-		out = append(out, best)
+		return best, true
+	}
+	workers := make([]worker, max(1, min(runtime.GOMAXPROCS(0), len(sg.by)/judgeChunk)))
+	var wg sync.WaitGroup
+	for wi := range workers {
+		wg.Add(1)
+		go func(wk *worker, lo, hi int) {
+			defer wg.Done()
+			wk.okBy = map[string]map[string]int{}
+			all, typed, seen := map[string]time.Time{}, map[string]map[string]time.Time{}, map[string]time.Time{}
+			var spare []map[string]time.Time
+			for d := lo; d < hi; d++ {
+				if fd, ok := judgeOne(int32(d), wk, all, typed, seen, &spare); ok {
+					wk.out = append(wk.out, fd)
+				}
+			}
+		}(&workers[wi], wi*len(sg.by)/len(workers), (wi+1)*len(sg.by)/len(workers))
+	}
+	wg.Wait()
+	var unrouted unroutedCount
+	healthy := 0
+	okBy := map[string]map[string]int{}
+	for i := range workers {
+		wk := &workers[i]
+		out = append(out, wk.out...)
+		unrouted.merge(&wk.unrouted)
+		healthy += wk.healthy
+		for name, by := range wk.okBy {
+			if okBy[name] == nil {
+				okBy[name] = map[string]int{}
+			}
+			for v, n := range by {
+				okBy[name][v] += n
+			}
+		}
 	}
 	if everErr != nil {
 		return nil, everErr
@@ -1357,10 +1435,15 @@ func (s *server) fleetView(ctx context.Context, window time.Duration, listAll bo
 		rs = append(rs, routeHops{Name: rt.Name, Types: rt.Types, Hops: rt.Hops(), Via: viaOf(rt), Optional: rt.Optional(), Labels: rt.Labels(), Color: rt.Color})
 	}
 	step("children")
-	changes, err := s.shapeChanges(ctx, now.Add(-window))
-	if err != nil {
-		return nil, err
+	// The newest shape changes; past shapeWindow the window is searched
+	// again in full.
+	changes := shapes.changes
+	if window > shapeWindow {
+		if changes, err = s.shapeChanges(ctx, now.Add(-window)); err != nil {
+			return nil, err
+		}
 	}
+	changes = changes[:min(len(changes), 20)]
 	step("recent changes")
 	groups := judgeGroups(s.rules.Groups, out, func(name, device string) string { return s.groupOf(sg, name, device) }, okBy, func(fd fleetDevice) string {
 		for _, rt := range s.rules.AllRoutes() {
@@ -1455,7 +1538,7 @@ func (s *server) shapeChanges(ctx context.Context, from time.Time) ([]shapeChang
 			WHERE tenant = ? AND ts >= ? AND schema_fp != ''
 			GROUP BY device, hop, message_type, schema_fp)
 		GROUP BY device, hop, message_type HAVING shapes > 1
-		ORDER BY max(first) DESC LIMIT 20`, s.rules.Tenant, from)
+		ORDER BY max(first) DESC`, s.rules.Tenant, from)
 	if err != nil {
 		return nil, err
 	}
@@ -1738,6 +1821,16 @@ func (s *server) quick(device string, rt journey.TypedRoute, seen map[string]tim
 		}
 	}
 	return fd
+}
+
+// nextHop is the hop after h on a route, or "".
+func nextHop(hops []string, h string) string {
+	for i := 0; i+1 < len(hops); i++ {
+		if hops[i] == h {
+			return hops[i+1]
+		}
+	}
+	return ""
 }
 
 // allHops lists every route's hops once, in route order.
@@ -2041,6 +2134,27 @@ func (c *unroutedCount) add(rules *journey.Config, types map[string]map[string]t
 			if at.After(u.Last) {
 				u.Last = at
 			}
+		}
+	}
+}
+
+// merge adds another count to this one.
+func (c *unroutedCount) merge(o *unroutedCount) {
+	for t, u := range o.by {
+		if c.by == nil {
+			c.by, c.hops = map[string]*unroutedType{}, map[string]map[string]bool{}
+		}
+		mine := c.by[t]
+		if mine == nil {
+			mine = &unroutedType{Type: t}
+			c.by[t], c.hops[t] = mine, map[string]bool{}
+		}
+		mine.Devices += u.Devices
+		if u.Last.After(mine.Last) {
+			mine.Last = u.Last
+		}
+		for h := range o.hops[t] {
+			c.hops[t][h] = true
 		}
 	}
 }

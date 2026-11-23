@@ -314,3 +314,36 @@ func TestMedianCountsOnlyTheRoutesHops(t *testing.T) {
 		t.Fatalf("median %s, want the route's own 20ms", v.Median)
 	}
 }
+
+// A gateway that changes a reading's encoding: the readings arrive at the
+// next hop, but the tap cannot number them there (journey.UnnumberedHop).
+// The stop is told apart from a hop that never had them.
+func TestUnnumberedReadingsSayWhyTheyStop(t *testing.T) {
+	side := route[1] + "#unnumbered"
+	why := `"seq" holds an object, not a sequence number`
+	unnumbered := func(n int) []Journey {
+		var out []Journey
+		for i := range n {
+			at := now.Add(-20*time.Second - time.Duration(i)*time.Second)
+			out = append(out, Journey{ID: fmt.Sprintf("u%d", i), First: at, Hops: []HopTime{{Hop: side, At: at}}, Invalid: map[string]string{side: why}})
+		}
+		return out
+	}
+	js := append(journeys(0, 0, 0), unnumbered(3)...)
+	v := Decide("plc-1/SlowUInt5", route, js, now, 15*time.Second, nil)
+	if v.State != Stopped || v.Missing != 3 || v.NotReached != route[1] || v.Unnumbered != 3 || v.UnnumberedAt != route[1] || v.UnnumberedWhy != why {
+		t.Fatalf("%+v", v)
+	}
+	if !strings.Contains(v.Sentence, "3 readings arrived at "+route[1]+" but could not be numbered there: "+why) {
+		t.Fatal(v.Sentence)
+	}
+	// Without them, the same stop says nothing of numbering.
+	if v := Decide("plc-1/SlowUInt5", route, journeys(0, 0, 0), now, 15*time.Second, nil); v.Unnumbered != 0 || strings.Contains(v.Sentence, "numbered") {
+		t.Fatalf("%+v", v)
+	}
+	// Only unreadable readings at the first hop: stopped there, with why.
+	v = Decide("dev-1", route, unnumbered(2), now, 15*time.Second, nil)
+	if v.State != Stopped || v.NotReached != route[1] || !strings.Contains(v.Sentence, "could not be numbered there") {
+		t.Fatalf("%+v", v)
+	}
+}

@@ -47,6 +47,8 @@ Set exactly one of `device_from_topic`, `device_field`, `device_header` and `dev
 
 A payload that breaks its declared schema becomes a hop event with `op: error` and a short reason, such as `pressure_kpa: got string, want number`. The reading still counts as having reached the hop.
 
+A message whose device is known but whose sequence number, time or boot field holds something else, such as `{"Type": 7, "Body": 135}` where a number was, cannot be numbered, so it cannot be tied to the same reading at other hops. The tap records it beside the hop (at `<hop>#unnumbered`, `op: error`) with why, such as `"value" holds an object, not a sequence number`; it never counts as having reached the hop, and the verdict says the readings arrive there but cannot be numbered. A message without the field at all is taken for another kind of message and skipped.
+
 ## Protobuf sources
 
 ```yaml

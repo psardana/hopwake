@@ -6,6 +6,10 @@ All notable changes to Hopwake. The format follows [Keep a Changelog](https://ke
 
 ### Added
 
+- A round of verdicts judges devices on every core, reads payload shapes once and beside the sightings, and reads groups beside them too: at 10 million sensors on 8 cores a round takes 10 to 15 s instead of 31 to 38, at 1.5 million on a laptop 1.7 s instead of 4.5.
+- `scripts/cloud-gcp.sh` runs the Pub/Sub pipeline once on a real Google Cloud project, the tap signed in by impersonation with no key; the shared checks pass there as on the emulator.
+- Readings a hop took in but the tap could not number, such as a sequence field holding an object after a gateway changed its encoding, are recorded beside the hop with why; the verdict and the fleet page say they arrive there but cannot be numbered, instead of looking like readings the hop never had.
+- `HOPWAKE_SLOW_ROUND` sets how long a round of verdicts may take before the journey service logs each of its steps (10 s); `scripts/scale-test.sh` logs every round's steps.
 - A route step can say `takes`, how much longer readings take to reach it, as at a store that takes them in in batches; a route through a store source is judged after the store's own `every` and `lag` as well.
 - `scripts/stores-azure.sh` runs the stores pipeline against a real Azure Data Explorer that takes readings from Event Hubs through its own data connection; the stores scenario can use a Data Explorer emulator on another machine (`EXPLORER_URL`), since it runs on x86-64 only.
 - The Helm chart carries store connection strings, the OPC UA password and certificate (`tap.opcua.certSecret`), and files beside the rules in folders (`config.files`, such as `profiles/sensor.yaml`).

@@ -228,9 +228,9 @@ that read Event Hubs over Kafka meet the same.
 - Routes deliver at least once and IoT Hub may batch: a reading can arrive
   at an event hub some seconds after the device sent it.
 
-## Running both for real
+## Running them for real
 
-`scripts/cloud-aws.sh` and `scripts/cloud-azure.sh` run the reference
+`scripts/cloud-aws.sh`, `scripts/cloud-azure.sh` and `scripts/cloud-gcp.sh` run the reference
 pipelines once on the real clouds, each with `up`, `run` and `down`:
 
 | | AWS | Azure |
@@ -240,6 +240,8 @@ pipelines once on the real clouds, each with `up`, `run` and `down`:
 | `down` deletes | everything `up` made, then lists anything still tagged | the resource group (refused unless tagged) |
 | Tagged | `app=hopwake` on every taggable piece | `app=hopwake` on the group and every resource |
 | Region | `AWS_REGION`, default `eu-central-1` | `AZURE_LOCATION`, default `germanywestcentral` |
+
+`scripts/cloud-gcp.sh` runs `reference/pubsub` against Pub/Sub in `GCP_PROJECT`: `up` turns on the Pub/Sub API and makes the service account `hopwake-tap` with a custom role holding only `pubsub.subscriptions.create`, `.get`, `.consume` and `pubsub.topics.attachSubscription`; the tap signs in as it by impersonation, with no key. `run` makes the topics and the pipeline's subscriptions, and the tap makes its own (`hopwake-tap.<topic>`, labelled `app=hopwake`). `down` deletes all of it. A run of 15 minutes stays inside Pub/Sub's free 10 GiB a month. On a real project, checks 1, 2, 3 and 7 pass, as on the emulator.
 
 The [AWS](guides/aws.md) and [Azure](guides/azure.md) guides each follow one reading through a captured run, hop by hop, with what Hopwake said about the planted faults and what the run cost.
 

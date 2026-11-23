@@ -412,6 +412,17 @@ func DroppedHop(hop string) string { return hop + "#dropped" }
 // dead-letter topic is, so they never count as having reached it.
 func UnwrittenHop(groupHop string) string { return groupHop + "#unwritten" }
 
+// UnnumberedHop is where the tap records readings it took in at a hop but
+// could not number, such as a sequence field holding an object after a
+// gateway changed its encoding: beside the hop, so they never count as
+// readings that reached it, with why in their reason.
+func UnnumberedHop(hop string) string { return hop + unnumbered }
+
+const unnumbered = "#unnumbered"
+
+// NumberedHop is the hop an UnnumberedHop sits beside, and whether h is one.
+func NumberedHop(h string) (string, bool) { return strings.CutSuffix(h, unnumbered) }
+
 // Rejecting maps each hop that refuses readings to the route hop they then
 // never reach: dead-letter sources, and the unwritten hop of each group
 // source that checks its store.

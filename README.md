@@ -96,7 +96,7 @@ Pick the guide closest to your pipeline. Each runs a scenario on your machine, o
 | [Kafka Connect and Flink sinks](docs/guides/sinks.md) | Kafka, Kafka Connect's JDBC and S3 sinks, a Flink job | your machine |
 | [RabbitMQ](docs/guides/rabbitmq.md) | RabbitMQ topic exchanges, an ingest worker, a store, a readings API and a dashboard | your machine |
 | [NATS](docs/guides/nats.md) | NATS core subjects, a queue group, a JetStream stream, a store, a readings API and a dashboard | your machine |
-| [Google Cloud Pub/Sub](docs/guides/pubsub.md) | Pub/Sub topics, a filtered subscription, a dead-letter topic, a store, a readings API and a dashboard | your machine, on Google's emulator |
+| [Google Cloud Pub/Sub](docs/guides/pubsub.md) | Pub/Sub topics, a filtered subscription, a dead-letter topic, a store, a readings API and a dashboard | your machine, on Google's emulator; `scripts/cloud-gcp.sh` on a real project |
 | [HTTP and CoAP ingest](docs/guides/http-coap.md) | Devices posting over HTTP and CoAP, an ingest service, MQTT, a store, a readings API and a dashboard | your machine |
 | [Plants](docs/guides/plants.md) | Twelve plants of sensors over MQTT, a store; a plant that fails as a whole | your machine |
 | [Stores that take readings by themselves](docs/guides/stores.md) | Sensors, a warehouse on Postgres and Azure Data Explorer, each ingesting by itself | your machine, on Microsoft's emulator |

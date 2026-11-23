@@ -149,6 +149,37 @@ func (s *server) readSightings(ctx context.Context, sg *sightings, from, since t
 	if err := s.db.QueryRow(ctx, `SELECT now64(3)`).Scan(&mark); err != nil {
 		return err
 	}
+	// The groups devices were seen in are read at the same time, and kept
+	// until the sightings are in.
+	type groupRow struct{ device, name, value string }
+	type groupsResult struct {
+		rows []groupRow
+		err  error
+	}
+	groupsDone := make(chan groupsResult, 1)
+	go func() {
+		var res groupsResult
+		defer func() { groupsDone <- res }()
+		if len(s.rules.Groups) == 0 {
+			return
+		}
+		grows, err := s.db.Query(ctx, `
+			SELECT device, name, argMax(value, last) FROM device_groups
+			WHERE tenant = ? AND inserted >= ? GROUP BY device, name`, s.rules.Tenant, since)
+		if err != nil {
+			res.err = err
+			return
+		}
+		defer grows.Close()
+		for grows.Next() {
+			var g groupRow
+			if res.err = grows.Scan(&g.device, &g.name, &g.value); res.err != nil {
+				return
+			}
+			res.rows = append(res.rows, g)
+		}
+		res.err = grows.Err()
+	}()
 	rows, err := s.db.Query(ctx, `
 		SELECT device, hop, message_type, max(t) FROM (
 			SELECT device, hop, message_type, max(last) AS t FROM hop_last_seen
@@ -162,6 +193,7 @@ func (s *server) readSightings(ctx context.Context, sg *sightings, from, since t
 		GROUP BY device, hop, message_type`,
 		s.rules.Tenant, from, since, from, counterType, s.rules.Tenant, from, from, since)
 	if err != nil {
+		<-groupsDone
 		return err
 	}
 	defer rows.Close()
@@ -179,24 +211,12 @@ func (s *server) readSightings(ctx context.Context, sg *sightings, from, since t
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	if len(s.rules.Groups) > 0 {
-		grows, err := s.db.Query(ctx, `
-			SELECT device, name, argMax(value, last) FROM device_groups
-			WHERE tenant = ? AND inserted >= ? GROUP BY device, name`, s.rules.Tenant, since)
-		if err != nil {
-			return err
-		}
-		defer grows.Close()
-		for grows.Next() {
-			var device, name, value string
-			if err := grows.Scan(&device, &name, &value); err != nil {
-				return err
-			}
-			sg.setGroup(name, sg.dev(device), value)
-		}
-		if err := grows.Err(); err != nil {
-			return err
-		}
+	groups := <-groupsDone
+	if groups.err != nil {
+		return groups.err
+	}
+	for _, g := range groups.rows {
+		sg.setGroup(g.name, sg.dev(g.device), g.value)
 	}
 	// Five seconds of overlap: a row whose insert began before the clock was
 	// read and ended after it is read again, never missed.

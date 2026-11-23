@@ -17,12 +17,12 @@ What Hopwake does today, what it has been tried on, and what comes next.
 
 ## Tried on
 
-Sixteen reference pipelines, each with a guide captured from a real run: MQTT and Kafka with services in five languages, plant telemetry, a Schema Registry, Sparkplug B, LoRaWAN, edge gateways that store and forward, Kafka Connect and Flink sinks, RabbitMQ, NATS and JetStream, Google Cloud Pub/Sub on Google's emulator, HTTP and CoAP ingest, plants of sensors that fail as a whole, stores that take readings by themselves (Postgres, and Azure Data Explorer on Microsoft's emulator and on a real cluster fed by its own Event Hubs data connection), controllers over OPC UA, signed and encrypted, and real AWS IoT Core and Azure IoT Hub. Hopwake has not yet watched a production fleet; if you try it on yours, we would like to hear how it went.
+Sixteen reference pipelines, each with a guide captured from a real run: MQTT and Kafka with services in five languages, plant telemetry, a Schema Registry, Sparkplug B, LoRaWAN, edge gateways that store and forward, Kafka Connect and Flink sinks, RabbitMQ, NATS and JetStream, Google Cloud Pub/Sub on Google's emulator and on a real project, HTTP and CoAP ingest, plants of sensors that fail as a whole, stores that take readings by themselves (Postgres, and Azure Data Explorer on Microsoft's emulator and on a real cluster fed by its own Event Hubs data connection), controllers over OPC UA, signed and encrypted, and real AWS IoT Core and Azure IoT Hub. Hopwake has not yet watched a production fleet; if you try it on yours, we would like to hear how it went.
 
-Measured: one tap reads 20,000 Protobuf readings a second on each side, MQTT and Kafka, with nothing missed, on about 1.8 cores. Following a sink's consumer group as well, one tap keeps up at 20,000 readings a second on each side, with nothing missed and at most 37 ms behind, on about 1.4 cores and 550 MiB (`scripts/qa-tap.sh --sinks`, a 10-core machine). With 1.5 million sensors reporting every five minutes, a round of verdicts takes 4.5 s in 431 MiB on a laptop; with 10 million, about 30 s on 8 cores ([Sizing](sizing.md)).
+Measured: one tap reads 20,000 Protobuf readings a second on each side, MQTT and Kafka, with nothing missed, on about 1.8 cores. Following a sink's consumer group as well, one tap keeps up at 20,000 readings a second on each side, with nothing missed and at most 37 ms behind, on about 1.4 cores and 550 MiB (`scripts/qa-tap.sh --sinks`, a 10-core machine). With 1.5 million sensors reporting every five minutes, a round of verdicts takes 1.7 s in 588 MiB on a laptop; with 10 million, 10 to 15 s on 8 cores ([Sizing](sizing.md)).
 
 ## Next
 
 | Feature | What it adds |
 | --- | --- |
-| **Pub/Sub on real Google Cloud** | One run on a real project, its guide captured; today Pub/Sub is tried on Google's emulator |
+| **Your pipeline** | Hopwake has followed reference pipelines and real cloud services, not yet a production fleet. What the first teams find on theirs decides what comes next |

@@ -171,6 +171,7 @@ type hopSpan struct {
 	alias, messageType      string
 	payload                 string // a watched device's payload sample
 	seq                     uint64 // numbered readings: the ID comes from it, not the time
+	reason                  string
 }
 
 // write puts spans into the span table, as the collector does; the
@@ -200,6 +201,9 @@ func write(t *testing.T, db driver.Conn, spans ...hopSpan) {
 		}
 		if s.payload != "" {
 			attrs["hopwake.payload"] = s.payload
+		}
+		if s.reason != "" {
+			attrs["hopwake.reason"] = s.reason
 		}
 		sid := make([]byte, 8)
 		_, _ = rand.Read(sid)
@@ -501,15 +505,21 @@ func TestDBFleetJudgesEachDeviceWithinItsProject(t *testing.T) {
 		)
 	}
 	write(t, db, spans...)
-	got := fleetStates(t, north)
-	want := map[string]string{"ok-1": "ok", "stops-1": "stopped@kafka:in", "never-1": "unknown"}
-	for d, w := range want {
-		if got[d] != w {
-			t.Errorf("north %s: %q, want %q", d, got[d], w)
+	// On one core, and split over several as a large fleet is.
+	defer func(n int) { judgeChunk = n }(judgeChunk)
+	for _, chunk := range []int{judgeChunk, 1} {
+		judgeChunk = chunk
+		north.sights = fleetCache{}
+		got := fleetStates(t, north)
+		want := map[string]string{"ok-1": "ok", "stops-1": "stopped@kafka:in", "never-1": "unknown"}
+		for d, w := range want {
+			if got[d] != w {
+				t.Errorf("north, %d devices a worker, %s: %q, want %q", chunk, d, got[d], w)
+			}
 		}
-	}
-	if len(got) != len(want) {
-		t.Errorf("north lists %v", got)
+		if len(got) != len(want) {
+			t.Errorf("north lists %v", got)
+		}
 	}
 	if got := fleetStates(t, south); len(got) != 1 || got["stops-1"] != "ok" {
 		t.Errorf("south: %v", got)
@@ -584,6 +594,58 @@ func TestDBDevicePageSaysWhereReadingsStop(t *testing.T) {
 	write(t, db, hopSpan{tenant: "south", device: "south-1", hop: "kafka:in", op: "receive", at: t0, seq: 1})
 	if _, v := get("south-1"); v.State == verdict.Stopped || v.State == verdict.OK {
 		t.Fatalf("south's device judged in north: %+v", v)
+	}
+}
+
+// Readings that arrive at the next hop but cannot be numbered there, such as
+// a value a gateway now forwards in another encoding: the fleet and the
+// device page say so, and why, apart from readings the hop never had.
+func TestDBUnnumberedReadingsAreToldApart(t *testing.T) {
+	db := testStore(t)
+	s := twoHops(db, "north")
+	why := `"value" holds an object, not a sequence number`
+	t0 := time.Now().Add(-75 * time.Second)
+	for i := uint64(1); i <= 4; i++ {
+		at := t0.Add(time.Duration(i) * 10 * time.Second)
+		write(t, db,
+			hopSpan{tenant: "north", device: "reencoded", hop: "kafka:in", op: "receive", at: at, seq: i},
+			hopSpan{tenant: "north", device: "reencoded", hop: journey.UnnumberedHop("kafka:out"), op: "error", at: at.Add(20 * time.Millisecond), reason: why},
+			hopSpan{tenant: "north", device: "dropped", hop: "kafka:in", op: "receive", at: at, seq: i})
+	}
+	v, err := s.fleetView(context.Background(), 15*time.Minute, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byDevice := map[string]fleetDevice{}
+	for _, d := range v["devices"].([]fleetDevice) {
+		byDevice[d.Device] = d
+	}
+	re, dr := byDevice["reencoded"], byDevice["dropped"]
+	if re.State != verdict.Stopped || re.StoppedAfter != "kafka:in" || len(re.Channels) != 1 || !re.Channels[0].Unnumbered || re.Channels[0].Broken != "kafka:out" || re.Channels[0].BrokenReason != why {
+		t.Fatalf("re-encoded: %+v", re)
+	}
+	if dr.State != verdict.Stopped || dr.Channels != nil {
+		t.Fatalf("dropped: %+v", dr)
+	}
+	rec := httptest.NewRecorder()
+	r := httptest.NewRequest("GET", "/api/devices/reencoded", nil)
+	r.SetPathValue("device", "reencoded")
+	s.device(rec, r)
+	var body struct {
+		Verdict verdict.Verdict `json:"verdict"`
+		Hops    []hopStat       `json:"hops"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &body)
+	if body.Verdict.State != verdict.Stopped || body.Verdict.Unnumbered != 4 || body.Verdict.UnnumberedAt != "kafka:out" || !strings.Contains(body.Verdict.Sentence, "could not be numbered there: "+why) {
+		t.Fatalf("%d %+v", rec.Code, body.Verdict)
+	}
+	for _, h := range body.Hops {
+		if h.Hop == "kafka:out" && (h.Invalid != 4 || h.Count != 0 || h.InvalidReason != why) {
+			t.Fatalf("kafka:out counts unnumbered readings as seen: %+v", h)
+		}
+		if strings.Contains(h.Hop, "#") {
+			t.Fatalf("a side hop on the device page: %+v", h)
+		}
 	}
 }
 

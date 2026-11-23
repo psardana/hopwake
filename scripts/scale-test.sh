@@ -43,8 +43,9 @@ scripts/try.sh stop >/dev/null
 # The devices first: Hopwake joins their network.
 DEVICES=$DEVICES SITES=$SITES INTERVAL=$INTERVAL docker compose -f reference/scale/compose.yaml up -d --build >/dev/null 2>&1 \
   || { echo "the devices did not start" >&2; exit 1; }
+# Every round logs how long each of its steps took (HOPWAKE_SLOW_ROUND=0s).
 HOPWAKE_RULES=../reference/scale/rules.yaml HOPWAKE_PROFILES=../reference/scale/profiles HOPWAKE_NETWORK=hopwake-scale_default HOPWAKE_FLEET=/dev/null \
-  docker compose -f deploy/compose.yaml up -d --build >/dev/null 2>&1 || { echo "Hopwake did not start" >&2; exit 1; }
+  HOPWAKE_SLOW_ROUND=0s docker compose -f deploy/compose.yaml up -d --build >/dev/null 2>&1 || { echo "Hopwake did not start" >&2; exit 1; }
 for i in $(seq 1 60); do curl -sf -o /dev/null -H "Authorization: Bearer $TOKEN" "$API/api/fleet" && break; sleep 5; done
 curl -sf -o /dev/null -H "Authorization: Bearer $TOKEN" "$API/api/fleet" || { echo "the journey service is not answering:" >&2; docker logs --tail 5 hopwake-journey-1 >&2; exit 1; }
 warm=$(( $(secs "$INTERVAL") + 120 ))
@@ -119,6 +120,9 @@ print(f"- Devices judged: {n}; listed, with trouble: {listed}; plants: {groups}.
 print(f"- The fleet page's storage estimate: {storage}.")
 print(f"- Sampling: TAP_SAMPLE={os.environ.get('TAP_SAMPLE', '1')}.")
 PY
+echo
+echo "Each round's steps, as the journey service logged them (the alerter's rounds too):"
+docker logs hopwake-journey-1 2>&1 | grep "a round of verdicts" | sed 's/^[0-9/]* [0-9:]* project [^:]*: /  /' | tail -8
 echo
 echo "Largest tables:"
 echo "$tables" | sed 's/^/  /'

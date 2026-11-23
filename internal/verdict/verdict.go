@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"sort"
 	"time"
+
+	"github.com/psardana/hopwake/internal/journey"
 )
 
 // State is the one-word answer.
@@ -82,6 +84,12 @@ type Verdict struct {
 	LostAt    string     `json:"lost_at,omitempty"`
 	LostSince *time.Time `json:"lost_since,omitempty"`
 	LostWhy   string     `json:"lost_why,omitempty"` // the most common reason the hop gave for dropping them
+	// Unnumbered: readings a hop of the route took in that the tap could not
+	// number, such as a sequence field holding an object after a gateway
+	// changed its encoding, so they cannot be followed from there.
+	Unnumbered    int    `json:"unnumbered,omitempty"`
+	UnnumberedAt  string `json:"unnumbered_at,omitempty"`
+	UnnumberedWhy string `json:"unnumbered_why,omitempty"`
 }
 
 // Decide works out the verdict. Journeys must be newest first. Journeys that
@@ -105,9 +113,21 @@ func Judge(device string, route []string, holds map[string]time.Duration, journe
 	var settled []Journey
 	heldRun, heldHop, atTop := 0, -1, true
 	var heldSince time.Time
+	numbered := 0
+	unnum := map[string]map[string]int{} // route hop → why → readings
 	for k := range journeys {
 		j := &journeys[k]
 		j.Reached = -1
+		// Readings a hop took in but the tap could not number are no
+		// journey: they say why readings stop there.
+		if h, why, ok := unnumberedAt(*j, index); ok {
+			if unnum[h] == nil {
+				unnum[h] = map[string]int{}
+			}
+			unnum[h][why]++
+			continue
+		}
+		numbered++
 		for _, h := range j.Hops {
 			if i, ok := index[h.Hop]; ok && i > j.Reached && !h.Dropped {
 				j.Reached = i
@@ -127,8 +147,16 @@ func Judge(device string, route []string, holds map[string]time.Duration, journe
 		settled = append(settled, *j)
 	}
 
+	if len(settled) == 0 && heldRun == 0 && numbered == 0 && len(unnum) > 0 {
+		// Only readings that cannot be numbered: they stop where they arrive.
+		v := Verdict{State: Stopped}
+		v.unnumbered(unnum, route[0])
+		v.NotReached = v.UnnumberedAt
+		v.Sentence = fmt.Sprintf("%s: %d readings arrived at %s but could not be numbered there: %s.", device, v.Unnumbered, v.UnnumberedAt, v.UnnumberedWhy)
+		return v
+	}
 	if len(settled) == 0 && heldRun == 0 {
-		if len(journeys) > 0 {
+		if numbered > 0 {
 			return Verdict{State: OK, Sentence: fmt.Sprintf("%s: readings are arriving; the newest are still on their way.", device)}
 		}
 		if lastSeen == nil {
@@ -140,6 +168,7 @@ func Judge(device string, route []string, holds map[string]time.Duration, journe
 	}
 
 	v := Verdict{}
+	v.unnumbered(unnum, "")
 	var lats []time.Duration
 	for _, j := range settled {
 		if j.Reached == last {
@@ -162,6 +191,7 @@ func Judge(device string, route []string, holds map[string]time.Duration, journe
 		v.lost(route, holds, settled, 0)
 		v.State = Held
 		v.StoppedAfter, v.NotReached = route[heldHop], route[heldHop+1]
+		v.unnumbered(unnum, v.NotReached)
 		v.Missing, v.Since, v.HoldsFor = heldRun, &heldSince, holds[route[heldHop]]
 		v.Sentence = v.heldSentence(device, v.StoppedAfter)
 		return v
@@ -225,6 +255,7 @@ func Judge(device string, route []string, holds map[string]time.Duration, journe
 	}
 	v.StoppedAfter = route[stop]
 	v.NotReached = route[stop+1]
+	v.unnumbered(unnum, v.NotReached)
 	reasons := map[string]int{}
 	for _, j := range settled[:run] {
 		if j.Reason != "" {
@@ -340,7 +371,61 @@ func (v *Verdict) lateLost() string {
 		}
 		s += "."
 	}
+	if v.Unnumbered > 0 {
+		s += fmt.Sprintf(" %d readings arrived at %s but could not be numbered there: %s.", v.Unnumbered, v.UnnumberedAt, v.UnnumberedWhy)
+	}
 	return s
+}
+
+// unnumberedAt is the route hop beside which a journey's only events lie
+// (journey.UnnumberedHop), and why the tap could not number it there.
+func unnumberedAt(j Journey, index map[string]int) (hop, why string, ok bool) {
+	if len(j.Hops) == 0 {
+		return "", "", false
+	}
+	for _, h := range j.Hops {
+		base, side := journey.NumberedHop(h.Hop)
+		if !side {
+			return "", "", false
+		}
+		if _, onRoute := index[base]; !onRoute {
+			return "", "", false
+		}
+		hop = base
+	}
+	return hop, j.Invalid[journey.UnnumberedHop(hop)], true
+}
+
+// unnumbered sets how many readings could not be numbered, where and the
+// most common why: at prefer when any were there, else at the hop with most.
+func (v *Verdict) unnumbered(by map[string]map[string]int, prefer string) {
+	hop := ""
+	total := func(h string) int {
+		n := 0
+		for _, c := range by[h] {
+			n += c
+		}
+		return n
+	}
+	if _, ok := by[prefer]; ok && prefer != "" {
+		hop = prefer
+	} else {
+		for h := range by {
+			if hop == "" || total(h) > total(hop) || (total(h) == total(hop) && h < hop) {
+				hop = h
+			}
+		}
+	}
+	if hop == "" {
+		return
+	}
+	v.Unnumbered, v.UnnumberedAt, v.UnnumberedWhy = total(hop), hop, ""
+	best := 0
+	for why, n := range by[hop] {
+		if n > best || (n == best && why < v.UnnumberedWhy) {
+			v.UnnumberedWhy, best = why, n
+		}
+	}
 }
 
 // stopSentence describes a stop between two hops, naming the service between
