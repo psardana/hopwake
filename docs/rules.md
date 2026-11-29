@@ -171,7 +171,35 @@ routes:
     steps: [...]
 ```
 
-`route:` stays valid and means every type. The device page shows one chip per route, and the fleet shows each device's worst route. The Mappings page in the journey view proposes mappings from watched devices' readings and shows them as YAML to paste here.
+`route:` stays valid and means every type. Each route is a **channel** in the journey view: the fleet shows how many devices are in trouble on each channel and can be narrowed to one, and the device page has one tab per channel. A device can be healthy on one channel and stopped on another. The Mappings page in the journey view proposes mappings from watched devices' readings and shows them as YAML to paste here.
+
+## Device kinds
+
+Devices differ in what they send and how often. A **profile** says how a kind of device behaves; the rules file assigns profiles to devices by ID pattern. Kinds are data, never code: every field is a parameter of one mechanism Hopwake has for all kinds.
+
+```yaml
+profiles: [profiles/controller.yaml]   # relative to the rules file
+devices:
+  - {match: "EMS*", profile: controller} # path.Match patterns; the first match wins
+```
+
+```yaml
+# profiles/controller.yaml
+profile: controller
+role: gateway             # device (default), gateway or child
+silent_after: 1m          # the least a channel may stay quiet
+channels:                 # named after routes; their message types are the routes'
+  measurements: {every: 5s}
+  status: {on_change: true, heartbeat: 30s}
+  wallbox: {every: 10s, optional: true}
+```
+
+- **Channels a kind expects.** Every channel listed is judged for every device of that kind. A channel with nothing at all in the window is reported as *silent on that channel*, since its last reading in the store. An `optional` channel is expected only from devices that have sent on it before.
+- **How long a channel may stay quiet:** its `silent_after`, else three periods (`every`), else two heartbeats (`on_change` with `heartbeat`), and never less than the profile's `silent_after`.
+- **One level of `extends`.** A profile may extend one other profile, which must be listed before it and extend nothing itself. Channels merge, the child's winning.
+- A device no pattern matches is of the built-in `base` kind: it expects no channel in particular and is judged on whatever it is seen on, with one minute of silence allowed.
+
+In Docker Compose, the folder `HOPWAKE_PROFILES` names is mounted as `profiles/` next to the rules file, so list each file as `profiles/<name>.yaml`.
 
 ## Spans
 
