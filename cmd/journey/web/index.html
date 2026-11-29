@@ -510,7 +510,11 @@ async function renderDevice(device, wantRoute) {
   // Schema breaks at route hops; errors from traced services are not schema breaks.
   const broken = (d.hops || []).filter(x => x.invalid > 0 && route.includes(x.hop)).sort((a, b) => route.indexOf(a.hop) - route.indexOf(b.hop))[0];
   const schemaText = broken ? ` ${broken.invalid} readings broke the declared schema at ${hopShort(broken.hop)}: ${broken.invalid_reason}.` : '';
-  const fullSentence = (cause ? `${sentence} ${together ? 'At the same moment its' : 'Its'} payload changed at ${hopShort(cause.hop)}${together ? '' : ` at ${time(cause.current.first)}`}: ${changeText(cause.change)}.` : sentence) + schemaText;
+  // The fleet judges silence per channel from the last sighting; say so when
+  // the readings that did come were lost and then nothing more came.
+  const chNow = ((fleet.devices.find(x => x.device === d.device) || {}).channels || []).find(c => c.route === d.route_name);
+  const quietSince = chNow && chNow.state === 'silent' && v.state !== 'silent' && chNow.last ? ` Since ${time(chNow.last)} nothing at all has arrived on this channel.` : '';
+  const fullSentence = (cause ? `${sentence} ${together ? 'At the same moment its' : 'Its'} payload changed at ${hopShort(cause.hop)}${together ? '' : ` at ${time(cause.current.first)}`}: ${changeText(cause.change)}.` : sentence) + schemaText + quietSince;
   const routes = d.routes || [];
   const fd = fleet.devices.find(x => x.device === d.device) || {};
 
