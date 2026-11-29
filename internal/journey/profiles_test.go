@@ -115,3 +115,49 @@ func TestRulesWithoutProfilesKeepTodaysBehaviour(t *testing.T) {
 		t.Fatal("every device is base")
 	}
 }
+
+func TestChildOfNamesTheDeviceBehindAGateway(t *testing.T) {
+	c := withProfiles(t,
+		`{profile: sub, role: child}`,
+		`{profile: controller, role: gateway, channels: {measurements: {every: 5s}, wallbox: {every: 10s, optional: true, child: {id_field: status.serial, profile: sub}}}}`,
+		`{profile: charger}`,
+	)
+	if got := c.ChildOf("EMS1", "w.Measurement", []byte(`{"status": {"serial": "WB-9"}}`)); got != "WB-9" {
+		t.Fatalf("wallbox readings name their wallbox: %q", got)
+	}
+	if got := c.ChildOf("EMS1", "w.Measurement", []byte(`{"status": {"serial": 42}}`)); got != "42" {
+		t.Fatalf("a numeric ID is fine too: %q", got)
+	}
+	for name, got := range map[string]string{
+		"other channel":   c.ChildOf("EMS1", "m.Reading", []byte(`{"status": {"serial": "WB-9"}}`)),
+		"other kind":      c.ChildOf("WB-1", "w.Measurement", []byte(`{"status": {"serial": "WB-9"}}`)),
+		"no field":        c.ChildOf("EMS1", "w.Measurement", []byte(`{"power": 3}`)),
+		"not json":        c.ChildOf("EMS1", "w.Measurement", []byte(`\x08\x01`)),
+		"no message type": c.ChildOf("EMS1", "", []byte(`{"status": {"serial": "WB-9"}}`)),
+	} {
+		if got != "" {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	if c.KindOf("EMS1").ChildChannel("wallbox").Profile != "sub" || c.KindOf("EMS1").ChildChannel("measurements") != nil {
+		t.Fatal("only the wallbox channel has children")
+	}
+}
+
+func TestChildProfilesMustBeChildren(t *testing.T) {
+	c, err := ParseConfig([]byte(strings.Replace(profileRules, "devices:", "profiles: [x]\ndevices:", 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{`{profile: charger}`, `{profile: controller, channels: {wallbox: {child: {id_field: s, profile: charger}}}}`} {
+		if err := c.AddProfile([]byte(p)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := c.checkKinds(); err == nil || !strings.Contains(err.Error(), "role child") {
+		t.Fatalf("charger is not a child kind: %v", err)
+	}
+	if err := c.AddProfile([]byte(`{profile: z, channels: {wallbox: {child: {profile: charger}}}}`)); err == nil {
+		t.Fatal("a child needs id_field")
+	}
+}

@@ -348,6 +348,7 @@ func main() {
 			Payload:     payloadCopy,
 			MessageType: msgType,
 			Alias:       aliasOf,
+			Child:       rules.ChildOf(key.Device, msgType, body),
 		})
 		hl.saw(src.HopName(), delay, err == nil)
 	}

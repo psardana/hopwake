@@ -1,6 +1,7 @@
 package journey
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -46,6 +47,16 @@ type Channel struct {
 	// Optional channels are expected only from devices that have sent on
 	// them before: not every energy controller has a wallbox.
 	Optional bool `yaml:"optional"`
+	// Child, on a gateway's channel, says the readings are about devices
+	// behind the gateway, each named in the payload. Each child is then
+	// judged on its own, at this channel's cadence.
+	Child *ChildSpec `yaml:"child"`
+}
+
+// ChildSpec says where a reading names the child it is about.
+type ChildSpec struct {
+	IDField string `yaml:"id_field"` // dotted path in the payload, e.g. status.serial
+	Profile string `yaml:"profile"`  // the child's kind; a profile with role child
 }
 
 // DeviceKind assigns a profile to the devices whose IDs match a pattern
@@ -100,6 +111,9 @@ func ParseProfile(b []byte) (Profile, error) {
 		}
 		if ch.Every > 0 && ch.OnChange {
 			return p, fmt.Errorf("channel %s: either every or on_change, not both", name)
+		}
+		if ch.Child != nil && ch.Child.IDField == "" {
+			return p, fmt.Errorf("channel %s: child needs id_field", name)
 		}
 	}
 	return p, nil
@@ -190,6 +204,20 @@ func inherit(parent, child Profile) Profile {
 }
 
 func (c *Config) checkKinds() error {
+	for _, p := range c.profiles {
+		for name, ch := range p.Channels {
+			if ch.Child == nil || ch.Child.Profile == "" {
+				continue
+			}
+			k, ok := c.profiles[ch.Child.Profile]
+			if !ok {
+				return fmt.Errorf("%s: channel %s: child profile %q is not defined", p.Name, name, ch.Child.Profile)
+			}
+			if k.Role != "child" {
+				return fmt.Errorf("%s: channel %s: child profile %s must have role child", p.Name, name, k.Name)
+			}
+		}
+	}
 	for i, k := range c.Devices {
 		if _, err := path.Match(k.Match, ""); err != nil || k.Match == "" {
 			return fmt.Errorf("devices %d: match %q is not a valid pattern", i+1, k.Match)
@@ -234,4 +262,48 @@ func (c *Config) ChannelNames(p *Profile) []string {
 		}
 	}
 	return out
+}
+
+// ChildOf returns the child a reading is about, when the device's kind says
+// readings of this type are about devices behind it; "" otherwise. The
+// payload is JSON (Protobuf payloads are decoded first).
+func (c *Config) ChildOf(device, msgType string, payload []byte) string {
+	if msgType == "" || len(payload) == 0 {
+		return ""
+	}
+	kind := c.KindOf(device)
+	if len(kind.Channels) == 0 {
+		return ""
+	}
+	var body any
+	for _, r := range c.RoutesFor(msgType) {
+		ch, ok := kind.Channels[r.Name]
+		if !ok || ch.Child == nil {
+			continue
+		}
+		if body == nil {
+			dec := json.NewDecoder(strings.NewReader(string(payload)))
+			dec.UseNumber()
+			if dec.Decode(&body) != nil {
+				return ""
+			}
+		}
+		v, _ := Lookup(body, ch.Child.IDField)
+		switch x := v.(type) {
+		case string:
+			return x
+		case json.Number:
+			return x.String()
+		}
+	}
+	return ""
+}
+
+// ChildChannel returns the child spec of a kind's channel, if readings on it
+// are about devices behind the gateway.
+func (p *Profile) ChildChannel(route string) *ChildSpec {
+	if ch, ok := p.Channels[route]; ok {
+		return ch.Child
+	}
+	return nil
 }

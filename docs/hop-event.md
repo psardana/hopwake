@@ -70,6 +70,7 @@ Hop events are sent as OpenTelemetry spans, so any OTLP pipeline can carry them.
 | `hopwake.reason` | why a reading was rejected or failed, on `drop` and `error` events |
 | `hopwake.message.type` | the message's type, for typed sources and hooks |
 | `hopwake.device.alias` | `kind:value`, another ID the device is known by from this hop on, such as `systemId:100046` |
+| `hopwake.device.child` | The device behind this gateway the reading is about, when the gateway's profile says the channel carries children (see "Devices behind a gateway" in `rules.md`) |
 | `messaging.system`, `messaging.destination.name` | where the reading was seen, per the OpenTelemetry messaging conventions |
 
 ## Journey ID

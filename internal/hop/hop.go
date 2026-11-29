@@ -36,6 +36,7 @@ const (
 	AttrPayload     = "hopwake.payload"
 	AttrMessageType = "hopwake.message.type"
 	AttrAlias       = "hopwake.device.alias"
+	AttrChild       = "hopwake.device.child"
 
 	// SchemaVersion hop/v1 adds the shape attributes to hop/v0.
 	SchemaVersion = "hop/v1"
@@ -85,6 +86,7 @@ type Event struct {
 	Payload     string // the redacted payload, for watched devices only
 	MessageType string // the message's type, for sources that name one
 	Alias       string // another name of the device at this hop, "kind:value", e.g. "systemId:100042"
+	Child       string // the device behind this gateway the reading is about, if any
 }
 
 // Validate reports what is wrong with an event, if anything.
@@ -148,6 +150,9 @@ func (r *Recorder) Record(ctx context.Context, e Event) error {
 	}
 	if e.MessageType != "" {
 		span.SetAttributes(attribute.String(AttrMessageType, e.MessageType))
+	}
+	if e.Child != "" {
+		span.SetAttributes(attribute.String(AttrChild, e.Child))
 	}
 	if e.Alias != "" {
 		span.SetAttributes(attribute.String(AttrAlias, e.Alias))
