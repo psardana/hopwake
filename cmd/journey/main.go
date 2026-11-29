@@ -550,7 +550,14 @@ func (s *server) device(w http.ResponseWriter, r *http.Request) {
 		Hops     []string        `json:"hops"`
 		Readings int             `json:"readings"`
 		Seen     map[string]int  `json:"seen_types,omitempty"` // readings per message type
+		Expected bool            `json:"expected,omitempty"`   // the device's kind expects readings here
 		Verdict  verdict.Verdict `json:"verdict"`
+	}
+	kind := s.rules.KindOf(device)
+	ever, err := s.everByType(ctx, device)
+	if err != nil {
+		httpError(w, err)
+		return
 	}
 	var views []routeView
 	subsets := map[string][]verdict.Journey{}
@@ -572,7 +579,21 @@ func (s *server) device(w http.ResponseWriter, r *http.Request) {
 				seen[j.Type]++
 			}
 		}
-		views = append(views, routeView{Name: rt.Name, Types: rt.Types, Hops: rt.Hops(), Readings: len(sub), Seen: seen, Verdict: s.judge(device, rt, sub, now, lastSeen, blind)})
+		view := routeView{Name: rt.Name, Types: rt.Types, Hops: rt.Hops(), Readings: len(sub), Seen: seen, Verdict: s.judge(device, rt, sub, now, lastSeen, blind)}
+		if want, ok := kind.Channels[rt.Name]; ok {
+			lastEver := s.lastOnRoute(ever[device], rt)
+			view.Expected = !want.Optional || !lastEver.IsZero()
+			if view.Expected && len(sub) == 0 {
+				// Nothing on this channel in the window: silent since its last
+				// reading, or it never sent one.
+				view.Verdict = verdict.Verdict{State: verdict.Silent, Sentence: "No readings on this channel, ever."}
+				if !lastEver.IsZero() {
+					view.Verdict.Since = &lastEver
+					view.Verdict.Sentence = "No readings on this channel since its last one."
+				}
+			}
+		}
+		views = append(views, view)
 	}
 	sel := -1
 	if q := r.URL.Query().Get("route"); q != "" {
@@ -584,7 +605,7 @@ func (s *server) device(w http.ResponseWriter, r *http.Request) {
 	}
 	if sel < 0 {
 		for i, v := range views {
-			if v.Readings > 0 && v.Verdict.State != verdict.OK && sel < 0 {
+			if (v.Readings > 0 || v.Expected) && v.Verdict.State != verdict.OK && sel < 0 {
 				sel = i
 			}
 		}
@@ -598,7 +619,7 @@ func (s *server) device(w http.ResponseWriter, r *http.Request) {
 	}
 	shown := []routeView{}
 	for _, v := range views {
-		if v.Readings > 0 || len(views) == 1 {
+		if v.Readings > 0 || v.Expected || len(views) == 1 {
 			shown = append(shown, v)
 		}
 	}
@@ -649,6 +670,7 @@ func (s *server) device(w http.ResponseWriter, r *http.Request) {
 		"window":     window.String(),
 		"route":      rt.Hops(),
 		"route_name": rt.Name,
+		"kind":       kind.Name,
 		"routes":     shown,
 		"optional":   rt.Optional(),
 		"via":        viaOf(rt),
@@ -776,6 +798,7 @@ type fleetDevice struct {
 	WrongValues  int                  `json:"wrong_values,omitempty"` // watched readings that broke a confirmed mapping
 	Watched      bool                 `json:"watched,omitempty"`
 	Channels     []channelState       `json:"channels,omitempty"` // one per route the device's readings follow
+	Kind         string               `json:"kind,omitempty"`     // the device's profile, unless base
 }
 
 // channelState is a device's verdict on one route: its channel. A device
@@ -923,13 +946,24 @@ func (s *server) fleet(w http.ResponseWriter, r *http.Request) {
 			wrong[wd.Device] += f.Broken
 		}
 	}
+	// When each device last sent each type, over the whole retention: an
+	// expected channel with nothing in the window is silent since then.
+	ever, err := s.everByType(r.Context(), "")
+	if err != nil {
+		httpError(w, err)
+		return
+	}
 	routes := s.rules.AllRoutes()
 	for device, all := range last {
 		// Judge each route on the readings whose types follow it, and show
-		// the worst.
+		// the worst. The device's kind says which routes it is expected on
+		// and how often.
+		kind := s.rules.KindOf(device)
 		best := fleetDevice{Device: device, State: verdict.Unknown}
 		var channels []channelState
 		for _, rt := range routes {
+			want, expectedHere := kind.Channels[rt.Name]
+			silentAfter := want.Silence(kind.SilentAfter)
 			seen := map[string]time.Time{}
 			for msgType, hops := range typed[device] {
 				follows := false
@@ -948,9 +982,19 @@ func (s *server) fleet(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			if len(seen) == 0 {
+				// Expected here and quiet the whole window: silent on this
+				// channel, unless it is optional and the device never used it.
+				lastEver := s.lastOnRoute(ever[device], rt)
+				if !expectedHere || (want.Optional && lastEver.IsZero()) {
+					continue
+				}
+				channels = append(channels, channelState{Route: rt.Name, State: verdict.Silent, Last: lastEver})
+				if best.State == verdict.Unknown || order[verdict.Silent] < order[best.State] {
+					best = fleetDevice{Device: device, State: verdict.Silent, Route: rt.Name}
+				}
 				continue
 			}
-			fd := s.quick(device, rt, seen, now, blind)
+			fd := s.quick(device, rt, seen, now, blind, silentAfter)
 			ch := channelState{Route: rt.Name, State: fd.State, StoppedAfter: fd.StoppedAfter, StoppedAt: fd.StoppedAt, Rejected: fd.Rejected}
 			for _, at := range seen {
 				if at.After(ch.Last) {
@@ -964,6 +1008,9 @@ func (s *server) fleet(w http.ResponseWriter, r *http.Request) {
 		}
 		best.LastSeen, best.Expected, best.ShapeChanged, best.Invalid = all, expected[device], changed[device], invalid[device]
 		best.WrongValues, best.Watched, best.Channels = wrong[device], watchedNow[device], channels
+		if kind.Name != journey.Base.Name {
+			best.Kind = kind.Name
+		}
 		out = append(out, best)
 	}
 
@@ -994,6 +1041,9 @@ func (s *server) fleet(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, d := range missing {
 			fd := fleetDevice{Device: d, State: verdict.Unknown, LastSeen: map[string]time.Time{}, Expected: true}
+			if k := s.rules.KindOf(d); k.Name != journey.Base.Name {
+				fd.Kind = k.Name
+			}
 			if at, ok := ever[d]; ok {
 				fd.State, fd.LastEver = verdict.Silent, &at
 			}
@@ -1015,7 +1065,7 @@ func (s *server) fleet(w http.ResponseWriter, r *http.Request) {
 	for _, rt := range s.rules.AllRoutes() {
 		rs = append(rs, routeHops{Name: rt.Name, Types: rt.Types, Hops: rt.Hops()})
 	}
-	writeJSON(w, map[string]any{"tenant": s.rules.Tenant, "route": s.rules.Hops(), "routes": rs, "optional": s.optional(), "via": s.via(), "tap": blindList(blind), "window": window.String(), "retention_hours": int(s.maxWindow.Hours()), "expected": len(s.expected), "devices": out})
+	writeJSON(w, map[string]any{"tenant": s.rules.Tenant, "route": s.rules.Hops(), "routes": rs, "optional": s.optional(), "via": s.via(), "tap": blindList(blind), "window": window.String(), "retention_hours": int(s.maxWindow.Hours()), "expected": len(s.expected), "kinds": s.kinds(), "devices": out})
 }
 
 func (s *server) journey(w http.ResponseWriter, r *http.Request) {
@@ -1189,9 +1239,9 @@ func blindList(m map[string]*verdict.Blind) []*verdict.Blind {
 }
 
 // quick judges one route of one device from its last sightings.
-func (s *server) quick(device string, rt journey.TypedRoute, seen map[string]time.Time, now time.Time, blind map[string]*verdict.Blind) fleetDevice {
+func (s *server) quick(device string, rt journey.TypedRoute, seen map[string]time.Time, now time.Time, blind map[string]*verdict.Blind, silentAfter time.Duration) fleetDevice {
 	hops := rt.JudgedHops(func(h string) bool { _, ok := seen[h]; return ok })
-	state, after := verdict.Quick(hops, seen, now, s.grace, s.grace+45*time.Second)
+	state, after := verdict.Quick(hops, seen, now, s.grace, silentAfter)
 	// A stop just before a hop the tap was not watching, or silence while it
 	// was not watching the first hop, may be the tap's own doing.
 	depends, next := hops[0], ""
@@ -1292,4 +1342,67 @@ func env(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// everByType returns, per device and message type, the last time any hop saw
+// it over the whole retention; device "" means every device.
+func (s *server) everByType(ctx context.Context, device string) (map[string]map[string]time.Time, error) {
+	q := `SELECT device, message_type, max(last) FROM hop_last_seen WHERE tenant = ? GROUP BY device, message_type`
+	args := []any{s.rules.Tenant}
+	if device != "" {
+		q = `SELECT device, message_type, max(last) FROM hop_last_seen WHERE tenant = ? AND device = ? GROUP BY device, message_type`
+		args = append(args, device)
+	}
+	rows, err := s.db.Query(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]map[string]time.Time{}
+	for rows.Next() {
+		var d, t string
+		var at time.Time
+		if err := rows.Scan(&d, &t, &at); err != nil {
+			return nil, err
+		}
+		if out[d] == nil {
+			out[d] = map[string]time.Time{}
+		}
+		out[d][t] = at
+	}
+	return out, rows.Err()
+}
+
+// lastOnRoute is the latest of the times whose message types follow rt.
+func (s *server) lastOnRoute(byType map[string]time.Time, rt journey.TypedRoute) time.Time {
+	var last time.Time
+	for t, at := range byType {
+		for _, r := range s.rules.RoutesFor(t) {
+			if r.Name == rt.Name && at.After(last) {
+				last = at
+			}
+		}
+	}
+	return last
+}
+
+// kindView is a device kind as the portal shows it.
+type kindView struct {
+	Name     string   `json:"name"`
+	Role     string   `json:"role"`
+	Channels []string `json:"channels,omitempty"`
+	Optional []string `json:"optional,omitempty"`
+}
+
+func (s *server) kinds() []kindView {
+	var out []kindView
+	for _, p := range s.rules.Profiles() {
+		k := kindView{Name: p.Name, Role: p.Role, Channels: s.rules.ChannelNames(p)}
+		for _, c := range k.Channels {
+			if p.Channels[c].Optional {
+				k.Optional = append(k.Optional, c)
+			}
+		}
+		out = append(out, k)
+	}
+	return out
 }
