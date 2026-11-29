@@ -57,7 +57,13 @@ type Config struct {
 	// sends the payload of a watched device anywhere.
 	Redact []string `yaml:"redact"`
 
-	Dir string `yaml:"-"` // the rules file's directory; schema paths are relative to it
+	// ProfileFiles are device-kind profiles (see Profile), relative to the
+	// rules file. Devices assigns them to devices by ID pattern.
+	ProfileFiles []string     `yaml:"profiles"`
+	Devices      []DeviceKind `yaml:"devices"`
+
+	Dir      string              `yaml:"-"` // the rules file's directory; schema paths are relative to it
+	profiles map[string]*Profile // by name, base included
 }
 
 // SpanRule says which spans from an instrumented service stand for a hop.
@@ -393,6 +399,9 @@ func LoadConfig(path string) (*Config, error) {
 		return nil, err
 	}
 	c.Dir = filepath.Dir(path)
+	if err := c.loadProfiles(); err != nil {
+		return nil, fmt.Errorf("journey rules: %w", err)
+	}
 	return c, nil
 }
 
@@ -406,6 +415,13 @@ func ParseConfig(b []byte) (*Config, error) {
 	}
 	if err := c.check(); err != nil {
 		return nil, fmt.Errorf("journey rules: %w", err)
+	}
+	c.profiles = map[string]*Profile{Base.Name: &Base}
+	if len(c.ProfileFiles) == 0 {
+		// With no profile files, every device kind must be base.
+		if err := c.checkKinds(); err != nil {
+			return nil, fmt.Errorf("journey rules: %w", err)
+		}
 	}
 	return &c, nil
 }
