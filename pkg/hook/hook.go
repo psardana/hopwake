@@ -199,5 +199,27 @@ func (h *Hook) markTime(ctx context.Context, op hop.Op, device, aliasOf, message
 	})
 }
 
+// Window is one aggregated output a job made, and what it was built from.
+type Window struct {
+	Op         string    // sum, delta, avg, median, ...
+	Key        string    // what the output is grouped by, e.g. a system and a day
+	Start, End time.Time // the window
+	InputHop   string    // the hop its inputs were read at, e.g. "hook:tsdb.stored"
+	Inputs     int       // how many readings went in
+	// Devices are the devices whose readings went in, by ID or as an alias
+	// ("systemId:100046") when the job knows them by another name.
+	Devices []string
+	Output  string // the output, short (cut at 2 KB)
+}
+
+// MarkWindow says the job produced one aggregated output. Mark a window
+// again when late readings change it: the newest mark counts.
+func (h *Hook) MarkWindow(ctx context.Context, w Window) error {
+	return h.rec.RecordWindow(ctx, hop.Window{
+		Tenant: h.cfg.Tenant, Hop: h.cfg.Hop, Op: w.Op, Key: w.Key, Start: w.Start, End: w.End,
+		InputHop: w.InputHop, Inputs: w.Inputs, Devices: w.Devices, DeviceCount: len(w.Devices), Output: w.Output,
+	})
+}
+
 // Close sends what is queued and stops the hook.
 func (h *Hook) Close(ctx context.Context) error { return h.tp.Shutdown(ctx) }

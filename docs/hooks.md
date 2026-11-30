@@ -53,6 +53,23 @@ hook.close()
   it) and sends nothing. The service carries on; the mark is simply missing.
 - `close` sends what is queued.
 
+### Aggregated outputs
+
+A job that aggregates readings (hourly or daily totals, medians per site) marks each output it makes with what went in. In Go, so far:
+
+```go
+hk.MarkWindow(ctx, hook.Window{
+    Op: "delta", Key: "100046", Start: day, End: day.AddDate(0, 0, 1),
+    InputHop: "hook:tsdb.stored", Inputs: 276, Devices: []string{"systemId:100046"},
+    Output: `{"houseConsumptionKwh": 4.2}`,
+})
+```
+
+- `Devices` may name devices by an alias the job knows them by; Hopwake resolves it.
+- Mark a window again when late readings change it; the newest mark counts, and Hopwake shows that it was made again.
+- For a window with one device, Hopwake compares `Inputs` with what the device should have sent, from its kind's cadence on the channel through `InputHop` (see "Device kinds" in `rules.md`), and flags outputs built from too few readings.
+- `reference/slicer` is a job that does this: daily counter totals per key from a table of stored readings.
+
 ### Configuration
 
 | Setting | Environment | Default |
