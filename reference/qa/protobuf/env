@@ -1,0 +1,6 @@
+# Read by scripts/qa-tap.sh --protobuf: what differs per folder.
+QA_FILTER=fleet/+/up
+QA_DEVICE_LEVEL=1
+QA_DEVICE_HEADER=DeviceId
+QA_TOPICS=telemetry.readings
+QA_PROTOS_DIR=.

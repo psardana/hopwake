@@ -1,0 +1,12 @@
+// A generic telemetry reading, for the Protobuf mode of the tap rig.
+syntax = "proto3";
+package fleet.telemetry;
+
+message Reading {
+  string measurement_time = 1;
+  double temperature_k = 2;
+  double pressure_pa = 3;
+  double energy_wh = 4;
+  double power_w = 5;
+  int32 state = 6;
+}

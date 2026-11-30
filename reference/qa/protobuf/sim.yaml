@@ -1,0 +1,18 @@
+# Devices for the Protobuf mode of the tap rig. scripts/qa-tap.sh --protobuf
+# sets count and every per load step.
+broker: tcp://mosquitto:1883
+topic: fleet/{device}/up
+qos: 0
+properties:
+  type: MessageType
+  device: DeviceId
+devices:
+  count: 1000
+  first: 1
+  format: dev-%06d
+messages:
+  - type: fleet.telemetry.Reading
+    every: 1s
+    template: |
+      {"measurement_time": "{{now}}", "temperature_k": {{rand 280 320}}, "pressure_pa": {{rand 99000 103000}},
+       "energy_wh": {{counter "e" 0.5 2}}, "power_w": {{rand 0 5000}}, "state": 4}

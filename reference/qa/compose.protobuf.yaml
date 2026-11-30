@@ -1,0 +1,24 @@
+# Protobuf mode of the read-only tap rig: devices publish Protobuf over
+# MQTT 5 with the message type and device as user properties, and a bridge
+# forwards the bytes to Kafka by message type. One folder ($QA_DIR) holds the
+# simulator config, the .proto files' location, the bridge mapping, the
+# broker ACL and the tap's rules; scripts/qa-tap.sh --protobuf DIR sets it.
+services:
+  devices:
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: protosim}}
+    command: ["-config", "/etc/sim/sim.yaml", "-protos", "/protos"]
+    environment:
+      SIM_BROKER: tcp://mosquitto:1883
+    volumes:
+      - ${QA_SIM}:/etc/sim/sim.yaml:ro
+      - ${QA_PROTOS}:/protos:ro
+
+  bridge:
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: typebridge}}
+    command: ["-filter", "${QA_FILTER}", "-device-level", "${QA_DEVICE_LEVEL:-1}", "-type-property", "MessageType", "-type-header", "MessageType",
+              "-device-header", "${QA_DEVICE_HEADER:-DeviceId}", "-mapping", "/etc/bridge/mapping.yaml", "-mapping-key", "bridge.consumer-mapping"]
+    environment:
+      BRIDGE_MQTT: tcp://mosquitto:1883
+      BRIDGE_KAFKA: kafka:29092
+    volumes:
+      - ${QA_DIR}/bridge-mapping.yaml:/etc/bridge/mapping.yaml:ro

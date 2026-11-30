@@ -2,6 +2,9 @@
 # show the tap needs no more than read rights, and how much it can read.
 #
 #   scripts/qa-tap.sh            builds, starts, checks the rights, runs the load steps
+#   scripts/qa-tap.sh --protobuf reference/qa/protobuf
+#                                the same with Protobuf devices and a bridge
+#                                that routes by message type (compose.protobuf.yaml)
 #
 # MQTT: devices and the bridge use the inside listener; the tap comes in over
 # TLS with a password, as hopwake-tap, which may only read plant/#.
@@ -43,7 +46,7 @@ services:
         exec mosquitto -c /mosquitto/config/mosquitto.conf
     volumes:
       - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
-      - ./acl:/mosquitto/config/acl:ro
+      - ${QA_ACL:-./acl}:/mosquitto/config/acl:ro
       - certs:/certs:ro
     depends_on:
       certs:
@@ -87,13 +90,17 @@ services:
   kafka-setup:
     image: apache/kafka:4.0.0
     entrypoint: ["/bin/sh", "-c"]
+    environment:
+      QA_TOPICS: ${QA_TOPICS:-telemetry.raw}   # the topics the tap may read
     command:
       - |
         set -e
         B="--bootstrap-server kafka:29092"
-        /opt/kafka/bin/kafka-topics.sh $$B --create --if-not-exists --topic telemetry.raw --partitions 6 --replication-factor 1
         /opt/kafka/bin/kafka-configs.sh $$B --alter --add-config 'SCRAM-SHA-512=[iterations=4096,password=qa-tap-password]' --entity-type users --entity-name hopwake-tap
-        /opt/kafka/bin/kafka-acls.sh $$B --add --allow-principal User:hopwake-tap --operation Read --operation Describe --topic telemetry.raw
+        for t in $$QA_TOPICS; do
+          /opt/kafka/bin/kafka-topics.sh $$B --create --if-not-exists --topic "$$t" --partitions 6 --replication-factor 1
+          /opt/kafka/bin/kafka-acls.sh $$B --add --allow-principal User:hopwake-tap --operation Read --operation Describe --topic "$$t"
+        done
         # Only for taps that split partitions in a group (TAP_GROUP=hopwake-tap):
         /opt/kafka/bin/kafka-acls.sh $$B --add --allow-principal User:hopwake-tap --operation Read --group hopwake-tap
     depends_on:
@@ -145,7 +152,8 @@ services:
       TAP_SAMPLE: ${TAP_SAMPLE:-1}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://sink:4318
     volumes:
-      - ./rules.yaml:/etc/hopwake/rules.yaml:ro
+      - ${QA_RULES:-./rules.yaml}:/etc/hopwake/rules.yaml:ro
+      - ${QA_PROTOS:-../schemas}:/etc/hopwake/protos:ro
       - certs:/certs:ro
     depends_on:
       mosquitto:
@@ -174,7 +182,8 @@ services:
       TAP_SAMPLE: ${TAP_SAMPLE:-1}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://sink:4318
     volumes:
-      - ./rules.yaml:/etc/hopwake/rules.yaml:ro
+      - ${QA_RULES:-./rules.yaml}:/etc/hopwake/rules.yaml:ro
+      - ${QA_PROTOS:-../schemas}:/etc/hopwake/protos:ro
       - certs:/certs:ro
     depends_on:
       mosquitto:

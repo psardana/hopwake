@@ -1,0 +1,26 @@
+# Rules for the Protobuf mode of the tap rig: readings known by device,
+# message type and their own time, as on pipelines without sequence numbers.
+tenant: rig
+time_precision: 1s
+sources:
+  - name: devices
+    kind: mqtt
+    match: fleet/+/up
+    device_from_topic: fleet/{device}/up
+    format: protobuf
+    proto: {path: protos, type_from: MessageType}
+    time_field: measurement_time
+  - name: readings in Kafka
+    kind: kafka
+    match: telemetry.readings
+    device_header: DeviceId
+    format: protobuf
+    proto: {path: protos, type_from: MessageType}
+    time_field: measurement_time
+routes:
+  - name: readings
+    types: [fleet.telemetry]
+    steps:
+      - hop: mqtt:fleet/+/up
+      - hop: kafka:telemetry.readings
+        via: bridge
