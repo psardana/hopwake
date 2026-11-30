@@ -92,6 +92,21 @@ No header was needed and nothing in the pipeline changed: the tap derives each r
 
 How to describe a pipeline to Hopwake: [docs/rules.md](docs/rules.md).
 
+## Checks
+
+One command runs every check, locally, before changes land:
+
+```bash
+scripts/ci.sh            # Go format, modules, vet, tests (also with -race), builds,
+                         # the page's script, shell syntax, Compose files, blocked
+                         # words, and every hook in every language
+scripts/ci.sh --quick    # the same with only the Go hook, about a minute
+scripts/ci.sh --images   # also builds the Docker images
+scripts/ci.sh --install-hook   # run --quick before every push from this clone
+```
+
+Each check writes its output to `bin/ci/`; the summary names the failed ones and their logs. Words that must not appear in files or commit messages are read, one per line, from `.git/info/blocked-words` when it exists. The hooks in other languages need their toolchains: Java 17+ with Maven, Python 3, .NET 10, Rust, Node 22+ and a C compiler.
+
 ## Licence
 
 Apache License 2.0. See [LICENSE](LICENSE).
