@@ -85,6 +85,17 @@ type fault struct {
 	Template string        `yaml:"template"` // send this instead
 	Drop     bool          `yaml:"drop"`     // stop sending this message
 	Lose     bool          `yaml:"lose"`     // the device sends it, but it never reaches the broker
+	Offline  bool          `yaml:"offline"`  // the device loses its connection: nothing it publishes arrives, marks included; message is ignored
+}
+
+// offline reports whether a device has lost its connection by now.
+func offline(cfg *config, id string, start time.Time) bool {
+	for _, f := range cfg.Faults {
+		if f.Offline && has(f.Devices, id) && time.Since(start) >= f.After {
+			return true
+		}
+	}
+	return false
 }
 
 func main() {
@@ -158,7 +169,7 @@ func main() {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				publishMarks(ctx, cm, mk, id, q)
+				publishMarks(ctx, cm, mk, id, q, func() bool { return offline(&cfg, id, start) })
 			}()
 		}
 		for _, m := range cfg.Messages {
@@ -200,7 +211,7 @@ type deviceState struct {
 
 // publishMarks publishes a device's marks on its mark topic, at QoS 1; marks
 // stay in the device's queue until a publish succeeds.
-func publishMarks(ctx context.Context, cm *autopaho.ConnectionManager, mk *marks, id string, q *cmark.Queue) {
+func publishMarks(ctx context.Context, cm *autopaho.ConnectionManager, mk *marks, id string, q *cmark.Queue, isOffline func() bool) {
 	topic := strings.ReplaceAll(mk.Topic, "{device}", id)
 	every := mk.Every
 	if every <= 0 {
@@ -213,6 +224,9 @@ func publishMarks(ctx context.Context, cm *autopaho.ConnectionManager, mk *marks
 		case <-ctx.Done():
 			return
 		case <-tick.C:
+		}
+		if isOffline() {
+			continue // no link: the marks wait in the queue
 		}
 		for {
 			msg, n := q.Encode(2048)
@@ -252,7 +266,7 @@ func run(ctx context.Context, cm *autopaho.ConnectionManager, dec *protodec.Deco
 				drop = drop || f.Drop
 			}
 		}
-		lose := false
+		lose := offline(cfg, d.id, start)
 		for _, f := range cfg.Faults {
 			if f.Lose && f.Message == m.Type && has(f.Devices, d.id) && time.Since(start) >= f.After {
 				lose = true
