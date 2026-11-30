@@ -398,13 +398,14 @@ function renderFleet() {
   };
   // Many devices stopping at the same place on one channel is one problem,
   // not many: fold them into a row that opens.
+  const label = x => x.d.behind_silent ? 'Silent because its gateway is silent' : stopWords(x.c);
   const groups = new Map();
-  for (const x of rows) { const k = `${x.c.route}|${stopWords(x.c)}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(x); }
+  for (const x of rows) { const k = `${x.c.route}|${label(x)}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(x); }
   const one = ({ d, c }) => `<a class="prob" href="#/device/${encodeURIComponent(d.device)}${c.route ? `?r=${encodeURIComponent(c.route)}` : ''}">
       <span class="dot bad" aria-hidden="true"></span>
       <span class="dev">${esc(d.device)}</span>
-      <span class="what"><span class="where">${esc(stopWords(c))}</span>
-        <span class="why">${multi && c.route ? `<span class="tag">${esc(title(c.route))}</span>` : ''}${c.last ? `last seen ${esc(ago(c.last))}` : ''}${d.shape_changed ? '<span class="chip shape">shape changed</span>' : ''}${d.invalid ? '<span class="chip bad">breaks schema</span>' : ''}${d.wrong_values ? '<span class="chip bad">wrong values</span>' : ''}</span></span>
+      <span class="what"><span class="where">${esc(label({ d, c }))}</span>
+        <span class="why">${multi && c.route ? `<span class="tag">${esc(title(c.route))}</span>` : ''}${d.parent ? `<span class="tag">behind ${esc(d.parent)}</span>` : ''}${c.last ? `last seen ${esc(ago(c.last))}` : ''}${d.shape_changed ? '<span class="chip shape">shape changed</span>' : ''}${d.invalid ? '<span class="chip bad">breaks schema</span>' : ''}${d.wrong_values ? '<span class="chip bad">wrong values</span>' : ''}</span></span>
       <span class="segs" aria-hidden="true">${segs(c)}</span>
       <span class="since">${c.last ? hm(c.last) : ''}</span>
       ${icon('next', 16, 'color:var(--faint)')}
@@ -417,7 +418,7 @@ function renderFleet() {
     return `<button type="button" class="prob group" data-g="${esc(k)}" aria-expanded="${open}" style="width:100%;border:0;border-bottom:1px solid var(--line2);background:${open ? 'var(--line2)' : 'transparent'};text-align:left;font:inherit;color:inherit">
       <span class="dot bad" aria-hidden="true"></span>
       <span class="dev" style="font-family:Inter,sans-serif;font-weight:600">${xs.length} devices</span>
-      <span class="what"><span class="where">${esc(stopWords(c))}</span>
+      <span class="what"><span class="where">${esc(label(xs[0]))}</span>
         <span class="why">${multi && c.route ? `<span class="tag">${esc(title(c.route))}</span>` : ''}${esc(names)}${xs.length > 3 ? ` and ${xs.length - 3} more` : ''}</span></span>
       <span class="segs" aria-hidden="true">${segs(c)}</span>
       <span class="since">${first ? hm(first) : ''}</span>
@@ -510,13 +511,14 @@ async function renderDevice(device, wantRoute) {
   // Schema breaks at route hops; errors from traced services are not schema breaks.
   const broken = (d.hops || []).filter(x => x.invalid > 0 && route.includes(x.hop)).sort((a, b) => route.indexOf(a.hop) - route.indexOf(b.hop))[0];
   const schemaText = broken ? ` ${broken.invalid} readings broke the declared schema at ${hopShort(broken.hop)}: ${broken.invalid_reason}.` : '';
+  const fd = fleet.devices.find(x => x.device === d.device) || {};
   // The fleet judges silence per channel from the last sighting; say so when
   // the readings that did come were lost and then nothing more came.
-  const chNow = ((fleet.devices.find(x => x.device === d.device) || {}).channels || []).find(c => c.route === d.route_name);
+  const chNow = (fd.channels || []).find(c => c.route === d.route_name);
+  const behind = fd.behind_silent ? ` Its gateway ${d.parent} is silent too, so look at the gateway first.` : '';
   const quietSince = chNow && chNow.state === 'silent' && v.state !== 'silent' && chNow.last ? ` Since ${time(chNow.last)} nothing at all has arrived on this channel.` : '';
-  const fullSentence = (cause ? `${sentence} ${together ? 'At the same moment its' : 'Its'} payload changed at ${hopShort(cause.hop)}${together ? '' : ` at ${time(cause.current.first)}`}: ${changeText(cause.change)}.` : sentence) + schemaText + quietSince;
+  const fullSentence = (cause ? `${sentence} ${together ? 'At the same moment its' : 'Its'} payload changed at ${hopShort(cause.hop)}${together ? '' : ` at ${time(cause.current.first)}`}: ${changeText(cause.change)}.` : sentence) + schemaText + quietSince + behind;
   const routes = d.routes || [];
-  const fd = fleet.devices.find(x => x.device === d.device) || {};
 
   const hopsHtml = route.map((h, i) => {
     const isStop = i === stopIdx, done = reached >= i || (optional.has(h) && !!stat[h] && reached >= i - 1);
@@ -563,10 +565,10 @@ async function renderDevice(device, wantRoute) {
     : 'No readings on this channel in this window.';
 
   $('view').innerHTML = `
-    <nav class="crumb" aria-label="Breadcrumb"><a href="#/">${icon('back', 16)}Fleet</a><span aria-hidden="true">/</span><span class="mono" style="color:var(--ink)">${esc(d.device)}</span></nav>
+    <nav class="crumb" aria-label="Breadcrumb"><a href="#/">${icon('back', 16)}Fleet</a><span aria-hidden="true">/</span>${d.parent ? `<a class="mono" href="#/device/${encodeURIComponent(d.parent)}${d.route_name ? `?r=${encodeURIComponent(d.route_name)}` : ''}">${esc(d.parent)}</a><span aria-hidden="true">/</span>` : ''}<span class="mono" style="color:var(--ink)">${esc(d.device)}</span></nav>
     <div class="cols" style="justify-content:space-between;gap:24px">
       <div style="flex:1 1 640px;min-width:0">
-        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:14px">${stateChip(v.state, v.stopped_after, fd.expected, v.stopped_at, v.rejected > 0)}<span class="quiet" style="font-size:12px">${d.kind && d.kind !== 'base' ? `${esc(kindName(d.kind))} · ` : ''}${routes.length > 1 ? `${esc(title(d.route_name))} channel · ` : ''}${route.length} hops${v.last_complete ? ` · last complete journey ${time(v.last_complete)}` : ''}</span></div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:14px">${stateChip(v.state, v.stopped_after, fd.expected, v.stopped_at, v.rejected > 0)}<span class="quiet" style="font-size:12px">${d.kind && d.kind !== 'base' ? `${esc(kindName(d.kind))}${d.parent ? ` behind ${esc(d.parent)}` : ''} · ` : d.parent ? `behind ${esc(d.parent)} · ` : ''}${routes.length > 1 ? `${esc(title(d.route_name))} channel · ` : ''}${route.length} hops${v.last_complete ? ` · last complete journey ${time(v.last_complete)}` : ''}</span></div>
         <h1>${esc(headline)}</h1>
         <p class="lede">${esc(fullSentence)}</p>
         ${(d.findings || []).map(f => `<p class="lede" style="margin-top:8px"><span class="chip bad" style="margin-right:6px">Wrong values</span>${esc(findingText(d.device, f))}</p>`).join('')}
@@ -583,6 +585,11 @@ async function renderDevice(device, wantRoute) {
     }).join('')}</div>
       ${(() => { const r = routes.find(x => x.name === d.route_name); const t = Object.entries((r && r.seen_types) || {}).sort((a, b) => b[1] - a[1]); return t.length ? `<div class="types"><span>Message types</span>${t.map(([k, n]) => `<span class="tag mono" title="${esc(k)}">${esc(typeShort(k))} · ${n}</span>`).join('')}</div>` : ''; })()}</div>` : ''}
     <section class="panel" aria-label="The route" style="border-radius:16px"><div class="route">${hopsHtml}</div></section>
+    ${(() => { const r = routes.find(x => x.name === d.route_name); const kids = (r && r.children) || []; if (!kids.length) return '';
+      const badKids = kids.filter(k => BAD.has(k.state));
+      return `<section class="card" aria-label="Devices behind this gateway"><h2>${icon('device')}${plural(kids.length, 'device', 'devices')} behind this gateway on this channel</h2>
+        <p class="quiet" style="margin:-4px 0 14px;font-size:13px">${badKids.length ? `${badKids.length} in trouble. Each is judged on its own.` : 'All of them healthy. Each is judged on its own.'}</p>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">${kids.map(k => `<a class="chip${BAD.has(k.state) ? ' bad' : k.state === 'ok' ? ' ok' : ''}" href="#/device/${encodeURIComponent(k.device)}?r=${encodeURIComponent(d.route_name)}" title="${esc(k.state)}"><span class="mono">${esc(k.device)}</span> · ${esc(k.state === 'ok' ? 'healthy' : k.behind_silent ? 'silent with its gateway' : stopWords((k.channels || [])[0] || k))}</a>`).join('')}</div></section>`; })()}
     <div class="cols">
       <section class="card" style="flex:1 1 420px;min-width:0"><h2>${icon('bulb')}Where to look first</h2><p style="margin:0;color:var(--soft);line-height:1.55">${esc(advice)}</p>
         ${(d.tap || []).length ? `<p class="quiet" style="margin:12px 0 0;font-size:13px">${esc(tapSummary(d.tap, route))}</p>` : bad ? `<p class="quiet" style="margin:12px 0 0;font-size:13px">The tap watched every hop the whole time, so this is not a gap in Hopwake's view.</p>` : ''}</section>
