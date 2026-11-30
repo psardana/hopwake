@@ -199,6 +199,29 @@ channels:                 # named after routes; their message types are the rout
 - **One level of `extends`.** A profile may extend one other profile, which must be listed before it and extend nothing itself. Channels merge, the child's winning.
 - A device no pattern matches is of the built-in `base` kind: it expects no channel in particular and is judged on whatever it is seen on, with one minute of silence allowed.
 
+### Devices behind a gateway
+
+Some devices report only through another one: a wallbox or battery behind an energy controller, sensors behind a Sparkplug edge node, lamps behind a smart-home hub. Whether a device is behind a gateway depends on the fleet, not on the kind of device: the same wallbox can be a child here and talk to its backend directly elsewhere. So the gateway's profile says it, per channel:
+
+```yaml
+# profiles/controller.yaml
+profile: controller
+role: gateway
+channels:
+  wallbox: {every: 10s, optional: true, child: {id_field: status.serial, profile: subdevice}}
+```
+
+```yaml
+# profiles/subdevice.yaml
+profile: subdevice
+role: child
+```
+
+- The tap reads the child's ID from each reading on that channel (`id_field`, a dotted path in the decoded payload) and tags the hop event with it (`hopwake.device.child`).
+- Each child is judged on its own on that channel, at the channel's cadence, and appears in the fleet as a device of its own with its gateway named. The gateway itself is no longer judged on that channel; its device page lists the devices behind it.
+- A child that is silent while its gateway is silent too says so: look at the gateway first.
+- With sampling (`TAP_SAMPLE` above 1), a child's readings are sampled with its gateway's; give child channels a `silent_after` that allows for it.
+
 In Docker Compose, the folder `HOPWAKE_PROFILES` names is mounted as `profiles/` next to the rules file, so list each file as `profiles/<name>.yaml`.
 
 ## Spans
