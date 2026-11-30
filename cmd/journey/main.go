@@ -46,7 +46,8 @@ var schema = []string{
 		schema_fp LowCardinality(String),
 		reason String,
 		message_type LowCardinality(String),
-		alias String
+		alias String,
+		child String
 	) ENGINE = MergeTree
 	PARTITION BY toDate(ts)
 	ORDER BY (tenant, device, ts)
@@ -57,6 +58,7 @@ var schema = []string{
 	`ALTER TABLE hop_events ADD COLUMN IF NOT EXISTS reason String`,
 	`ALTER TABLE hop_events ADD COLUMN IF NOT EXISTS message_type LowCardinality(String)`,
 	`ALTER TABLE hop_events ADD COLUMN IF NOT EXISTS alias String`,
+	`ALTER TABLE hop_events ADD COLUMN IF NOT EXISTS child String`,
 	// The view is replaced on every start so that it always matches this code.
 	`DROP VIEW IF EXISTS hop_events_mv`,
 	`CREATE MATERIALIZED VIEW hop_events_mv TO hop_events AS
@@ -73,7 +75,8 @@ var schema = []string{
 		SpanAttributes['hopwake.schema.fp'] AS schema_fp,
 		SpanAttributes['hopwake.reason'] AS reason,
 		SpanAttributes['hopwake.message.type'] AS message_type,
-		SpanAttributes['hopwake.device.alias'] AS alias
+		SpanAttributes['hopwake.device.alias'] AS alias,
+		SpanAttributes['hopwake.device.child'] AS child
 	FROM otel_traces
 	WHERE SpanAttributes['hopwake.schema'] IN ('hop/v0', 'hop/v1')`,
 	// One row per shape per hop and tap start: the fields arrive with the first
@@ -205,13 +208,17 @@ var schema = []string{
 		device String,
 		hop LowCardinality(String),
 		message_type LowCardinality(String),
+		child String,
 		last SimpleAggregateFunction(max, DateTime64(9)),
 		n SimpleAggregateFunction(sum, UInt64)
 	) ENGINE = AggregatingMergeTree
 	PARTITION BY day
-	ORDER BY (tenant, day, device, hop, message_type)
+	ORDER BY (tenant, day, device, hop, message_type, child)
 	TTL day + INTERVAL 30 DAY
 	SETTINGS ttl_only_drop_parts = 1`,
+	// Stores from before device kinds lack the child; a new column may join
+	// the end of the sorting key.
+	`ALTER TABLE hop_last_seen ADD COLUMN IF NOT EXISTS child String AFTER message_type, MODIFY ORDER BY (tenant, day, device, hop, message_type, child)`,
 	`DROP VIEW IF EXISTS hop_last_seen_mv`,
 	`CREATE MATERIALIZED VIEW hop_last_seen_mv TO hop_last_seen AS
 	SELECT
@@ -220,6 +227,7 @@ var schema = []string{
 		SpanAttributes['hopwake.device.id'] AS device,
 		SpanAttributes['hopwake.hop'] AS hop,
 		SpanAttributes['hopwake.message.type'] AS message_type,
+		SpanAttributes['hopwake.device.child'] AS child,
 		Timestamp AS last,
 		toUInt64(1) AS n
 	FROM otel_traces
@@ -430,12 +438,23 @@ func (s *server) device(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	from := now.Add(-window)
 
+	// A device behind a gateway has no hop events of its own: its readings
+	// are the gateway's, tagged with it. Read those.
+	parent := ""
+	if err := s.db.QueryRow(ctx, `SELECT device FROM hop_last_seen WHERE tenant = ? AND child = ? ORDER BY day DESC LIMIT 1`, tenant, device).Scan(&parent); err != nil {
+		parent = ""
+	}
+	evDevice, childCond, childArgs := device, "", []any{}
+	if parent != "" {
+		evDevice, childCond, childArgs = parent, " AND child = ?", []any{device}
+	}
+
 	rows, err := s.db.Query(ctx, `
 		SELECT journey_id, seq, hop, ts, op, reason, message_type
 		FROM hop_events
-		WHERE tenant = ? AND device = ? AND ts >= ?
+		WHERE tenant = ? AND device = ? AND ts >= ?`+childCond+`
 		ORDER BY ts DESC
-		LIMIT 20000`, tenant, device, from)
+		LIMIT 20000`, append([]any{tenant, evDevice, from}, childArgs...)...)
 	if err != nil {
 		httpError(w, err)
 		return
@@ -462,7 +481,7 @@ func (s *server) device(w http.ResponseWriter, r *http.Request) {
 	if len(js) == 0 {
 		var hopName string
 		var at time.Time
-		err := s.db.QueryRow(ctx, `SELECT argMax(hop, ts), max(ts) FROM hop_events WHERE tenant = ? AND device = ?`, tenant, device).Scan(&hopName, &at)
+		err := s.db.QueryRow(ctx, `SELECT argMax(hop, ts), max(ts) FROM hop_events WHERE tenant = ? AND device = ?`+childCond, append([]any{tenant, evDevice}, childArgs...)...).Scan(&hopName, &at)
 		if err == nil && hopName != "" {
 			lastSeen = &verdict.HopTime{Hop: hopName, At: at}
 		}
@@ -476,8 +495,8 @@ func (s *server) device(w http.ResponseWriter, r *http.Request) {
 	var typedStats []typedStat
 	srows, err := s.db.Query(ctx, `
 		SELECT hop, message_type, count(), max(ts), countIf(op = 'error'), argMaxIf(reason, ts, op = 'error') FROM hop_events
-		WHERE tenant = ? AND device = ? AND ts >= ?
-		GROUP BY hop, message_type`, tenant, device, from)
+		WHERE tenant = ? AND device = ? AND ts >= ?`+childCond+`
+		GROUP BY hop, message_type`, append([]any{tenant, evDevice, from}, childArgs...)...)
 	if err != nil {
 		httpError(w, err)
 		return
@@ -552,6 +571,7 @@ func (s *server) device(w http.ResponseWriter, r *http.Request) {
 		Seen     map[string]int  `json:"seen_types,omitempty"` // readings per message type
 		Expected bool            `json:"expected,omitempty"`   // the device's kind expects readings here
 		Verdict  verdict.Verdict `json:"verdict"`
+		Children []fleetDevice   `json:"children,omitempty"` // devices behind this gateway on this channel
 	}
 	kind := s.rules.KindOf(device)
 	ever, err := s.everByType(ctx, device)
@@ -559,9 +579,44 @@ func (s *server) device(w http.ResponseWriter, r *http.Request) {
 		httpError(w, err)
 		return
 	}
+	routes := s.rules.AllRoutes()
+	var kids []fleetDevice
+	if parent != "" {
+		// A child is judged only on its gateway's channels that carry
+		// children, at their cadence, and is expected on each.
+		pk := s.rules.KindOf(parent)
+		known, err := s.knownChildren(ctx, parent, from)
+		if err != nil {
+			httpError(w, err)
+			return
+		}
+		ever = map[string]map[string]time.Time{}
+		if cs := known[[2]string{parent, device}]; cs != nil {
+			ever[device] = cs.ever
+		}
+		childKind := journey.Profile{Name: "", Role: "child", SilentAfter: pk.SilentAfter, Channels: map[string]journey.Channel{}}
+		var only []journey.TypedRoute
+		for _, rt := range routes {
+			if spec := pk.ChildChannel(rt.Name); spec != nil {
+				only = append(only, rt)
+				ch := pk.Channels[rt.Name]
+				ch.Optional, ch.Child = false, nil
+				childKind.Channels[rt.Name] = ch
+				childKind.Name = spec.Profile
+			}
+		}
+		if len(only) > 0 {
+			routes = only
+		}
+		kind = &childKind
+	} else if len(s.rules.KindOf(device).Channels) > 0 {
+		if kids, err = s.children(ctx, device, from, now, nil, nil); err != nil {
+			httpError(w, err)
+			return
+		}
+	}
 	var views []routeView
 	subsets := map[string][]verdict.Journey{}
-	routes := s.rules.AllRoutes()
 	for _, rt := range routes {
 		var sub []verdict.Journey
 		for _, j := range js {
@@ -593,6 +648,14 @@ func (s *server) device(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+		for _, k := range kids {
+			for _, c := range k.Channels {
+				if c.Route == rt.Name {
+					view.Children = append(view.Children, k)
+				}
+			}
+		}
+		sort.Slice(view.Children, func(i, j int) bool { return view.Children[i].Device < view.Children[j].Device })
 		views = append(views, view)
 	}
 	sel := -1
@@ -671,6 +734,7 @@ func (s *server) device(w http.ResponseWriter, r *http.Request) {
 		"route":      rt.Hops(),
 		"route_name": rt.Name,
 		"kind":       kind.Name,
+		"parent":     parent,
 		"routes":     shown,
 		"optional":   rt.Optional(),
 		"via":        viaOf(rt),
@@ -797,8 +861,10 @@ type fleetDevice struct {
 	Invalid      uint64               `json:"invalid,omitempty"`      // hop events that broke a declared schema in the window
 	WrongValues  int                  `json:"wrong_values,omitempty"` // watched readings that broke a confirmed mapping
 	Watched      bool                 `json:"watched,omitempty"`
-	Channels     []channelState       `json:"channels,omitempty"` // one per route the device's readings follow
-	Kind         string               `json:"kind,omitempty"`     // the device's profile, unless base
+	Channels     []channelState       `json:"channels,omitempty"`      // one per route the device's readings follow
+	Kind         string               `json:"kind,omitempty"`          // the device's profile, unless base
+	Parent       string               `json:"parent,omitempty"`        // for a device behind a gateway: the gateway
+	BehindSilent bool                 `json:"behind_silent,omitempty"` // its gateway is silent too, which explains it
 }
 
 // channelState is a device's verdict on one route: its channel. A device
@@ -963,6 +1029,11 @@ func (s *server) fleet(w http.ResponseWriter, r *http.Request) {
 		var channels []channelState
 		for _, rt := range routes {
 			want, expectedHere := kind.Channels[rt.Name]
+			if want.Child != nil {
+				// Readings on this channel are about the devices behind the
+				// gateway; each is judged on its own below.
+				continue
+			}
 			silentAfter := want.Silence(kind.SilentAfter)
 			seen := map[string]time.Time{}
 			for msgType, hops := range typed[device] {
@@ -1050,6 +1121,12 @@ func (s *server) fleet(w http.ResponseWriter, r *http.Request) {
 			out = append(out, fd)
 		}
 	}
+	kids, err := s.children(r.Context(), "", now.Add(-window), now, blind, out)
+	if err != nil {
+		httpError(w, err)
+		return
+	}
+	out = append(out, kids...)
 	sort.Slice(out, func(i, j int) bool {
 		if order[out[i].State] != order[out[j].State] {
 			return order[out[i].State] < order[out[j].State]
@@ -1405,4 +1482,128 @@ func (s *server) kinds() []kindView {
 		out = append(out, k)
 	}
 	return out
+}
+
+// childSeen is what the store knows of one device behind a gateway.
+type childSeen struct {
+	parent, child string
+	window        map[string]map[string]time.Time // message type → hop → last seen in the window
+	ever          map[string]time.Time            // message type → last seen over the retention
+}
+
+// knownChildren reads, per gateway and child, the last sightings in the
+// window and over the whole retention. parent "" means every gateway.
+func (s *server) knownChildren(ctx context.Context, parent string, from time.Time) (map[[2]string]*childSeen, error) {
+	q := `SELECT device, child, hop, message_type, max(last) FROM hop_last_seen
+		WHERE tenant = ? AND child != ''` + map[bool]string{true: ` AND device = ?`, false: ``}[parent != ""] + `
+		GROUP BY device, child, hop, message_type`
+	args := []any{s.rules.Tenant}
+	if parent != "" {
+		args = append(args, parent)
+	}
+	rows, err := s.db.Query(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	out := map[[2]string]*childSeen{}
+	for rows.Next() {
+		var p, c, h, t string
+		var at time.Time
+		if err := rows.Scan(&p, &c, &h, &t, &at); err != nil {
+			return nil, err
+		}
+		k := [2]string{p, c}
+		cs := out[k]
+		if cs == nil {
+			cs = &childSeen{parent: p, child: c, window: map[string]map[string]time.Time{}, ever: map[string]time.Time{}}
+			out[k] = cs
+		}
+		if at.After(cs.ever[t]) {
+			cs.ever[t] = at
+		}
+		if !at.Before(from) {
+			if cs.window[t] == nil {
+				cs.window[t] = map[string]time.Time{}
+			}
+			if at.After(cs.window[t][h]) {
+				cs.window[t][h] = at
+			}
+		}
+	}
+	return out, rows.Err()
+}
+
+// children judges every device seen behind a gateway, on the gateway's
+// channels that carry children, at those channels' cadence. A child of a
+// silent gateway is silent too, and says so.
+func (s *server) children(ctx context.Context, parent string, from, now time.Time, blind map[string]*verdict.Blind, gateways []fleetDevice) ([]fleetDevice, error) {
+	known, err := s.knownChildren(ctx, parent, from)
+	if err != nil {
+		return nil, err
+	}
+	silentGateway := map[string]bool{}
+	for _, g := range gateways {
+		silentGateway[g.Device] = g.State == verdict.Silent || (g.State == verdict.Unknown && g.Expected)
+	}
+	order := map[verdict.State]int{verdict.Stopped: 0, verdict.Silent: 1, verdict.Unsure: 2, verdict.Unknown: 3, verdict.OK: 4}
+	var out []fleetDevice
+	for _, cs := range known {
+		kind := s.rules.KindOf(cs.parent)
+		best := fleetDevice{Device: cs.child, State: verdict.Unknown, Parent: cs.parent, LastSeen: map[string]time.Time{}}
+		var channels []channelState
+		for _, rt := range s.rules.AllRoutes() {
+			spec := kind.ChildChannel(rt.Name)
+			if spec == nil {
+				continue
+			}
+			if spec.Profile != "" {
+				best.Kind = spec.Profile
+			}
+			seen := map[string]time.Time{}
+			for t, hops := range cs.window {
+				if !s.follows(t, rt) {
+					continue
+				}
+				for h, at := range hops {
+					if at.After(seen[h]) {
+						seen[h] = at
+					}
+					if at.After(best.LastSeen[h]) {
+						best.LastSeen[h] = at
+					}
+				}
+			}
+			lastEver := s.lastOnRoute(cs.ever, rt)
+			if lastEver.IsZero() {
+				continue
+			}
+			ch := channelState{Route: rt.Name, State: verdict.Silent, Last: lastEver}
+			fd := fleetDevice{Device: cs.child, State: verdict.Silent, Route: rt.Name}
+			if len(seen) > 0 {
+				fd = s.quick(cs.child, rt, seen, now, blind, kind.Channels[rt.Name].Silence(kind.SilentAfter))
+				ch = channelState{Route: rt.Name, State: fd.State, StoppedAfter: fd.StoppedAfter, StoppedAt: fd.StoppedAt, Rejected: fd.Rejected, Last: lastEver}
+			}
+			channels = append(channels, ch)
+			if best.State == verdict.Unknown || order[fd.State] < order[best.State] {
+				best.State, best.StoppedAfter, best.StoppedAt, best.Route, best.Rejected = fd.State, fd.StoppedAfter, fd.StoppedAt, rt.Name, fd.Rejected
+			}
+		}
+		if len(channels) == 0 {
+			continue
+		}
+		best.Channels = channels
+		best.BehindSilent = best.State == verdict.Silent && silentGateway[cs.parent]
+		out = append(out, best)
+	}
+	return out, nil
+}
+
+// follows reports whether readings of a message type follow a route.
+func (s *server) follows(msgType string, rt journey.TypedRoute) bool {
+	for _, r := range s.rules.RoutesFor(msgType) {
+		if r.Name == rt.Name {
+			return true
+		}
+	}
+	return false
 }
