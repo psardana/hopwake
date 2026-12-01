@@ -319,9 +319,15 @@ type Source struct {
 	// output carries a window record in the WindowHeader Kafka header.
 	WindowHeader string `yaml:"window_header"`
 
-	// Format is the payload format: empty or "json", or "protobuf" with Proto.
-	Format string     `yaml:"format"`
-	Proto  *ProtoSpec `yaml:"proto"`
+	// Format is the payload format: empty or "json", "protobuf" with Proto,
+	// or "registry" with Registry: records in a schema registry's wire
+	// format (Avro, Protobuf or JSON Schema), each naming its schema.
+	Format   string        `yaml:"format"`
+	Proto    *ProtoSpec    `yaml:"proto"`
+	Registry *RegistrySpec `yaml:"registry"`
+	// TypeFrom is a Kafka header or MQTT 5 user property naming a JSON
+	// message's type, where routes go by type (Protobuf names it in proto).
+	TypeFrom string `yaml:"type_from"`
 	// Where the device, sequence number and boot counter are when they are
 	// not in a JSON payload: a Kafka header or MQTT 5 user property, or the
 	// Kafka record key.
@@ -348,6 +354,14 @@ type ProtoSpec struct {
 	Path     string `yaml:"path"`      // directory of .proto files, relative to the rules file
 	TypeFrom string `yaml:"type_from"` // header or MQTT 5 user property naming each message's full type
 	Type     string `yaml:"type"`      // or one fixed type for every message
+}
+
+// RegistrySpec says where a source's schemas are. The tap reads them with
+// read-only access, once per schema ID.
+type RegistrySpec struct {
+	URL         string `yaml:"url"`
+	User        string `yaml:"user"`
+	PasswordEnv string `yaml:"password_env"` // the environment variable holding the password
 }
 
 // ProtoPath returns the source's .proto directory, resolved against the rules
@@ -493,17 +507,30 @@ func (c *Config) check() error {
 		if s.DeviceFromKey && s.Kind != "kafka" {
 			return fmt.Errorf("%s: device_from_key only applies to kafka sources", where)
 		}
+		if s.Registry != nil && s.Format != "registry" {
+			return fmt.Errorf("%s: registry needs format: registry", where)
+		}
 		switch s.Format {
+		case "registry":
+			if s.Registry == nil || s.Registry.URL == "" || s.Proto != nil {
+				return fmt.Errorf("%s: format registry needs registry.url, and no proto", where)
+			}
 		case "", "json":
 			if s.Proto != nil {
 				return fmt.Errorf("%s: proto needs format: protobuf", where)
 			}
+		}
+		if s.TypeFrom != "" && s.Format != "" && s.Format != "json" {
+			return fmt.Errorf("%s: type_from is for JSON sources; Protobuf names it in proto, a registry in the schema", where)
+		}
+		switch s.Format {
+		case "", "json", "registry":
 		case "protobuf":
 			if s.Proto == nil || s.Proto.Path == "" || (s.Proto.TypeFrom == "") == (s.Proto.Type == "") {
 				return fmt.Errorf("%s: format protobuf needs proto.path and exactly one of proto.type_from and proto.type", where)
 			}
 		default:
-			return fmt.Errorf("%s: format must be json or protobuf, not %q", where, s.Format)
+			return fmt.Errorf("%s: format must be json, protobuf or registry, not %q", where, s.Format)
 		}
 		if s.DeviceFromTopic != "" {
 			if s.Kind != "mqtt" {

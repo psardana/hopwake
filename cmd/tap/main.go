@@ -19,6 +19,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -52,6 +53,7 @@ import (
 	"github.com/psardana/hopwake/internal/journey"
 	"github.com/psardana/hopwake/internal/protodec"
 	"github.com/psardana/hopwake/internal/schema"
+	"github.com/psardana/hopwake/internal/schemareg"
 	"github.com/psardana/hopwake/internal/shape"
 )
 
@@ -220,6 +222,20 @@ func main() {
 		log.Printf("%s: %d message types", p, len(d.Types()))
 	}
 
+	// Schema registries, one client per URL; each schema is read once by ID.
+	registries := map[string]*schemareg.Client{}
+	for _, s := range rules.Sources {
+		if s.Format == "registry" && registries[s.Registry.URL] == nil {
+			pass := ""
+			if s.Registry.PasswordEnv != "" {
+				pass = os.Getenv(s.Registry.PasswordEnv)
+			}
+			registries[s.Registry.URL] = schemareg.New(s.Registry.URL, s.Registry.User, pass)
+			log.Printf("schemas for %s from the registry at %s", s.HopName(), s.Registry.URL)
+		}
+	}
+	var registryDownLogged atomic.Int64
+
 	// header returns a Kafka header or MQTT 5 user property by name; key is
 	// the Kafka record key.
 	observe := func(kind, topic string, payload []byte, header func(string) string, recordKey []byte, delay time.Duration) {
@@ -245,7 +261,7 @@ func main() {
 		}
 		// Protobuf payloads are decoded to JSON first, so everything after
 		// this works the same for both formats.
-		body, msgType, decodeErr := payload, "", ""
+		body, msgType, decodeErr, schemaRef := payload, "", "", ""
 		var sh shape.Shape
 		if src.Format == "protobuf" {
 			msgType = src.Proto.Type
@@ -259,8 +275,28 @@ func main() {
 			} else {
 				body, sh = res.JSON, res.Shape
 			}
+		} else if src.Format == "registry" {
+			res, err := registries[src.Registry.URL].Decode(ctx, payload)
+			switch {
+			case errors.Is(err, schemareg.ErrUnreachable):
+				// Without its schema a record cannot be numbered; count it as
+				// not followed, so tap health shows the gap, and carry on.
+				if now := time.Now().Unix(); registryDownLogged.Load() < now-60 {
+					registryDownLogged.Store(now)
+					log.Printf("%s: %v; readings there are not followed until it is back", src.HopName(), err)
+				}
+				hl.saw(src.HopName(), delay, false)
+				return
+			case err != nil:
+				decodeErr, schemaRef = err.Error(), res.Ref()
+			default:
+				body, sh, msgType, schemaRef = res.JSON, res.Shape, res.Type, res.Ref()
+			}
 		} else {
 			sh = shape.Of(payload)
+			if src.TypeFrom != "" && header != nil {
+				msgType = header(src.TypeFrom)
+			}
 		}
 		rule, _ := rules.Rule(kind, topic)
 		if src.AsType != "" {
@@ -349,6 +385,7 @@ func main() {
 			MessageType: msgType,
 			Alias:       aliasOf,
 			Child:       rules.ChildOf(key.Device, msgType, body),
+			SchemaRef:   schemaRef,
 		})
 		hl.saw(src.HopName(), delay, err == nil)
 	}

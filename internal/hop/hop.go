@@ -37,6 +37,7 @@ const (
 	AttrMessageType = "hopwake.message.type"
 	AttrAlias       = "hopwake.device.alias"
 	AttrChild       = "hopwake.device.child"
+	AttrSchemaRef   = "hopwake.schema.ref"
 
 	// SchemaVersion hop/v1 adds the shape attributes to hop/v0.
 	SchemaVersion = "hop/v1"
@@ -87,6 +88,7 @@ type Event struct {
 	MessageType string // the message's type, for sources that name one
 	Alias       string // another name of the device at this hop, "kind:value", e.g. "systemId:100042"
 	Child       string // the device behind this gateway the reading is about, if any
+	SchemaRef   string // the registry schema the payload used, e.g. "readings-value v2 (id 7)"
 }
 
 // Validate reports what is wrong with an event, if anything.
@@ -153,6 +155,9 @@ func (r *Recorder) Record(ctx context.Context, e Event) error {
 	}
 	if e.Child != "" {
 		span.SetAttributes(attribute.String(AttrChild, e.Child))
+	}
+	if e.SchemaRef != "" {
+		span.SetAttributes(attribute.String(AttrSchemaRef, e.SchemaRef))
 	}
 	if e.Alias != "" {
 		span.SetAttributes(attribute.String(AttrAlias, e.Alias))

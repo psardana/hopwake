@@ -228,3 +228,17 @@ route:
 		t.Error("required hop after an optional one accepted")
 	}
 }
+
+// Every rules file the repository ships must load.
+func TestShippedRulesLoad(t *testing.T) {
+	for _, f := range []string{
+		"../../reference/journey-rules.yaml",
+		"../../reference/qa/rules.yaml",
+		"../../reference/qa/protobuf/rules.yaml",
+		"../../reference/registry/rules.yaml",
+	} {
+		if _, err := LoadConfig(f); err != nil {
+			t.Errorf("%s: %v", f, err)
+		}
+	}
+}
