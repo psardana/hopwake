@@ -85,6 +85,51 @@ func Load(dir string) (*Decoder, error) {
 	return d, nil
 }
 
+// FromSources compiles .proto files given as text, by name; imports
+// resolve among them and against the well-known google/protobuf types. The
+// first name is the file whose messages Message picks from. Used for
+// schemas a registry hands out.
+func FromSources(first string, sources map[string]string) (*Decoder, protoreflect.FileDescriptor, error) {
+	compiler := protocompile.Compiler{
+		Resolver: protocompile.WithStandardImports(&protocompile.SourceResolver{
+			Accessor: protocompile.SourceAccessorFromMap(sources),
+		}),
+	}
+	files, err := compiler.Compile(context.Background(), first)
+	if err != nil {
+		return nil, nil, fmt.Errorf("protodec: %s", firstLine(err.Error()))
+	}
+	d := &Decoder{types: map[string]protoreflect.MessageDescriptor{}, Skipped: map[string]string{}}
+	d.add(files[0].Messages())
+	return d, files[0], nil
+}
+
+// FromFile makes a decoder for the messages of one compiled file.
+func FromFile(f protoreflect.FileDescriptor) *Decoder {
+	d := &Decoder{types: map[string]protoreflect.MessageDescriptor{}, Skipped: map[string]string{}}
+	d.add(f.Messages())
+	return d
+}
+
+// Message finds a message in a file by its index path: the top-level
+// message's index, then nested messages' indexes, as Confluent's wire format
+// lists them. An empty path means the first message.
+func Message(f protoreflect.FileDescriptor, path []int) (protoreflect.MessageDescriptor, error) {
+	if len(path) == 0 {
+		path = []int{0}
+	}
+	ms := f.Messages()
+	var md protoreflect.MessageDescriptor
+	for _, i := range path {
+		if i < 0 || i >= ms.Len() {
+			return nil, fmt.Errorf("protodec: no message at index path %v in %s", path, f.Path())
+		}
+		md = ms.Get(i)
+		ms = md.Messages()
+	}
+	return md, nil
+}
+
 func (d *Decoder) add(ms protoreflect.MessageDescriptors) {
 	for i := 0; i < ms.Len(); i++ {
 		m := ms.Get(i)
