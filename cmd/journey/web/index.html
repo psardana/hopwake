@@ -676,17 +676,30 @@ async function renderAggregates() {
   setNav('navAggregates');
   const m = location.hash.match(/^#\/aggregates\/([^/]+)\/(\d+)$/);
   selWindow = m ? { key: decodeURIComponent(m[1]), start: m[2] } : null;
-  const list = (await get(`/api/windows?window=${win()}`)).windows;
+  const resp = await get(`/api/windows?window=${win()}`);
+  const list = resp.windows, absent = resp.absent || [];
   const detail = selWindow ? await get(`/api/windows/${encodeURIComponent(selWindow.key)}/${selWindow.start}`).catch(() => null) : null;
-  const val = w => { try { const o = JSON.parse(w.output); return o.median_temperature_k !== undefined ? `${o.median_temperature_k} K · ${o.median_pressure_pa} Pa` : ''; } catch { return ''; } };
-  const short = list.filter(w => w.missing.length).length;
+  // A short output: built from fewer readings than its device should have sent.
+  const isShort = w => w.expected > 0 && w.inputs < 0.9 * w.expected;
+  const val = w => { try { const o = JSON.parse(w.output); if (o.median_temperature_k !== undefined) return `${o.median_temperature_k} K · ${o.median_pressure_pa} Pa`; const e = Object.entries(o).filter(([, v]) => typeof v === 'number').slice(0, 2); return e.map(([k, v]) => `${k} ${v}`).join(' · '); } catch { return ''; } };
+  const missingDevs = list.filter(w => w.missing.length).length, short = list.filter(isShort).length, again = list.filter(w => w.made > 1).length;
+  const head = !list.length ? 'No outputs yet'
+    : short || absent.length || missingDevs ? [short ? `${plural(short, 'output was', 'outputs were')} built from too few readings` : '', absent.length ? `${plural(absent.length, 'key gets', 'keys get')} no outputs any more` : '', missingDevs ? `${plural(missingDevs, 'output is', 'outputs are')} missing devices` : ''].filter(Boolean).join('; ')
+    : 'Every output was built from all its readings';
+  const coverage = w => {
+    if (!w.expected) return `<span>${w.inputs}</span>`;
+    const pct = Math.min(100, Math.round(w.inputs / w.expected * 100));
+    return `<span style="display:flex;align-items:center;gap:8px"><span style="width:64px" class="meter"><span style="width:${pct}%;background:${isShort(w) ? 'var(--warn-dot)' : 'var(--done)'}"></span></span><span${isShort(w) ? ' style="color:var(--warn)"' : ''}>${w.inputs} of ${w.expected}</span></span>`;
+  };
   $('view').innerHTML = `
-    <div><p class="eyebrow">Aggregates · ${esc(winWords())}</p><h1>${list.length ? short ? `${plural(short, 'output is', 'outputs are')} missing devices` : 'Every output has all its devices' : 'No outputs yet'}</h1><p class="lede">Each output stands for many readings. The job that made it says which devices went in; a device that fed the key's earlier windows but not this one is missing.</p></div>
+    <div><p class="eyebrow">Aggregates · ${esc(winWords())}</p><h1>${esc(head)}</h1><p class="lede">Each output stands for many readings. The job that made it says which went in. Hopwake compares that with what each device should have sent, from its kind's cadence, and with the devices that fed the key's earlier outputs.${again ? ` ${plural(again, 'output was', 'outputs were')} made again when late readings arrived; the newest counts.` : ''}</p></div>
+    ${absent.length ? `<section class="card" aria-label="Keys without outputs"><h2>${icon('warn')}No outputs any more</h2>
+      ${absent.map(a => `<p style="margin:6px 0 0">${esc(a.key)}: nothing since ${esc(hm(a.last_end))}, while the job goes on for other keys. ${a.device ? `Its readings stopped arriving where the job reads them; see <a href="#/device/${encodeURIComponent(a.device)}" class="mono" style="color:var(--accent)">${esc(a.device)}</a>.` : ''}</p>`).join('')}</section>` : ''}
     <div class="cols">
       <section class="list" style="flex:999 1 520px;min-width:0;overflow-x:auto" aria-label="Outputs">
-        ${list.length ? `<table><thead><tr><th>Output</th><th>Value</th><th>Readings</th><th>Devices</th><th>Missing</th></tr></thead><tbody>
-        ${list.map(w => { const id = `${encodeURIComponent(w.key)}/${new Date(w.start).getTime()}`; return `<tr data-w="${id}" style="${selWindow && `${encodeURIComponent(selWindow.key)}/${selWindow.start}` === id ? 'background:var(--line2)' : ''}"><td>${esc(windowName(w))}</td><td class="mono quiet">${esc(val(w))}</td><td>${w.inputs}</td><td>${w.device_count}</td><td>${w.missing.length ? `<span class="chip bad">${w.missing.length === 1 ? esc(w.missing[0]) : `${w.missing.length} devices`}</span>` : '<span class="quiet">—</span>'}</td></tr>`; }).join('')}
-        </tbody></table>` : '<div class="empty">No aggregated outputs in this window yet. Windows close a minute after they start.</div>'}
+        ${list.length ? `<table><thead><tr><th>Output</th><th>Value</th><th>Readings in</th><th>Devices</th><th>Missing</th></tr></thead><tbody>
+        ${list.map(w => { const id = `${encodeURIComponent(w.key)}/${new Date(w.start).getTime()}`; return `<tr data-w="${id}" style="${selWindow && `${encodeURIComponent(selWindow.key)}/${selWindow.start}` === id ? 'background:var(--line2)' : ''}"><td>${esc(windowName(w))}${w.made > 1 ? ` <span class="chip shape" title="made ${w.made} times; late readings changed it">made again</span>` : ''}</td><td class="mono quiet">${esc(val(w))}</td><td>${coverage(w)}</td><td>${w.device_count === 1 && w.devices && w.devices[0] ? `<a class="mono" href="#/device/${encodeURIComponent(w.devices[0])}">${esc(w.devices[0])}</a>` : w.device_count}</td><td>${w.missing.length ? `<span class="chip bad">${w.missing.length === 1 ? esc(w.missing[0]) : `${w.missing.length} devices`}</span>` : '<span class="quiet">—</span>'}</td></tr>`; }).join('')}
+        </tbody></table>` : '<div class="empty">No aggregated outputs in this window yet.</div>'}
       </section>
       ${detail ? windowPanel(detail) : ''}
     </div>`;
@@ -700,7 +713,8 @@ function windowPanel(d) {
       <div style="font-weight:600;font-size:15px;margin-top:2px">${esc(windowName(w))}</div>
       <div class="mono quiet">${esc(hopShort(w.hop))} · window ${time(w.start)}–${time(w.end)}</div></div>
     <p style="margin:0">${w.inputs} readings from ${w.device_count} devices${w.missing.length ? `; missing: <span class="mono">${w.missing.map(esc).join(', ')}</span>` : ''}.</p>
-    <dl><dt>Hopwake saw at ${esc(hopShort(w.input_hop))}</dt><dd style="color:${d.seen < w.inputs ? 'var(--warn)' : 'inherit'}">${d.seen} of ${w.inputs}</dd></dl>
+    <dl>${w.expected ? `<dt>Its device should have sent</dt><dd>${w.expected}</dd><dt>The job counted</dt><dd style="color:${w.inputs < 0.9 * w.expected ? 'var(--warn)' : 'inherit'}">${w.inputs}</dd>` : ''}<dt>Hopwake saw at ${esc(hopShort(w.input_hop))}</dt><dd style="color:${d.seen < w.inputs ? 'var(--warn)' : 'inherit'}">${d.seen} of ${w.inputs}</dd>${w.made > 1 ? `<dt>Made</dt><dd>${w.made} times</dd>` : ''}</dl>
+    ${w.expected && w.inputs < 0.9 * w.expected ? `<p style="margin:0;color:var(--warn)">Built from ${Math.round(w.inputs / w.expected * 100)}% of the readings its device should have sent, and shown as if complete.</p>` : ''}
     ${d.missing.length ? `<div style="border-top:1px solid var(--line2);padding-top:10px;display:flex;flex-direction:column;gap:6px"><span style="font-weight:500">Missing devices</span>
       ${d.missing.map(a => `<a class="mono" href="#/device/${encodeURIComponent(a.device)}" style="color:var(--warn)">${esc(a.device)}</a><span class="quiet" style="margin-top:-4px">${a.furthest ? `got as far as ${esc(hopShort(a.furthest))} in this window` : 'not seen at any hop in this window'}</span>`).join('')}</div>` : ''}
     <div style="border-top:1px solid var(--line2);padding-top:10px"><span style="font-weight:500">Inputs by device</span>
@@ -735,6 +749,7 @@ function aggregatesPanel(d) {
   return `<section class="card" style="display:flex;flex-direction:column;gap:8px" aria-label="Aggregates">
     <h2 style="margin:0">${icon('agg')}Aggregates</h2>
     ${a.missing.length ? `<p style="margin:0;color:var(--warn)">Missing from ${a.missing.length} ${esc(a.missing[0].key)} ${esc(a.missing[0].op)} ${a.missing.length === 1 ? 'output' : 'outputs'} since ${time(a.missing[a.missing.length - 1].start)}: ${a.missing.slice(0, 4).map(w => `<a href="${link(w)}" style="text-decoration:underline">${time(w.start)}</a>`).join(', ')}${a.missing.length > 4 ? ', …' : ''}.</p>` : ''}
+    ${(() => { const sh = a.fed.filter(w => w.expected && w.inputs < 0.9 * w.expected); return sh.length ? `<p style="margin:0;color:var(--warn)">${plural(sh.length, 'output was', 'outputs were')} built from too few of its readings: ${sh.slice(0, 4).map(w => `<a href="${link(w)}" style="text-decoration:underline">${esc(hm(w.start))}, ${w.inputs} of ${w.expected}</a>`).join(', ')}.</p>` : ''; })()}
     ${a.fed.length ? `<p class="quiet" style="margin:0">Fed ${a.fed.slice(0, 5).map(w => `<a href="${link(w)}" style="text-decoration:underline">${esc(windowName(w))}</a> (${w.inputs} readings, ${w.device_count} devices)`).join(', ')}.</p>` : ''}
   </section>`;
 }
