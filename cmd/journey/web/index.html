@@ -694,7 +694,8 @@ async function renderAggregates() {
   $('view').innerHTML = `
     <div><p class="eyebrow">Aggregates · ${esc(winWords())}</p><h1>${esc(head)}</h1><p class="lede">Each output stands for many readings. The job that made it says which went in. Hopwake compares that with what each device should have sent, from its kind's cadence, and with the devices that fed the key's earlier outputs.${again ? ` ${plural(again, 'output was', 'outputs were')} made again when late readings arrived; the newest counts.` : ''}</p></div>
     ${absent.length ? `<section class="card" aria-label="Keys without outputs"><h2>${icon('warn')}No outputs any more</h2>
-      ${absent.map(a => `<p style="margin:6px 0 0">${esc(a.key)}: nothing since ${esc(hm(a.last_end))}, while the job goes on for other keys. ${a.device ? `Its readings stopped arriving where the job reads them; see <a href="#/device/${encodeURIComponent(a.device)}" class="mono" style="color:var(--accent)">${esc(a.device)}</a>.` : ''}</p>`).join('')}</section>` : ''}
+      <p class="quiet" style="margin:-4px 0 12px;font-size:13px">The job goes on for other keys, so their readings stopped arriving where it reads them. Each links to its device.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">${absent.map(a => `<a class="chip bad" href="#/device/${encodeURIComponent(a.device || a.key)}" title="${esc(a.device || '')}"><span class="mono">${esc(a.key)}</span> · none since ${esc(hm(a.last_end))}</a>`).join('')}</div></section>` : ''}
     <div class="cols">
       <section class="list" style="flex:999 1 520px;min-width:0;overflow-x:auto" aria-label="Outputs">
         ${list.length ? `<table><thead><tr><th>Output</th><th>Value</th><th>Readings in</th><th>Devices</th><th>Missing</th></tr></thead><tbody>
