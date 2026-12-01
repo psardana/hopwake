@@ -131,7 +131,7 @@ Every few seconds (`-counts-every`, default 5 s) the tap sends, per hop, how man
 
 ## Window record
 
-One aggregated output and how to find its inputs. A job adds it to each output as a Kafka header (`hopwake-window` in the reference aggregator); the tap reads it from a source with `role: aggregate` and sends it with `hopwake.schema` = `window/v1`. The journey service finds the inputs on request: hop events at the input hop, inside the window, from the listed devices. A device that fed the key's windows in the last 30 minutes but not this one is reported missing.
+One aggregated output and how to find its inputs. A job adds it to each output as a Kafka header (`hopwake-window` in the reference aggregator), and the tap reads it from a source with `role: aggregate`; or the job marks it with a hook (`MarkWindow`). Either way it arrives with `hopwake.schema` = `window/v1`. A window marked more than once counts as its newest version; devices listed as aliases (`systemId:100046`) are resolved to the devices Hopwake knows. The journey service finds the inputs on request: hop events at the input hop, inside the window, from the listed devices. A device that fed the key's windows in the last 30 minutes but not this one is reported missing.
 
 | Field | Meaning |
 | --- | --- |

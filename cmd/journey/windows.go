@@ -26,19 +26,26 @@ type windowRecord struct {
 	Digest      string    `json:"device_digest,omitempty"`
 	Output      string    `json:"output,omitempty"`
 	Missing     []string  `json:"missing"` // devices that fed earlier windows of the key but not this one
+	Made        uint64    `json:"made"`    // how many times the job made this window; more than once when late readings changed it
+	// Expected is how many readings the window should hold, from its one
+	// device's kind: the window over the channel's period. Zero when unknown.
+	Expected int `json:"expected,omitempty"`
 }
 
 // windowRecords reads the window records from `from` on, oldest first,
 // optionally for one key, and works out which devices each one is missing.
 func (s *server) windowRecords(ctx context.Context, key string, from time.Time) ([]windowRecord, error) {
-	q := `SELECT hop, op, group_key, window_start, window_end, ts, input_hop, inputs, device_count, devices, device_digest, output
+	// A window made again (late readings changed it) counts as its newest
+	// version.
+	q := `SELECT hop, argMax(op, ts), group_key, window_start, argMax(window_end, ts), max(ts), argMax(input_hop, ts),
+		argMax(inputs, ts), argMax(device_count, ts), argMax(devices, ts), argMax(device_digest, ts), argMax(output, ts), count()
 		FROM window_records WHERE tenant = ? AND window_end >= ?`
 	args := []any{s.rules.Tenant, from.Add(-lookback)}
 	if key != "" {
 		q += ` AND group_key = ?`
 		args = append(args, key)
 	}
-	q += ` ORDER BY group_key, window_start, ts LIMIT 1 BY group_key, window_start, hop`
+	q += ` GROUP BY group_key, window_start, hop ORDER BY group_key, window_start`
 	rows, err := s.db.Query(ctx, q, args...)
 	if err != nil {
 		return nil, err
@@ -47,7 +54,7 @@ func (s *server) windowRecords(ctx context.Context, key string, from time.Time) 
 	var all []windowRecord
 	for rows.Next() {
 		var w windowRecord
-		if err := rows.Scan(&w.Hop, &w.Op, &w.Key, &w.Start, &w.End, &w.At, &w.InputHop, &w.Inputs, &w.DeviceCount, &w.Devices, &w.Digest, &w.Output); err != nil {
+		if err := rows.Scan(&w.Hop, &w.Op, &w.Key, &w.Start, &w.End, &w.At, &w.InputHop, &w.Inputs, &w.DeviceCount, &w.Devices, &w.Digest, &w.Output, &w.Made); err != nil {
 			return nil, err
 		}
 		all = append(all, w)
@@ -55,7 +62,92 @@ func (s *server) windowRecords(ctx context.Context, key string, from time.Time) 
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	// A job that knows devices by another name lists them as aliases
+	// ("systemId:100046"); Hopwake knows the device behind each.
+	pairs, err := s.aliasPairs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range all {
+		for j, d := range all[i].Devices {
+			if dev, ok := pairs[d]; ok {
+				all[i].Devices[j] = dev
+			}
+		}
+		if len(all[i].Devices) == 1 {
+			all[i].Expected = s.expectedReadings(all[i].Devices[0], all[i].InputHop, all[i].End.Sub(all[i].Start))
+		}
+	}
 	return markMissing(all, from), nil
+}
+
+// aliasPairs maps "kind:value" to the device that has used that alias last.
+func (s *server) aliasPairs(ctx context.Context) (map[string]string, error) {
+	rows, err := s.db.Query(ctx, `SELECT alias, argMax(device, ts) FROM hop_events WHERE tenant = ? AND alias != '' GROUP BY alias`, s.rules.Tenant)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var a, d string
+		if err := rows.Scan(&a, &d); err != nil {
+			return nil, err
+		}
+		out[a] = d
+	}
+	return out, rows.Err()
+}
+
+// expectedReadings is how many readings a window of a device should hold at
+// a hop: the window over the period of the device's channel through that
+// hop. Zero when the device's kind gives no period there.
+func (s *server) expectedReadings(device, inputHop string, window time.Duration) int {
+	kind := s.rules.KindOf(device)
+	for _, rt := range s.rules.AllRoutes() {
+		ch, ok := kind.Channels[rt.Name]
+		if !ok || ch.Every <= 0 {
+			continue
+		}
+		for _, h := range rt.Hops() {
+			if h == inputHop {
+				return int(window / ch.Every)
+			}
+		}
+	}
+	return 0
+}
+
+// absentKey is a key whose job stopped making windows while it went on
+// making them for other keys: its readings stopped arriving where it reads
+// them.
+type absentKey struct {
+	Key     string    `json:"key"`
+	Device  string    `json:"device,omitempty"`
+	LastEnd time.Time `json:"last_end"`
+}
+
+// absentKeys finds keys of single-device windows whose newest window is at
+// least two windows older than the newest of any key at the same hop.
+func absentKeys(list []windowRecord) []absentKey {
+	newest := map[string]time.Time{}
+	last := map[string]windowRecord{}
+	for _, w := range list {
+		if w.Start.After(newest[w.Hop]) {
+			newest[w.Hop] = w.Start
+		}
+		if len(w.Devices) == 1 && w.Start.After(last[w.Hop+" "+w.Key].Start) {
+			last[w.Hop+" "+w.Key] = w
+		}
+	}
+	out := []absentKey{}
+	for _, w := range last {
+		if newest[w.Hop].Sub(w.Start) >= 2*w.End.Sub(w.Start) {
+			out = append(out, absentKey{Key: w.Key, Device: w.Devices[0], LastEnd: w.End})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
+	return out
 }
 
 // markMissing works out, for records in key and time order, which devices
@@ -106,11 +198,12 @@ func (s *server) windows(w http.ResponseWriter, r *http.Request) {
 		httpError(w, err)
 		return
 	}
+	absent := absentKeys(list)
 	sort.SliceStable(list, func(i, j int) bool { return list[i].Start.After(list[j].Start) })
 	if len(list) > 200 {
 		list = list[:200]
 	}
-	writeJSON(w, map[string]any{"windows": list})
+	writeJSON(w, map[string]any{"windows": list, "absent": absent})
 }
 
 // windowDetail resolves one output's inputs: the hop events at its input
