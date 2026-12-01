@@ -50,7 +50,7 @@ check() { # name, then the command; its output goes to the log
 gopkgs() { go list ./... | grep -v '/scenarios/'; }
 
 check "go: formatted" sh -c 'out=$(gofmt -l $(git ls-files "*.go")); [ -z "$out" ] || { echo "not gofmt-ed:"; echo "$out"; exit 1; }'
-check "go: modules tidy" sh -c 'cp go.mod /tmp/ci-go.mod.$$ && cp go.sum /tmp/ci-go.sum.$$ && go mod tidy && git diff --exit-code go.mod go.sum; r=$?; cp /tmp/ci-go.mod.$$ go.mod; cp /tmp/ci-go.sum.$$ go.sum; rm -f /tmp/ci-go.*.$$; exit $r'
+check "go: modules tidy" sh -c 'cp go.mod /tmp/ci-go.mod.$$ && cp go.sum /tmp/ci-go.sum.$$ && go mod tidy; cmp -s go.mod /tmp/ci-go.mod.$$ && cmp -s go.sum /tmp/ci-go.sum.$$; r=$?; [ $r -eq 0 ] || diff /tmp/ci-go.mod.$$ go.mod; cp /tmp/ci-go.mod.$$ go.mod; cp /tmp/ci-go.sum.$$ go.sum; rm -f /tmp/ci-go.*.$$; exit $r'
 check "go: vet" sh -c 'go vet $(go list ./... | grep -v /scenarios/)'
 check "go: tests" sh -c 'go test -count=1 $(go list ./... | grep -v /scenarios/)'
 check "go: tests with the race detector" sh -c 'go test -race -count=1 ./internal/... ./cmd/...'
