@@ -1,0 +1,10 @@
+syntax = "proto3";
+package fleet.v1;
+
+message Reading {
+  string device = 1;
+  string time = 2;
+  double power_w = 3;
+  double energy_wh = 4;
+  string firmware = 5;
+}

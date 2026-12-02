@@ -1,0 +1,7 @@
+{"type": "record", "name": "Reading", "namespace": "fleet",
+ "fields": [
+   {"name": "device", "type": "string"},
+   {"name": "time", "type": "string"},
+   {"name": "power_w", "type": "double"},
+   {"name": "energy_wh", "type": "double"}
+ ]}

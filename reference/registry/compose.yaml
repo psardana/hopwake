@@ -1,0 +1,92 @@
+# A pipeline whose readings reach Kafka in a schema registry's wire format:
+# devices write Avro and Protobuf records framed with the schema's ID, and a
+# store service decodes them with the registry and passes them on as JSON.
+# Hopwake's tap reads the schemas from the registry, read-only, once per ID.
+#
+#   docker compose -f reference/registry/compose.yaml up -d --build
+#   HOPWAKE_RULES=../reference/registry/rules.yaml HOPWAKE_NETWORK=hopwake-registry_default \
+#     docker compose -f deploy/compose.yaml up -d --build
+#
+# Faults, from FAULT_AFTER (default 120s) on:
+#   dev-03  the store drops its readings
+#   dev-04  the store refuses its readings, with a reason, to readings.rejected
+#   dev-05  framed with a schema ID the registry does not know
+#   all     the schemas gain a field (firmware): a new version of each
+name: hopwake-registry
+
+x-go: &go
+  restart: on-failure
+
+services:
+  kafka:
+    image: apache/kafka:4.0.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:29092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server kafka:29092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  kafka-topics:
+    image: apache/kafka:4.0.0
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        for t in readings.avro readings.proto readings.stored readings.rejected; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --create --if-not-exists --topic "$$t" --partitions 3 --replication-factor 1
+        done
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+  schema-registry:
+    image: confluentinc/cp-schema-registry:7.9.0
+    environment:
+      SCHEMA_REGISTRY_HOST_NAME: schema-registry
+      SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: PLAINTEXT://kafka:29092
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8081/subjects > /dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    depends_on:
+      kafka-topics:
+        condition: service_completed_successfully
+
+  devices:
+    <<: *go
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: regsim}}
+    command: ["-kafka", "kafka:29092", "-registry", "http://schema-registry:8081", "-schemas", "/schemas", "-devices", "${DEVICES:-10}", "-every", "2s"]
+    environment:
+      FAULT_AFTER: ${FAULT_AFTER:-120s}
+      EVOLVE: "true"
+      BREAK_DEVICES: dev-05
+    volumes:
+      - ./schemas:/schemas:ro
+    depends_on:
+      schema-registry:
+        condition: service_healthy
+
+  store:
+    <<: *go
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: regstore}}
+    command: ["-kafka", "kafka:29092", "-registry", "http://schema-registry:8081"]
+    environment:
+      FAULT_AFTER: ${FAULT_AFTER:-120s}
+      DROP_DEVICES: dev-03
+      REJECT_DEVICES: dev-04
+    depends_on:
+      schema-registry:
+        condition: service_healthy

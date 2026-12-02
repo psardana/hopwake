@@ -1,0 +1,48 @@
+# Hopwake rules for the schema registry pipeline (reference/registry). The
+# tap reads each record's schema from the registry by the ID in the record,
+# and decodes Avro and Protobuf alike to JSON.
+tenant: registry
+sources:
+  - name: Avro readings
+    kind: kafka
+    match: readings.avro
+    device_from_key: true
+    time_field: time
+    format: registry
+    registry: {url: "http://schema-registry:8081"}
+  - name: Protobuf readings
+    kind: kafka
+    match: readings.proto
+    device_from_key: true
+    time_field: time
+    format: registry
+    registry: {url: "http://schema-registry:8081"}
+  - name: readings the store kept, as JSON
+    kind: kafka
+    match: readings.stored
+    device_from_key: true
+    time_field: time
+    type_from: MessageType
+  - name: readings the store refused
+    kind: kafka
+    match: readings.rejected
+    device_from_key: true
+    time_field: time
+    format: registry
+    registry: {url: "http://schema-registry:8081"}
+    role: dead-letter
+    rejects: kafka:readings.stored
+    reason_header: reason
+routes:
+  - name: avro
+    types: [fleet.Reading]
+    steps:
+      - hop: kafka:readings.avro
+      - hop: kafka:readings.stored
+        via: store
+  - name: protobuf
+    types: [fleet.v1.Reading]
+    steps:
+      - hop: kafka:readings.proto
+      - hop: kafka:readings.stored
+        via: store
