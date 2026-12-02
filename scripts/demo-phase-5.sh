@@ -44,7 +44,8 @@ echo "and every device moves to a new schema version."
 "${HOP[@]}" down -v --remove-orphans >/dev/null 2>&1
 [ -f scenarios/ems/compose.yaml ] && "${SC[@]}" down >/dev/null 2>&1
 "${REG[@]}" down -v --remove-orphans >/dev/null 2>&1
-"${REG[@]}" up -d --build --quiet-pull 2>&1 | grep -E '^(ERROR|Error)|failed to solve' || true
+"${REG[@]}" build --quiet >/dev/null 2>&1 || "${REG[@]}" build --quiet 2>&1 | grep -E '^(ERROR|Error)|failed to solve' || true
+"${REG[@]}" up -d --quiet-pull 2>&1 | grep -E '^(ERROR|Error)|failed to solve' || true
 HOPWAKE_RULES=../reference/registry/rules.yaml HOPWAKE_FLEET=../reference/registry/fleet.txt HOPWAKE_NETWORK=hopwake-registry_default \
   "${HOP[@]}" up -d --build --quiet-pull 2>&1 | grep -E '^(ERROR|Error)|failed to solve' || true
 echo "Open http://localhost:8090. Waiting for the faults to show…"
@@ -62,7 +63,9 @@ if [ -f scenarios/ems/compose.yaml ]; then
   export HOPWAKE_OTLP_ENDPOINT=http://collector:4318 HOPWAKE_API=http://journey:8090 BRIDGE_FAULT_DROP_DEVICES=EMS0000042 \
     TSDB_FAULT_SKIP_SYSTEMS=100046 ROUTER_FAULT_UNROUTE_TYPES=ems.wallbox FAULT_AFTER=150s
   "${SC[@]}" down -v --remove-orphans >/dev/null 2>&1
-  "${SC[@]}" up -d --build --quiet-pull 2>&1 | grep -E '^(ERROR|Error)|failed to solve' || true
+  # A package download can fail once; try the build again before starting.
+  "${SC[@]}" build --quiet >/dev/null 2>&1 || "${SC[@]}" build --quiet 2>&1 | grep -E '^(ERROR|Error)|failed to solve' || true
+  "${SC[@]}" up -d --quiet-pull 2>&1 | grep -E '^(ERROR|Error)|failed to solve' || true
   HOPWAKE_RULES=../scenarios/ems/rules.yaml HOPWAKE_PROTOS=../scenarios/ems/protos HOPWAKE_PROFILES=../scenarios/ems/profiles \
     HOPWAKE_FLEET=../scenarios/ems/fleet.txt HOPWAKE_NETWORK=hopwake-ems_default \
     "${HOP[@]}" up -d --build --quiet-pull 2>&1 | grep -E '^(ERROR|Error)|failed to solve' || true

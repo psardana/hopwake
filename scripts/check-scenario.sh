@@ -32,6 +32,17 @@ check() {
 }
 na() { results+=("| $1 | n/a | not set for this scenario |"); }
 
+# settle COMMAND...: retries a read-only check for up to CHECK_WAIT seconds
+# (default 120), since faults show some seconds after they begin.
+settle() {
+  local until=$(( SECONDS + ${CHECK_WAIT:-120} )) out
+  while :; do
+    if out=$("$@" 2>&1); then echo "$out"; return 0; fi
+    [ $SECONDS -ge $until ] && { echo "$out"; return 1; }
+    sleep 10
+  done
+}
+
 # py EXPR: evaluates a Python expression over the JSON on stdin, as d.
 py() { python3 -c "import json,sys; d=json.load(sys.stdin); r=($1); print(r[1]); sys.exit(0 if r[0] else 1)"; }
 
@@ -73,11 +84,11 @@ sys.exit(1)") && break
   echo "proposed: $out"
 }
 
-[ -n "${HEALTHY_DEVICE:-}" ] && check "1. followed across every hop" followed || na "1. followed across every hop"
-[ -n "${STOPPED_DEVICE:-}" ] && check "2. stop reported at the right service" stopped || na "2. stop reported at the right service"
-[ -n "${REJECTED_DEVICE:-}" ] && check "3. rejection with its reason" rejected || na "3. rejection with its reason"
-[ -n "${BROKEN_DEVICE:-}" ] && check "4. schema break as an error with a reason" broken || na "4. schema break as an error with a reason"
-[ -n "${SHAPE_DEVICE:-}" ] && check "5. shape change tied to a schema version" shape || na "5. shape change tied to a schema version"
+[ -n "${HEALTHY_DEVICE:-}" ] && check "1. followed across every hop" settle followed || na "1. followed across every hop"
+[ -n "${STOPPED_DEVICE:-}" ] && check "2. stop reported at the right service" settle stopped || na "2. stop reported at the right service"
+[ -n "${REJECTED_DEVICE:-}" ] && check "3. rejection with its reason" settle rejected || na "3. rejection with its reason"
+[ -n "${BROKEN_DEVICE:-}" ] && check "4. schema break as an error with a reason" settle broken || na "4. schema break as an error with a reason"
+[ -n "${SHAPE_DEVICE:-}" ] && check "5. shape change tied to a schema version" settle shape || na "5. shape change tied to a schema version"
 [ -n "${OUTAGE_HOP:-}" ] && check "6. lost schema source shows in tap health" outage || na "6. lost schema source shows in tap health"
 [ -n "${WATCH_DEVICE:-}" ] && check "7. watched device gets mapping proposals" mapped || na "7. watched device gets mapping proposals"
 
