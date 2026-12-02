@@ -47,7 +47,8 @@ var schema = []string{
 		reason String,
 		message_type LowCardinality(String),
 		alias String,
-		child String
+		child String,
+		schema_ref String
 	) ENGINE = MergeTree
 	PARTITION BY toDate(ts)
 	ORDER BY (tenant, device, ts)
@@ -59,6 +60,7 @@ var schema = []string{
 	`ALTER TABLE hop_events ADD COLUMN IF NOT EXISTS message_type LowCardinality(String)`,
 	`ALTER TABLE hop_events ADD COLUMN IF NOT EXISTS alias String`,
 	`ALTER TABLE hop_events ADD COLUMN IF NOT EXISTS child String`,
+	`ALTER TABLE hop_events ADD COLUMN IF NOT EXISTS schema_ref String`,
 	// The view is replaced on every start so that it always matches this code.
 	`DROP VIEW IF EXISTS hop_events_mv`,
 	`CREATE MATERIALIZED VIEW hop_events_mv TO hop_events AS
@@ -76,7 +78,8 @@ var schema = []string{
 		SpanAttributes['hopwake.reason'] AS reason,
 		SpanAttributes['hopwake.message.type'] AS message_type,
 		SpanAttributes['hopwake.device.alias'] AS alias,
-		SpanAttributes['hopwake.device.child'] AS child
+		SpanAttributes['hopwake.device.child'] AS child,
+		SpanAttributes['hopwake.schema.ref'] AS schema_ref
 	FROM otel_traces
 	WHERE SpanAttributes['hopwake.schema'] IN ('hop/v0', 'hop/v1')`,
 	// One row per shape per hop and tap start: the fields arrive with the first
@@ -755,6 +758,7 @@ type shapeSeen struct {
 	Count       uint64    `json:"count"`
 	First       time.Time `json:"first"`
 	Last        time.Time `json:"last"`
+	Schema      string    `json:"schema,omitempty"` // the registry schema, for registry sources
 }
 
 type hopShapes struct {
@@ -768,7 +772,7 @@ type hopShapes struct {
 // it changed in the window, the one before and what moved between them.
 func (s *server) shapeHistory(ctx context.Context, tenant, device string, from time.Time) ([]hopShapes, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT hop, message_type, schema_fp, count(), min(ts), max(ts) FROM hop_events
+		SELECT hop, message_type, schema_fp, count(), min(ts), max(ts), anyLast(schema_ref) FROM hop_events
 		WHERE tenant = ? AND device = ? AND ts >= ? AND schema_fp != ''
 		GROUP BY hop, message_type, schema_fp
 		ORDER BY hop, message_type, max(ts)`, tenant, device, from)
@@ -782,7 +786,7 @@ func (s *server) shapeHistory(ctx context.Context, tenant, device string, from t
 	for rows.Next() {
 		var h, t string
 		var x shapeSeen
-		if err := rows.Scan(&h, &t, &x.Fingerprint, &x.Count, &x.First, &x.Last); err != nil {
+		if err := rows.Scan(&h, &t, &x.Fingerprint, &x.Count, &x.First, &x.Last, &x.Schema); err != nil {
 			return nil, err
 		}
 		if byType[h] == nil {

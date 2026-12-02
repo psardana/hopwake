@@ -767,7 +767,7 @@ function shapePanel(x) {
   ];
   return `<div style="border-top:1px solid var(--line2);padding-top:12px;display:flex;flex-direction:column;gap:8px">
     <div style="display:flex;justify-content:space-between;gap:8px"><span style="font-weight:500">Payload shape</span><span class="mono quiet">${esc(x.current.fingerprint.slice(0, 6))}</span></div>
-    ${c ? `<div class="quiet">Changed at ${time(x.current.first)}; before that, shape <span class="mono">${esc(x.previous.fingerprint.slice(0, 6))}</span> until ${time(x.previous.last)}.</div>` : `<div class="quiet">One shape in this window, ${x.current.count} readings.</div>`}
+    ${c ? `<div class="quiet">Changed at ${time(x.current.first)}${x.current.schema && x.previous.schema && x.current.schema !== x.previous.schema ? `, with the schema: <span class="mono">${esc(x.previous.schema)}</span> → <span class="mono">${esc(x.current.schema)}</span>` : ''}; before that, shape <span class="mono">${esc(x.previous.fingerprint.slice(0, 6))}</span> until ${time(x.previous.last)}.</div>` : `<div class="quiet">One shape in this window, ${x.current.count} readings${x.current.schema ? `, schema <span class="mono">${esc(x.current.schema)}</span>` : ''}.</div>`}
     <div class="fields">${lines.join('')}</div></div>`;
 }
 
