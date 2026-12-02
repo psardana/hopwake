@@ -48,7 +48,9 @@ See [docs/architecture.md](docs/architecture.md) and [docs/hop-event.md](docs/ho
 | `cmd/journeyprobe/` | The Phase 0 prototype: compares two hops in memory |
 | `deploy/` | Hopwake's own stack: tap, OpenTelemetry Collector, ClickHouse, journey service |
 | `reference/` | A self-contained IoT pipeline with a simulated fleet, used to develop and test Hopwake |
-| `reference/qa/` | A broker and cluster locked down like a production one, to check the tap needs only read rights and to measure it (`scripts/qa-tap.sh`) |
+| `reference/qa/` | A broker and cluster locked down like a production one, to check the tap needs only read rights and to measure it (`scripts/qa-tap.sh`, also with Protobuf: `--protobuf reference/qa/protobuf`) |
+| `reference/registry/` | A pipeline whose readings go through a Confluent Schema Registry, in Avro and Protobuf; `scripts/check-scenario.sh` runs the shared checks every scenario must pass |
+| `reference/profiles/` | Device kinds as configuration: channels, cadence, and devices behind a gateway (`docs/rules.md`, "Device kinds") |
 
 ## Try it
 

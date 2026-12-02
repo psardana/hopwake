@@ -29,7 +29,9 @@ Each source is something a tap reads, or a hop a service marks itself. A source'
 | `seq_from` | Header or user property holding the sequence number |
 | `boot_field`, `boot_from` | Optional boot counter or boot ID, from a field or a header, so a reboot does not reuse journey IDs |
 | `time_field` | No sequence number: the field holding the reading's own time; a comma-separated list is tried in order |
-| `format` | `json` (default) or `protobuf` |
+| `format` | `json` (default), `protobuf`, or `registry`: records in a schema registry's wire format (a zero byte and the schema's ID before the payload), Avro, Protobuf or JSON Schema |
+| `registry` | Registry only: `url`, and `user` and `password_env` (the environment variable holding the password) for a registry that needs them. The tap reads each schema once, by ID, with read-only access; the record's type is the Avro record's or Protobuf message's full name |
+| `type_from` | JSON only: the Kafka header or MQTT 5 user property naming each message's type, for routes by type |
 | `proto` | Protobuf only: `path` (a directory of `.proto` files, relative to the rules file) and either `type_from` (the header or user property naming each message's type) or `type` (one fixed type) |
 | `as_type` | The message type to count readings as, where this hop no longer carries the original one |
 | `schema` | Optional JSON Schema file the payloads are declared to follow, relative to the rules file |
@@ -56,6 +58,24 @@ A payload that breaks its declared schema becomes a hop event with `op: error` a
 ```
 
 The tap compiles the directory once and decodes each payload as the type its header or user property names. The decoded message is handed on as JSON, with the proto field names, so shapes, schema checks, watch mode, redaction and mappings work as for JSON. Shapes take their types from the descriptor. A payload that does not decode, a missing required field or an unknown type becomes an `op: error` hop event with a short reason, and the same bad message is joined across hops by a hash of its bytes.
+
+## Schema registry sources
+
+Where producers write through a schema registry (Confluent, or Apicurio in its compatible mode), each record starts with the ID of the schema it was written with. The tap reads that schema from the registry once and decodes the record to JSON, so everything else (shapes, checks, watch mode, mappings) works as for JSON. Each hop event records which schema it used (`readings-value v2 (id 7)`), so a shape change shows with the schema version that brought it.
+
+```yaml
+  - name: Avro readings
+    kind: kafka
+    match: readings.avro
+    device_from_key: true
+    time_field: time
+    format: registry
+    registry: {url: "http://schema-registry:8081"}
+```
+
+- A record whose schema ID the registry does not know, or that does not fit its schema, becomes an `op: error` hop event with the reason. Take the device from the key or a header so such records still count for their device.
+- When the registry cannot be reached, schemas already read keep working. Records with a schema not read yet are not followed until the registry is back, and the tap's health shows them as missed at that hop.
+- `reference/registry` is a pipeline with Avro and Protobuf through a Confluent Schema Registry; `scripts/check-scenario.sh reference/registry/checks.env` runs the shared checks on it.
 
 ## Readings without a sequence number
 
