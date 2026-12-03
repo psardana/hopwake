@@ -649,6 +649,8 @@ func (s *server) device(w http.ResponseWriter, r *http.Request) {
 					view.Verdict.Since = &lastEver
 					view.Verdict.Sentence = "No readings on this channel since its last one."
 				}
+			} else if view.Expected && view.Verdict.State == verdict.OK {
+				view.Verdict = quietSince(device, view.Verdict, sub, now, want.Silence(kind.SilentAfter), blind[rt.Hops()[0]], s.grace)
 			}
 		}
 		for _, k := range kids {
@@ -727,6 +729,9 @@ func (s *server) device(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.Slice(stats, func(i, j int) bool { return stats[i].Hop < stats[j].Hop })
 	js = subsets[rt.Name]
+	if js == nil {
+		js = []verdict.Journey{} // an empty list, not null, for the page
+	}
 	if len(js) > 50 {
 		js = js[:50]
 	}
@@ -1213,6 +1218,29 @@ func (s *server) aliases(w http.ResponseWriter, r *http.Request) {
 }
 
 // judge works out one route's verdict for a device.
+// quietSince turns a healthy verdict on an expected channel into silence when
+// the channel's newest reading is older than its kind allows: every reading
+// in the window arrived, and then nothing more came. js is newest first. The
+// tap not watching the channel's first hop makes it unsure instead.
+func quietSince(device string, v verdict.Verdict, js []verdict.Journey, now time.Time, silentAfter time.Duration, b *verdict.Blind, grace time.Duration) verdict.Verdict {
+	if len(js) == 0 || silentAfter <= 0 {
+		return v
+	}
+	last := js[0].First
+	for _, h := range js[0].Hops {
+		if h.At.After(last) {
+			last = h.At
+		}
+	}
+	if now.Sub(last) <= silentAfter {
+		return v
+	}
+	q := verdict.Verdict{State: verdict.Silent, Since: &last, LastComplete: v.LastComplete, Median: v.Median,
+		Sentence: device + ": no readings on this channel since " + last.Format("15:04:05 MST") + "."}
+	q.Hold(device, b, now, grace)
+	return q
+}
+
 func (s *server) judge(device string, rt journey.TypedRoute, js []verdict.Journey, now time.Time, lastSeen *verdict.HopTime, blind map[string]*verdict.Blind) verdict.Verdict {
 	// A device that marks its own sends is judged from the device.
 	reported := map[string]bool{}

@@ -466,11 +466,12 @@ function renderFleet() {
 async function renderDevice(device, wantRoute) {
   setNav('');
   if (current !== device) selRoute = wantRoute || null;
-  else if (wantRoute && wantRoute !== selRoute && !selRoute) selRoute = wantRoute;
+  else if (wantRoute && wantRoute !== selRoute) { selRoute = wantRoute; selHop = null; selJourney = null; }
   const d = await get(`/api/devices/${encodeURIComponent(device)}?window=${win()}${selRoute ? `&route=${encodeURIComponent(selRoute)}` : ''}`);
   if (current !== device) { selHop = null; selJourney = null; current = device; remember(device); }
   if (shownRoute !== d.route_name) { selHop = null; shownRoute = d.route_name; }
   if (selJourney) { try { journeyCache[selJourney] = await get(`/api/journeys/${selJourney}`); } catch { selJourney = null; } }
+  d.journeys = d.journeys || [];
   const v = d.verdict, route = d.route, last = route.length - 1;
   const settled = d.journeys.find(j => Date.now() - new Date(j.first) >= 15000);
   const reached = settled ? settled.reached : -1;
@@ -483,9 +484,17 @@ async function renderDevice(device, wantRoute) {
   const bad = BAD.has(v.state);
   // The server's sentence uses the server's clock; say it again in local time.
   const lostToo = v.missing - (v.rejected || 0);
-  const quietChannel = (d.routes || []).length > 1 && v.state === 'silent' && !(d.journeys || []).length;
+  const fd = fleet.devices.find(x => x.device === d.device) || {};
+  // Silent on one channel while others still arrive; silent on all is the device itself.
+  const allQuiet = (fd.channels || []).length > 0 && fd.channels.every(c => c.state === 'silent' || c.state === 'unknown');
+  const quietChannel = (d.routes || []).length > 1 && v.state === 'silent' && !allQuiet;
   const waiting = v.state === 'unsure' ? (d.tap || []).find(b => b.hop === v.waiting_on) : null;
+  // Schema breaks at route hops; errors from traced services are not schema breaks.
+  const broken = (d.hops || []).filter(x => x.invalid > 0 && route.includes(x.hop)).sort((a, b) => route.indexOf(a.hop) - route.indexOf(b.hop))[0];
+  // Readings that reach no hop of the route because they break the schema at one.
+  const schemaStop = v.state === 'stopped' && !v.stopped_after && broken;
   const sentence = waiting ? `${tapText(waiting)}; no verdict until it catches up.`
+    : schemaStop ? `${broken.invalid} readings at ${hopShort(broken.hop)} could not be read: ${broken.invalid_reason}. Readings since ${time(v.since)} reach no hop after it.`
     : v.state === 'stopped' && v.not_reached && v.rejected
     ? `${v.stopped_at ? `The ${v.stopped_at}` : `A service before ${hopShort(v.not_reached)}`} rejected ${v.rejected} readings since ${time(v.since)}: ${v.reason}.${lostToo > 0 ? ` ${lostToo} more never arrived at ${hopShort(v.not_reached)}.` : ''}`
     : v.state === 'stopped' && v.not_reached
@@ -498,6 +507,8 @@ async function renderDevice(device, wantRoute) {
   const headline = v.state === 'stopped' && v.stopped_at && v.rejected ? `The ${v.stopped_at} rejects readings`
     : v.state === 'stopped' && v.stopped_at ? `Readings are lost at the ${v.stopped_at}`
     : v.state === 'stopped' && v.stopped_after ? `Readings stop after ${hopShort(v.stopped_after)}`
+    : schemaStop ? `Readings break the schema at ${hopShort(broken.hop)}`
+    : v.state === 'stopped' ? 'Readings reach no hop of the route'
     : quietChannel ? `Nothing arrives on the ${d.route_name} channel`
     : v.state === 'silent' ? 'No readings arrive'
     : v.state === 'unsure' ? 'Waiting for the tap'
@@ -508,10 +519,7 @@ async function renderDevice(device, wantRoute) {
   // A shape change at or before the stop, no later than 30 s after it began, is the likely cause.
   const cause = v.state === 'stopped' && v.since ? route.slice(0, stopIdx + 1).map(h => shapeBy[h]).filter(x => x && x.change && new Date(x.current.first) - new Date(v.since) <= 30000)[0] : null;
   const together = cause && Math.abs(new Date(cause.current.first) - new Date(v.since)) <= 30000;
-  // Schema breaks at route hops; errors from traced services are not schema breaks.
-  const broken = (d.hops || []).filter(x => x.invalid > 0 && route.includes(x.hop)).sort((a, b) => route.indexOf(a.hop) - route.indexOf(b.hop))[0];
-  const schemaText = broken ? ` ${broken.invalid} readings broke the declared schema at ${hopShort(broken.hop)}: ${broken.invalid_reason}.` : '';
-  const fd = fleet.devices.find(x => x.device === d.device) || {};
+  const schemaText = broken && !schemaStop ? ` ${broken.invalid} readings broke the declared schema at ${hopShort(broken.hop)}: ${broken.invalid_reason}.` : '';
   // The fleet judges silence per channel from the last sighting; say so when
   // the readings that did come were lost and then nothing more came.
   const chNow = (fd.channels || []).find(c => c.route === d.route_name);
@@ -559,6 +567,9 @@ async function renderDevice(device, wantRoute) {
   const firstHop = route.find(x => stat[x]) || route[0];
   const advice = waiting ? 'Hopwake could not see one of the hops this depends on. The verdict comes back once the tap catches up.'
     : v.state === 'stopped' && v.not_reached ? `Readings reach ${hopShort(v.stopped_after)} and never arrive at ${hopShort(v.not_reached)}. ${v.stopped_at ? `The ${v.stopped_at} carries them between those two hops: look there first${v.since ? `, from ${hm(v.since)} on` : ''}.` : 'Whatever sits between those two hops is where to look.'}${v.rejected ? ` It says why: ${v.reason}.` : ''}`
+    : schemaStop ? `Look at what writes to ${hopShort(broken.hop)}: its readings name a schema that does not fit them or that the schema source does not have. Compare the writer's schema with the one the source holds.`
+    : v.state === 'silent' && fd.behind_silent ? `Its gateway ${d.parent} is silent too, so start there: readings from this device reach Hopwake only through it. If the gateway comes back and this device does not, look at the device and its link to the gateway.`
+    : v.state === 'silent' && d.parent ? `Its gateway ${d.parent} is still sending, so the gateway is up: look at this device and its link to the gateway. The gateway's own log may say when it last heard from it.`
     : quietChannel ? `The device is not sending on this channel, or its messages never reach ${hopShort(route[0])}. Its other channels show whether the device itself is up; if they are healthy, look at what feeds this channel on the device.`
     : v.state === 'silent' ? `Nothing from this device reached any hop${v.since ? ` since ${hm(v.since)}` : ''}. Check that it is powered and connected, and the broker's log for it.`
     : v.state === 'ok' ? 'Nothing to look at: every reading reached every required hop.'
@@ -568,7 +579,7 @@ async function renderDevice(device, wantRoute) {
     <nav class="crumb" aria-label="Breadcrumb"><a href="#/">${icon('back', 16)}Fleet</a><span aria-hidden="true">/</span>${d.parent ? `<a class="mono" href="#/device/${encodeURIComponent(d.parent)}${d.route_name ? `?r=${encodeURIComponent(d.route_name)}` : ''}">${esc(d.parent)}</a><span aria-hidden="true">/</span>` : ''}<span class="mono" style="color:var(--ink)">${esc(d.device)}</span></nav>
     <div class="cols" style="justify-content:space-between;gap:24px">
       <div style="flex:1 1 640px;min-width:0">
-        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:14px">${stateChip(v.state, v.stopped_after, fd.expected, v.stopped_at, v.rejected > 0)}<span class="quiet" style="font-size:12px">${d.kind && d.kind !== 'base' ? `${esc(kindName(d.kind))}${d.parent ? ` behind ${esc(d.parent)}` : ''} · ` : d.parent ? `behind ${esc(d.parent)} · ` : ''}${routes.length > 1 ? `${esc(title(d.route_name))} channel · ` : ''}${route.length} hops${v.last_complete ? ` · last complete journey ${time(v.last_complete)}` : ''}</span></div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:14px">${schemaStop ? `<span class="chip bad">${icon('warn', 12)}Breaks schema at ${esc(hopShort(broken.hop))}</span>` : stateChip(v.state, v.stopped_after, fd.expected, v.stopped_at, v.rejected > 0)}<span class="quiet" style="font-size:12px">${d.kind && d.kind !== 'base' ? `${esc(kindName(d.kind))}${d.parent ? ` behind ${esc(d.parent)}` : ''} · ` : d.parent ? `behind ${esc(d.parent)} · ` : ''}${routes.length > 1 ? `${esc(title(d.route_name))} channel · ` : ''}${route.length} hops${v.last_complete ? ` · last complete journey ${time(v.last_complete)}` : ''}</span></div>
         <h1>${esc(headline)}</h1>
         <p class="lede">${esc(fullSentence)}</p>
         ${(d.findings || []).map(f => `<p class="lede" style="margin-top:8px"><span class="chip bad" style="margin-right:6px">Wrong values</span>${esc(findingText(d.device, f))}</p>`).join('')}
