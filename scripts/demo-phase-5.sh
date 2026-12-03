@@ -28,6 +28,8 @@ bold() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 step() { bold "── $*"; }
 wait_key() { if [ "$PAUSE" = 1 ]; then read -r -p "Press Enter to continue… " _; fi; }
 api() { curl -sf "http://localhost:8090$1"; }
+# wait_until SECONDS PATH EXPR: until a Python expression over the API answer d is true.
+wait_until() { local i; for i in $(seq 1 $(( $1 / 5 ))); do api "$2" 2>/dev/null | python3 -c "import json,sys; d=json.load(sys.stdin); sys.exit(0 if ($3) else 1)" 2>/dev/null && return 0; sleep 5; done; echo "  (gave up waiting)"; return 1; }
 # wait_for SECONDS PATH TEXT: until the API answer at PATH contains TEXT.
 wait_for() { local i; for i in $(seq 1 $(( $1 / 5 ))); do api "$2" 2>/dev/null | grep -q "$3" && return 0; sleep 5; done; echo "  (gave up waiting for $3)"; return 1; }
 
@@ -70,7 +72,7 @@ if [ -f scenarios/ems/compose.yaml ]; then
     HOPWAKE_FLEET=../scenarios/ems/fleet.txt HOPWAKE_NETWORK=hopwake-ems_default \
     "${HOP[@]}" up -d --build --quiet-pull 2>&1 | grep -E '^(ERROR|Error)|failed to solve' || true
   echo "Waiting for the faults to show…"
-  wait_for 420 /api/fleet '"behind_silent":true'
+  wait_until 480 /api/fleet 'any(x.get("behind_silent") for x in d["devices"]) and any(x["device"] == "WBEMS0000037" and x["state"] == "silent" for x in d["devices"])'
   api /api/fleet | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
@@ -91,7 +93,7 @@ for x in d["devices"]:
   wait_key
 
   step "4. Daily totals judged against what each system sent (a day is a minute here)"
-  wait_for 240 "/api/windows?window=15m" '"absent":\[{'
+  wait_until 300 "/api/windows?window=15m" 'len(d["absent"]) >= 6'
   api "/api/windows?window=15m" | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
