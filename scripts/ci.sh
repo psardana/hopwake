@@ -4,7 +4,7 @@
 #   scripts/ci.sh            everything: Go, the page, scripts, Compose files,
 #                            blocked words, and every hook in every language
 #   scripts/ci.sh --quick    the same without the hooks in other languages
-#                            (about a minute)
+#                            (about fifteen seconds)
 #   scripts/ci.sh --images   everything, and builds the Docker images too
 #   scripts/ci.sh --install-hook
 #                            run --quick before every git push from this clone
