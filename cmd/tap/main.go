@@ -285,7 +285,7 @@ func main() {
 					registryDownLogged.Store(now)
 					log.Printf("%s: %v; readings there are not followed until it is back", src.HopName(), err)
 				}
-				hl.saw(src.HopName(), delay, false)
+				hl.miss(src.HopName())
 				return
 			case err != nil:
 				decodeErr, schemaRef = err.Error(), res.Ref()

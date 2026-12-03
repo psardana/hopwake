@@ -55,17 +55,18 @@ outage() {
   eval "$OUTAGE_STOP" >/dev/null 2>&1
   local i blind=""
   for i in $(seq 1 30); do
-    blind=$(api /api/fleet | python3 -c "import json,sys; d=json.load(sys.stdin); print(','.join(sorted({b['hop'] for b in d.get('tap') or []})))")
+    # Readings counted as missed there, not just the gap the tap's restart leaves.
+    blind=$(api /api/fleet | python3 -c "import json,sys; d=json.load(sys.stdin); print(','.join(sorted({b['hop'] for b in d.get('tap') or [] if b.get('missed')})))")
     [[ ",$blind," == *",$OUTAGE_HOP,"* ]] && break
     sleep 5
   done
   eval "$OUTAGE_START" >/dev/null 2>&1
-  [[ ",$blind," == *",$OUTAGE_HOP,"* ]] || { echo "tap health never showed $OUTAGE_HOP (saw: ${blind:-nothing})"; return 1; }
+  [[ ",$blind," == *",$OUTAGE_HOP,"* ]] || { echo "tap health never showed readings missed at $OUTAGE_HOP (missed at: ${blind:-nowhere})"; return 1; }
   for i in $(seq 1 30); do
     api /api/fleet | python3 -c "import json,sys; d=json.load(sys.stdin); sys.exit(0 if '$OUTAGE_HOP' not in {b['hop'] for b in d.get('tap') or [] if not b.get('to') or True} else 1)" 2>/dev/null && break
     sleep 5
   done
-  echo "tap health showed $OUTAGE_HOP while the schema source was away"
+  echo "tap health showed readings missed at $OUTAGE_HOP while the schema source was away"
 }
 mapped() {
   curl -sf -X POST "$API/api/devices/$WATCH_DEVICE/watch" >/dev/null || { echo "could not watch $WATCH_DEVICE"; return 1; }
