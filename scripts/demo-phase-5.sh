@@ -96,11 +96,13 @@ for x in d["devices"]:
   wait_until 300 "/api/windows?window=15m" 'len(d["absent"]) >= 6'
   api "/api/windows?window=15m" | python3 -c '
 import json, sys
+from datetime import datetime
 d = json.load(sys.stdin)
 short = [w for w in d["windows"] if w.get("expected") and w["inputs"] < 0.9 * w["expected"]]
 print("  %d slices; %d built from too few readings, e.g.:" % (len(d["windows"]), len(short)))
 for w in short[:3]:
-    print("    system %s, %s: %d of %d readings" % (w["key"], w["start"][11:16], w["inputs"], w["expected"]))
+    at = datetime.fromisoformat(w["start"].replace("Z", "+00:00")).astimezone().strftime("%H:%M")
+    print("    system %s, %s: %d of %d readings" % (w["key"], at, w["inputs"], w["expected"]))
 print("  systems that stopped getting slices: " + ", ".join("%s (%s)" % (a["key"], a["device"]) for a in d["absent"]))'
   wait_key
 else
