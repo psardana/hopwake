@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Phase 7 demo: Hopwake on Azure, with sign-in and two projects.
+# Azure demo: Hopwake on Azure, with sign-in and two projects.
 # It runs against the live deployment (scripts/azure-live.sh) and changes
 # nothing there; it reads the tokens it needs from the deployment's vault.
 #
-#   scripts/demo-phase-7.sh             walk through it, pausing between steps
-#   scripts/demo-phase-7.sh --no-pause  run straight through (about 8 minutes)
-#   scripts/demo-phase-7.sh --local     also start the mqtt-kafka project
+#   scripts/demo-azure.sh             walk through it, pausing between steps
+#   scripts/demo-azure.sh --no-pause  run straight through (about 8 minutes)
+#   scripts/demo-azure.sh --local     also start the mqtt-kafka project
 #                                       locally with the test sign-in (Dex),
 #                                       to browse it as owner@hopwake.test
-#   scripts/demo-phase-7.sh --stop      stop what --local started
+#   scripts/demo-azure.sh --stop      stop what --local started
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -94,7 +94,7 @@ if [ "$LOCAL" = 1 ]; then
     docker compose -f deploy/compose.yaml up -d --build --quiet-pull >/dev/null 2>&1
   echo "Open http://localhost:8090 and sign in as owner@hopwake.test (password hopwake-owner), or as"
   echo "viewer@hopwake.test (hopwake-viewer), who sees the fleet but may not watch a device."
-  echo "Stop it with: scripts/demo-phase-7.sh --stop"
+  echo "Stop it with: scripts/demo-azure.sh --stop"
 fi
 
 bold "Done. Browse it at $URL"

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Phase 2 demo: Hopwake says why a device's data stopped, and follows it all
+# Why-it-stopped demo: Hopwake says why a device's data stopped, and follows it all
 # the way to the portal.
 #
-#   scripts/demo-phase-2.sh             walk through it, pausing between steps
-#   scripts/demo-phase-2.sh --no-pause  run straight through
-#   scripts/demo-phase-2.sh --stop      stop everything
+#   scripts/demo-why.sh             walk through it, pausing between steps
+#   scripts/demo-why.sh --no-pause  run straight through
+#   scripts/demo-why.sh --stop      stop everything
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -140,4 +140,4 @@ for svc in bridge normaliser; do
   "${REF[@]}" logs --no-log-prefix "$svc" 2>/dev/null | grep '"fault"' | tail -1
 done
 
-bold "Done. Stop everything with: scripts/demo-phase-2.sh --stop"
+bold "Done. Stop everything with: scripts/demo-why.sh --stop"

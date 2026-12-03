@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Phase 1 demo: Hopwake watches the reference pipeline from the outside and
+# Journey view demo: Hopwake watches the reference pipeline from the outside and
 # names the hop where a device's data stops, in the journey view.
 #
-#   scripts/demo-phase-1.sh             walk through it, pausing between steps
-#   scripts/demo-phase-1.sh --no-pause  run straight through
-#   scripts/demo-phase-1.sh --stop      stop everything
+#   scripts/demo-journey.sh             walk through it, pausing between steps
+#   scripts/demo-journey.sh --no-pause  run straight through
+#   scripts/demo-journey.sh --stop      stop everything
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -73,4 +73,4 @@ for hop in bridge normaliser; do
   "${REF[@]}" logs --no-log-prefix "$hop" 2>/dev/null | grep '"fault"' | tail -1
 done
 
-bold "Done. Stop everything with: scripts/demo-phase-1.sh --stop"
+bold "Done. Stop everything with: scripts/demo-journey.sh --stop"

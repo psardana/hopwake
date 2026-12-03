@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Phase 6 demo: the tap at fleet scale over mutual TLS, AWS IoT Core and Azure
+# Fleet-scale demo: the tap at fleet scale over mutual TLS, AWS IoT Core and Azure
 # IoT Hub pipelines, and Sparkplug B, each with the shared checks.
 #
-#   scripts/demo-phase-6.sh             walk through it, pausing between steps
-#   scripts/demo-phase-6.sh --no-pause  run straight through (about 25 minutes)
-#   scripts/demo-phase-6.sh --stop      stop everything
+#   scripts/demo-fleet-scale.sh             walk through it, pausing between steps
+#   scripts/demo-fleet-scale.sh --no-pause  run straight through (about 25 minutes)
+#   scripts/demo-fleet-scale.sh --stop      stop everything
 #
 # Step 3 runs Microsoft's Event Hubs emulator, which starts only once its
 # licence is accepted: run with ACCEPT_EULA=Y to include it. The real-cloud
@@ -107,4 +107,4 @@ echo "scripts/cloud-aws.sh up | run | down and scripts/cloud-azure.sh up | run |
 echo "half of steps 2 and 3, run the checks against it with read-only rights for the tap, and delete"
 echo "it all again, tagged app=hopwake. They cost money: estimate first, and run them on purpose."
 
-bold "Done. Stop everything with: scripts/demo-phase-6.sh --stop"
+bold "Done. Stop everything with: scripts/demo-fleet-scale.sh --stop"

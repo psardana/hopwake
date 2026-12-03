@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Phase 0 demo: the reference pipeline, a device that silently stops, and the
+# Journey probe demo: the reference pipeline, a device that silently stops, and the
 # journey probe that finds where it stopped.
 #
-#   scripts/demo-phase-0.sh             walk through it, pausing between steps
-#   scripts/demo-phase-0.sh --no-pause  run straight through
-#   scripts/demo-phase-0.sh --tracing   also start Jaeger with stock OpenTelemetry
-#   scripts/demo-phase-0.sh --stop      stop everything
+#   scripts/demo-probe.sh             walk through it, pausing between steps
+#   scripts/demo-probe.sh --no-pause  run straight through
+#   scripts/demo-probe.sh --tracing   also start Jaeger with stock OpenTelemetry
+#   scripts/demo-probe.sh --stop      stop everything
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -77,4 +77,4 @@ if [ "$TRACING" = 1 ]; then
   echo "Every trace is one span with status OK: nothing says the data was lost."
 fi
 
-bold "Done. Stop everything with: scripts/demo-phase-0.sh --stop"
+bold "Done. Stop everything with: scripts/demo-probe.sh --stop"

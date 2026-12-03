@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Phases 12 and 13 demo: plants, stores and controllers, and fleets counted
+# Plants demo: plants, stores and controllers, and fleets counted
 # in millions. Twelve plants of 40 sensors, one plant's link cut, judged and
 # alerted as one plant, with plants given by the fleet file; controllers read
 # over OPC UA, signed and encrypted; a large fleet counted rather than
@@ -8,8 +8,8 @@
 # runs locally with its faults planted, then stops. Needs Docker with about
 # 4 GB free memory.
 #
-#   scripts/demo-phase-13.sh             walk through it, pausing between steps
-#   scripts/demo-phase-13.sh --no-pause  run straight through (about 15 minutes)
+#   scripts/demo-plants.sh             walk through it, pausing between steps
+#   scripts/demo-plants.sh --no-pause  run straight through (about 15 minutes)
 set -uo pipefail
 # The whole script is one block, so bash reads it all before running any of
 # it, and an edit to this file during a run cannot break that run.

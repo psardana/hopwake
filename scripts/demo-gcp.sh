@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Phase 14 demo: Google Cloud end to end. A Pub/Sub, Dataflow and BigQuery
+# Google Cloud demo: Google Cloud end to end. A Pub/Sub, Dataflow and BigQuery
 # pipeline runs here on emulators, its job on Beam's direct runner: a device
 # the job leaves out, rows BigQuery refuses with its reason, and how the job
 # changes the fields; then what the same pipeline showed on a real project,
 # with the job on Dataflow and Hopwake on GKE Autopilot with no key; and the
 # chart's settings for GKE. Needs Docker with about 3 GB free memory.
 #
-#   scripts/demo-phase-14.sh             walk through it, pausing between steps
-#   scripts/demo-phase-14.sh --no-pause  run straight through (about 10 minutes)
+#   scripts/demo-gcp.sh             walk through it, pausing between steps
+#   scripts/demo-gcp.sh --no-pause  run straight through (about 10 minutes)
 set -uo pipefail
 # The whole script is one block, so bash reads it all before running any of
 # it, and an edit to this file during a run cannot break that run.
@@ -24,7 +24,6 @@ done
 
 API=http://localhost:8090
 TOKEN=hopwake-dev-checks
-REVIEWS=${HOPWAKE_REVIEWS:-../hopwake-reviews}
 bold() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 step() { bold "── $*"; }
 wait_key() { if [ "$PAUSE" = 1 ]; then read -r -p "Press Enter to continue… " _; fi; }
@@ -58,7 +57,7 @@ HOPWAKE_STORE_BIGQUERY='project=hopwake-local;endpoint=http://bigquery:9050' \
   docker compose -f deploy/compose.yaml up -d --build >/dev/null 2>&1
 for _ in $(seq 1 60); do curl -sf -o /dev/null -H "Authorization: Bearer $TOKEN" "$API/api/fleet" && break; sleep 5; done
 curl -s -o /dev/null -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"minutes":60,"note":"phase 14 demo"}' "$API/api/devices/dev-02/watch"
+  -d '{"minutes":60,"note":"Google Cloud demo"}' "$API/api/devices/dev-02/watch"
 until_state dev-03 stopped
 until_state dev-07 stopped
 verdict dev-01; verdict dev-03; verdict dev-07
@@ -76,14 +75,8 @@ docker compose -f reference/dataflow/compose.yaml down -v >/dev/null 2>&1
 wait_key
 
 step "3. On a real project: the job on Dataflow, Hopwake on GKE Autopilot"
-f=$REVIEWS/reviews/phase-14/gcp-dataflow-real-2026-11-23.txt
-if [ -f "$f" ]; then
-  grep -E '^\| [0-9]' "$f" | sed 's/^/  /'
-  sed -n '/^Fleet verdicts/,/^$/p' "$f" | sed 's/^/  /'
-  grep -E '^What asking BigQuery cost' "$f" | sed 's/^/  /'
-else
-  echo "  (the run's results are in the reviews repository: $f)"
-fi
+echo "  scripts/cloud-gcp-dataflow.sh up, run and down run this pipeline on a project of yours."
+echo "  What a real run showed, BigQuery's own refusal and what asking cost: docs/guides/dataflow.md"
 wait_key
 
 step "4. The Helm chart on GKE: the tap's identity and internal load balancers"

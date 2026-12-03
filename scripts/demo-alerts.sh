@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Phase 8 demo: alerts when a device stops, payload samples from hooks, and
+# Alerts demo: alerts when a device stops, payload samples from hooks, and
 # access by group. Steps 1, 2 and 4 run against the live Azure deployment
 # (scripts/azure-live.sh) and change nothing there but the watch list (the
 # devices of step 2, watched for two hours); step 3 runs the group tests
 # against their stand-ins on this machine.
 #
-#   scripts/demo-phase-8.sh             walk through it, pausing between steps
-#   scripts/demo-phase-8.sh --no-pause  run straight through (about 5 minutes)
+#   scripts/demo-alerts.sh             walk through it, pausing between steps
+#   scripts/demo-alerts.sh --no-pause  run straight through (about 5 minutes)
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -49,7 +49,7 @@ echo "Hooks follow the capture list (the redact list and the watched devices) an
 echo "stored or served, redacted, for watched devices only. Watching six devices for two hours:"
 for d in SN00000020 SN00000021 SN00000030 SN00000031 SN00000032 SN00000046; do
   curl -s -o /dev/null -X POST -H "Authorization: Bearer $CHECKS" -H 'Content-Type: application/json' \
-    -d '{"minutes":120,"note":"Phase 8 demo"}' "$API/api/devices/$d/watch"
+    -d '{"minutes":120,"note":"alerts demo"}' "$API/api/devices/$d/watch"
 done
 curl -s -H "Authorization: Bearer $CHECKS" "$API/api/capture" | python3 -c "
 import json, sys
@@ -66,7 +66,7 @@ for e in d['edges']:
     ex = next((r for r in rel if r.get('kind') == 'scale'), rel[0] if rel else None)
     print('  %-36s → %-36s %4d pairs, %d devices%s' % (e['from'], e['to'], e.get('pairs') or 0, e.get('devices') or 0,
           ('   e.g. %s = %s' % (ex['out'], ex['expr'])) if ex else ''))"
-echo "Before Phase 8 every edge into a hook: hop had 0 pairs. The device-marks edge stays at 0: device marks carry no payload."
+echo "Before payload samples, every edge into a hook: hop had 0 pairs. The device-marks edge stays at 0: device marks carry no payload."
 wait_key
 
 step "3. Access by group: Entra ID and Google Workspace, against stand-ins"

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Phase 5 demo: one command for every check, device kinds and channels,
+# Checks demo: one command for every check, device kinds and channels,
 # devices behind a gateway, aggregated outputs judged against what their
 # devices sent, and a pipeline that writes through a schema registry.
 #
-#   scripts/demo-phase-5.sh             walk through it, pausing between steps
-#   scripts/demo-phase-5.sh --no-pause  run straight through (about 15 minutes)
-#   scripts/demo-phase-5.sh --stop      stop everything
+#   scripts/demo-checks.sh             walk through it, pausing between steps
+#   scripts/demo-checks.sh --no-pause  run straight through (about 15 minutes)
+#   scripts/demo-checks.sh --stop      stop everything
 #
 # Steps 3 and 4 use a private scenario kept outside the repository ($HOPWAKE_PRIVATE_SCENARIO), local to
 # one machine and not part of this repository; without it they are skipped.
@@ -60,7 +60,7 @@ if [ -f $PRIVATE/compose.yaml ]; then
   step "3. Device kinds, channels, and devices behind a gateway (mqtt-kafka scenario)"
   echo "Energy devices expect measurements, status and, once they have one, meter values; each"
   echo "meter is judged on its own behind its device. Faults from 150 s: meter routing lost,"
-  echo "SN00000036 offline, SN00000037's meter offline, and the measurement faults of Phase 4."
+  echo "SN00000036 offline, SN00000037's meter offline, and the measurement faults from the hooks demo."
   "${HOP[@]}" down -v --remove-orphans >/dev/null 2>&1
   "${REG[@]}" down -v >/dev/null 2>&1
   export HOPWAKE_OTLP_ENDPOINT=http://collector:4318 HOPWAKE_API=http://journey:8090 BRIDGE_FAULT_DROP_DEVICES=SN00000042 \
@@ -111,4 +111,4 @@ else
 fi
 
 bold "Done. The tap at fleet scale: scripts/qa-tap.sh --protobuf $PRIVATE/qa (about 10 minutes)."
-bold "Stop everything with: scripts/demo-phase-5.sh --stop"
+bold "Stop everything with: scripts/demo-checks.sh --stop"

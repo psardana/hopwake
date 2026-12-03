@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Phase 10 demo: three more kinds of pipeline, each followed without changing
+# Pipelines demo: three more kinds of pipeline, each followed without changing
 # it. LoRaWAN through gateways and a network server; edge gateways that keep
 # readings while they cannot send; sinks with no place for a hook, followed by
 # their consumer groups. Each runs locally with its faults brought forward,
 # then stops. Needs Docker with about 6 GB free memory.
 #
-#   scripts/demo-phase-10.sh             walk through it, pausing between steps
-#   scripts/demo-phase-10.sh --no-pause  run straight through (about 15 minutes)
+#   scripts/demo-pipelines.sh             walk through it, pausing between steps
+#   scripts/demo-pipelines.sh --no-pause  run straight through (about 15 minutes)
 set -uo pipefail
 cd "$(dirname "$0")/.."
 

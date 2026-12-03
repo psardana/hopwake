@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Phase 11 demo: more streams and ingest, each followed without changing the
+# Streams and ingest demo: more streams and ingest, each followed without changing the
 # pipeline. RabbitMQ through a queue of the tap's own; NATS core subjects and a
 # JetStream stream through a consumer whose rights name only it; Google Cloud
 # Pub/Sub on Google's emulator, with a filter that leaves a device out; and
@@ -7,8 +7,8 @@
 # what it refused, and why. Each runs locally with its faults brought
 # forward, then stops. Needs Docker with about 4 GB free memory.
 #
-#   scripts/demo-phase-11.sh             walk through it, pausing between steps
-#   scripts/demo-phase-11.sh --no-pause  run straight through (about 20 minutes)
+#   scripts/demo-streams.sh             walk through it, pausing between steps
+#   scripts/demo-streams.sh --no-pause  run straight through (about 20 minutes)
 set -uo pipefail
 # The whole script is one block, so bash reads it all before running any of
 # it, and an edit to this file during a run cannot break that run.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Phase 9 demo: ready for a first outside team. Guides whose values come from
+# First outside team demo: ready for a first outside team. Guides whose values come from
 # real runs and stay true in CI; alerts that say less and say the right
 # thing; mappings you can trust; the journey view when an ID comes back; the
 # install paths; and the publish-day check. Steps 2 to 4 run against the
@@ -7,8 +7,8 @@
 # stopped, stops it again at the end, and changes nothing there but one
 # silence it sets and removes.
 #
-#   scripts/demo-phase-9.sh             walk through it, pausing between steps
-#   scripts/demo-phase-9.sh --no-pause  run straight through (about 10 minutes)
+#   scripts/demo-first-team.sh             walk through it, pausing between steps
+#   scripts/demo-first-team.sh --no-pause  run straight through (about 10 minutes)
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -59,7 +59,7 @@ step "2. Alerts that say the right thing"
 echo "Silence a device for 10 minutes, as for a firmware rollout. A stop it holds back is told"
 echo "when the silence ends, if it still lasts:"
 id=$(curl -s -X POST -H "Authorization: Bearer $CHECKS" -H 'Content-Type: application/json' \
-  -d '{"devices":"SN00000044","minutes":10,"note":"Phase 9 demo"}' "$API/api/silences" | python3 -c "import json,sys; print(json.load(sys.stdin).get('id',''))")
+  -d '{"devices":"SN00000044","minutes":10,"note":"first outside team demo"}' "$API/api/silences" | python3 -c "import json,sys; print(json.load(sys.stdin).get('id',''))")
 get /api/silences | python3 -c "
 import json, sys
 for s in json.load(sys.stdin):

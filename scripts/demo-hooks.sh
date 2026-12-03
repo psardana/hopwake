@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Phase 4 demo: hooks in every language, devices that mark their own sends,
+# Hooks demo: hooks in every language, devices that mark their own sends,
 # and a tap that needs only read rights.
 #
-#   scripts/demo-phase-4.sh             walk through it, pausing between steps
-#   scripts/demo-phase-4.sh --no-pause  run straight through
-#   scripts/demo-phase-4.sh --stop      stop everything
+#   scripts/demo-hooks.sh             walk through it, pausing between steps
+#   scripts/demo-hooks.sh --no-pause  run straight through
+#   scripts/demo-hooks.sh --stop      stop everything
 #
 # A private scenario, kept outside the repository ($HOPWAKE_PRIVATE_SCENARIO), is not part of
 # this repository. When it is there, step 4 runs it: the same path with a
@@ -52,4 +52,4 @@ else
   step "4. (The mqtt-kafka scenario is not on this machine; skipped.)"
 fi
 
-bold "Done. Load numbers: scripts/qa-tap.sh (about 12 minutes). Stop everything with: scripts/demo-phase-4.sh --stop"
+bold "Done. Load numbers: scripts/qa-tap.sh (about 12 minutes). Stop everything with: scripts/demo-hooks.sh --stop"
