@@ -89,7 +89,7 @@ No header was needed and nothing in the pipeline changed: the tap derives each r
 | `GET :8090/api/devices/{device}?window=15m` | Verdict, hop counts and the latest journeys of one device |
 | `GET :8090/api/journeys/{journey_id}` | Every hop of one reading, with payloads for watched devices |
 | `POST`, `DELETE :8090/api/devices/{device}/watch` | Start or stop watching a device |
-| `GET :8090/api/mappings` | Proposed and confirmed field mappings per route edge |
+| `GET :8090/api/mappings` | Proposed and confirmed field mappings per channel and edge |
 | `GET :8090/api/windows?window=15m` | Aggregated outputs, with the devices missing from each |
 
 How to describe a pipeline to Hopwake: [docs/rules.md](docs/rules.md).

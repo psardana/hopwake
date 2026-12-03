@@ -658,13 +658,34 @@ async function renderMappings() {
   current = null;
   setNav('navMappings');
   const m = await get('/api/mappings');
+  // One card per channel; the selected channel's edges below it.
+  const chans = (m.routes || []).map(r => r.name);
+  const edgesOf = name => m.edges.filter(e => (e.route || '') === name);
+  const want = (location.hash.match(/[?&]r=([^&]+)/) || [])[1];
+  const pick = want && chans.includes(decodeURIComponent(want)) ? decodeURIComponent(want)
+    : chans.find(c => edgesOf(c).some(e => e.relations.length)) || chans[0];
+  const summary = es => {
+    const rels = es.flatMap(e => e.relations), conf = rels.filter(r => r.status === 'confirmed' && !r.partial).length;
+    const broken = rels.filter(r => r.status === 'differs' || r.partial).length, unseen = es.reduce((n, e) => n + Object.keys(e.unseen || {}).length, 0);
+    const pairs = Math.max(0, ...es.map(e => e.pairs));
+    return { rels: rels.length, conf, broken, unseen, pairs };
+  };
+  const chanCard = c => { const x = summary(edgesOf(c)); return `<a class="chan${c === pick ? ' on' : ''}" href="#/mappings?r=${encodeURIComponent(c)}" style="text-decoration:none;color:inherit">
+      <span class="cn">${icon('map', 16)}${esc(title(c))}</span>
+      <span class="cm">${plural(edgesOf(c).length, 'service step', 'service steps')}</span>
+      <span style="font-size:13px;${x.broken ? 'color:var(--warn)' : 'color:var(--soft)'}">${x.broken ? `${plural(x.broken, 'mapping differs', 'mappings differ')}` : x.rels ? `${plural(x.rels, 'field mapped', 'fields mapped')}${x.conf ? `, ${x.conf} confirmed` : ''}` : x.pairs >= m.min_pairs ? 'no field follows consistently' : x.pairs ? `${x.pairs} of ${m.min_pairs} paired readings so far` : 'no watched readings yet'}</span></a>`; };
+  const shown = edgesOf(pick);
+  // Steps into hooks carry no payloads: one line for all of them.
+  const bare = shown.filter(e => !e.relations.length && /^(hook|span):/.test(e.to) && !e.unseen);
+  const full = shown.filter(e => !bare.includes(e));
   const statusChip = r => r.status === 'confirmed' && r.partial ? `<span class="chip bad">Confirmed, broken by ${esc((r.outliers || []).join(', '))}</span>`
     : r.status === 'confirmed' ? `<span class="chip ok">${icon('check', 12)}Confirmed</span>`
     : r.status === 'differs' ? `<span class="chip bad" title="confirmed: ${esc(r.confirmed)}">Differs from ${esc(r.confirmed)}</span>`
     : '<span class="chip shape">Not confirmed</span>';
   $('view').innerHTML = `
     <div><p class="eyebrow">Mappings</p><h1>How each service changes the data</h1><p class="lede">Worked out from the same readings seen on both sides of a service. Only watched devices give paired readings; a proposal needs ${m.min_pairs} of them, 95% agreeing. Confirm one by adding it to the route step in the rules file, where it is reviewed like code; Hopwake then checks every watched reading against it.</p></div>
-    ${m.edges.map((e, i) => `<section class="card" style="display:flex;flex-direction:column;gap:14px" aria-label="Edge ${i + 1}">
+    ${chans.length > 1 ? `<div class="chans" role="tablist" aria-label="Channels">${chans.map(chanCard).join('')}</div>` : ''}
+    ${full.map((e, i) => `<section class="card" style="display:flex;flex-direction:column;gap:14px" aria-label="Edge ${i + 1}">
       <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
         <span style="font-weight:600;display:flex;align-items:center;gap:8px">${icon(hopIcon(e.from), 16, 'color:var(--quiet)')}<span class="mono">${esc(hopShort(e.from))}</span> → ${icon(hopIcon(e.to), 16, 'color:var(--quiet)')}<span class="mono">${esc(hopShort(e.to))}</span>${e.via ? ` <span class="quiet" style="font-weight:400">via ${esc(e.via)}</span>` : ''}</span>
         <span class="quiet" style="font-size:13px">${e.pairs} paired readings from ${e.devices} watched ${e.devices === 1 ? 'device' : 'devices'}, last 24 hours</span>
@@ -676,7 +697,8 @@ async function renderMappings() {
       ${e.dropped.length ? `<div class="quiet">Not carried on from ${esc(hopShort(e.from))}: <span class="mono">${e.dropped.map(esc).join(', ')}</span></div>` : ''}
       ${e.unseen ? `<div class="quiet">Confirmed but not seen in the readings: <span class="mono">${Object.entries(e.unseen).map(([f, x]) => esc(`${f} = ${x}`)).join(', ')}</span></div>` : ''}
       ${e.relations.length ? `<div><div class="quiet" style="font-size:12px;margin-bottom:4px">As it would go on the route step for ${esc(hopShort(e.to))}</div><pre class="payload">${esc(e.yaml)}</pre></div>` : ''}
-    </section>`).join('') || '<div class="list"><div class="empty">No services seen between two hops yet.</div></div>'}`;
+    </section>`).join('') || (bare.length ? '' : '<div class="list"><div class="empty">No services seen between two hops yet.</div></div>')}
+    ${bare.length ? `<p class="quiet">${bare.map(e => `<span class="mono">${esc(hopShort(e.to))}</span>`).join(', ')}: ${esc(bare.length === 1 ? 'the service marks readings there' : 'the services mark readings there')} without payloads, so there is nothing to map.</p>` : ''}`;
 }
 
 const windowName = w => `${w.key} ${w.op}, ${time(w.start)}`;
@@ -788,7 +810,7 @@ async function route() {
   try {
     await loadFleet();
     if (m) await renderDevice(decodeURIComponent(m[1]), m[2] ? decodeURIComponent(m[2]) : null);
-    else if (location.hash === '#/mappings') await renderMappings();
+    else if (location.hash.startsWith('#/mappings')) await renderMappings();
     else if (location.hash.startsWith('#/aggregates')) await renderAggregates();
     else { current = null; renderFleet(); }
   } catch (e) { $('view').innerHTML = `<div class="err">${esc(e.message)}</div>`; }

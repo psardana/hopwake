@@ -237,19 +237,32 @@ func (c *Config) RequiredHops() []string {
 // Mapping returns the confirmed mapping into hop, parsed; nil if none.
 func (c *Config) Mapping(hop string) map[string]mapping.Expr {
 	for _, s := range c.allSteps() {
-		if s.Hop != hop || len(s.Mapping) == 0 {
-			continue
+		if s.Hop == hop && len(s.Mapping) > 0 {
+			return s.parsedMapping()
 		}
-		out := map[string]mapping.Expr{}
-		for f, x := range s.Mapping {
-			e, err := mapping.ParseExpr(x)
-			if err == nil {
-				out[f] = e
-			}
-		}
-		return out
 	}
 	return nil
+}
+
+// Mapping returns the confirmed mapping into hop on this route, parsed; nil
+// if none. Channels sharing a hop can map different fields into it.
+func (r TypedRoute) Mapping(hop string) map[string]mapping.Expr {
+	for _, s := range r.Steps {
+		if s.Hop == hop && len(s.Mapping) > 0 {
+			return s.parsedMapping()
+		}
+	}
+	return nil
+}
+
+func (s Step) parsedMapping() map[string]mapping.Expr {
+	out := map[string]mapping.Expr{}
+	for f, x := range s.Mapping {
+		if e, err := mapping.ParseExpr(x); err == nil {
+			out[f] = e
+		}
+	}
+	return out
 }
 
 // UnmarshalYAML accepts a step as a plain hop name or as a mapping.

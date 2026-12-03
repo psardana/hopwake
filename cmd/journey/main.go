@@ -151,10 +151,13 @@ var schema = []string{
 		journey_id String,
 		seq UInt64,
 		hop LowCardinality(String),
-		payload String
+		payload String,
+		message_type LowCardinality(String)
 	) ENGINE = MergeTree
 	ORDER BY (tenant, device, ts)
 	TTL toDateTime(ts) + INTERVAL 24 HOUR`,
+	// Mappings are proposed per channel, so a sample keeps its message type.
+	`ALTER TABLE payload_samples ADD COLUMN IF NOT EXISTS message_type LowCardinality(String)`,
 	`DROP VIEW IF EXISTS payload_samples_mv`,
 	`CREATE MATERIALIZED VIEW payload_samples_mv TO payload_samples AS
 	SELECT
@@ -164,7 +167,8 @@ var schema = []string{
 		TraceId AS journey_id,
 		toUInt64OrZero(SpanAttributes['hopwake.seq']) AS seq,
 		SpanAttributes['hopwake.hop'] AS hop,
-		SpanAttributes['hopwake.payload'] AS payload
+		SpanAttributes['hopwake.payload'] AS payload,
+		SpanAttributes['hopwake.message.type'] AS message_type
 	FROM otel_traces
 	WHERE SpanAttributes['hopwake.payload'] != ''`,
 	// Aggregated outputs and how to find the readings behind them.

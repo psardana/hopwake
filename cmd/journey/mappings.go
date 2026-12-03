@@ -6,6 +6,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/psardana/hopwake/internal/journey"
 	"github.com/psardana/hopwake/internal/mapping"
 )
 
@@ -23,8 +24,10 @@ type pairPoint struct {
 }
 
 // pairs returns readings captured at both hops of an edge (watched devices
-// only), newest first. device may be empty for all devices.
-func (s *server) pairs(ctx context.Context, inHop, outHop, device string, from time.Time, limit int) ([]pairPoint, error) {
+// only), newest first. device may be empty for all devices; types, when set,
+// keeps only readings of those message types (one channel's), and those
+// with no type.
+func (s *server) pairs(ctx context.Context, inHop, outHop, device string, types []string, from time.Time, limit int) ([]pairPoint, error) {
 	q := `SELECT a.device, a.seq, b.ts, a.payload, b.payload
 		FROM payload_samples AS a
 		INNER JOIN payload_samples AS b ON a.journey_id = b.journey_id AND a.device = b.device
@@ -34,6 +37,16 @@ func (s *server) pairs(ctx context.Context, inHop, outHop, device string, from t
 	if device != "" {
 		q += ` AND a.device = ?`
 		args = append(args, device)
+	}
+	if len(types) > 0 {
+		// A route's types are prefixes, as in TypedRoute.Covers. A reading
+		// whose source names no type follows every typed route.
+		q += ` AND (a.message_type = ''`
+		for _, t := range types {
+			q += ` OR a.message_type = ? OR startsWith(a.message_type, ?)`
+			args = append(args, t, t+".")
+		}
+		q += `)`
 	}
 	q += ` ORDER BY b.ts DESC LIMIT ?`
 	args = append(args, limit)
@@ -67,6 +80,7 @@ type proposedRelation struct {
 }
 
 type edgeMapping struct {
+	Route     string             `json:"route"` // the channel this edge belongs to
 	From      string             `json:"from"`
 	To        string             `json:"to"`
 	Via       string             `json:"via,omitempty"`
@@ -79,56 +93,71 @@ type edgeMapping struct {
 	YAML      string             `json:"yaml"`
 }
 
-// mappings proposes, per route edge, how the service maps fields, from the
-// readings of watched devices in the last 24 hours, next to what is confirmed.
+// mappings proposes, per channel and edge, how the service maps fields, from
+// the readings of watched devices in the last 24 hours, next to what is
+// confirmed. Each channel is paired only on its own message types, since
+// channels sharing a hop carry different fields.
 func (s *server) mappings(w http.ResponseWriter, r *http.Request) {
-	hops := s.rules.Hops()
 	from := time.Now().Add(-24 * time.Hour)
 	out := []edgeMapping{}
-	for i := 0; i+1 < len(hops); i++ {
-		ps, err := s.pairs(r.Context(), hops[i], hops[i+1], "", from, 2000)
-		if err != nil {
-			httpError(w, err)
-			return
-		}
-		raw := make([]mapping.Pair, len(ps))
-		devices := map[string]bool{}
-		for k, p := range ps {
-			raw[k] = p.Pair
-			devices[p.Device] = true
-		}
-		prop := mapping.Propose(raw, minPairs, agreeShare)
-		confirmed := s.rules.Mapping(hops[i+1])
-		e := edgeMapping{From: hops[i], To: hops[i+1], Via: s.rules.Via(hops[i+1]), Pairs: prop.Pairs, Devices: len(devices),
-			Dropped: prop.Dropped, New: prop.New, YAML: mapping.YAML(prop.Relations), Relations: []proposedRelation{}}
-		seen := map[string]bool{}
-		for _, rel := range prop.Relations {
-			pr := proposedRelation{Relation: rel, Status: "new"}
-			if c, ok := confirmed[rel.Out]; ok {
-				pr.Confirmed = c.String()
-				pr.Status = "differs"
-				if c.String() == rel.Expr {
-					pr.Status = "confirmed"
-				}
+	routes := []map[string]any{}
+	for _, rt := range s.rules.AllRoutes() {
+		hops, via := rt.Hops(), viaOf(rt)
+		routes = append(routes, map[string]any{"name": rt.Name, "types": rt.Types, "hops": hops})
+		for i := 0; i+1 < len(hops); i++ {
+			e, err := s.edge(r.Context(), rt, hops[i], hops[i+1], via[hops[i+1]], from)
+			if err != nil {
+				httpError(w, err)
+				return
 			}
-			seen[rel.Out] = true
-			e.Relations = append(e.Relations, pr)
+			out = append(out, e)
 		}
-		for f, c := range confirmed {
-			if !seen[f] {
-				if e.Unseen == nil {
-					e.Unseen = map[string]string{}
-				}
-				e.Unseen[f] = c.String()
-			}
-		}
-		out = append(out, e)
 	}
-	writeJSON(w, map[string]any{"min_pairs": minPairs, "edges": out})
+	writeJSON(w, map[string]any{"min_pairs": minPairs, "routes": routes, "edges": out})
+}
+
+func (s *server) edge(ctx context.Context, rt journey.TypedRoute, in, to, via string, from time.Time) (edgeMapping, error) {
+	ps, err := s.pairs(ctx, in, to, "", rt.Types, from, 2000)
+	if err != nil {
+		return edgeMapping{}, err
+	}
+	raw := make([]mapping.Pair, len(ps))
+	devices := map[string]bool{}
+	for k, p := range ps {
+		raw[k] = p.Pair
+		devices[p.Device] = true
+	}
+	prop := mapping.Propose(raw, minPairs, agreeShare)
+	confirmed := rt.Mapping(to)
+	e := edgeMapping{Route: rt.Name, From: in, To: to, Via: via, Pairs: prop.Pairs, Devices: len(devices),
+		Dropped: prop.Dropped, New: prop.New, YAML: mapping.YAML(prop.Relations), Relations: []proposedRelation{}}
+	seen := map[string]bool{}
+	for _, rel := range prop.Relations {
+		pr := proposedRelation{Relation: rel, Status: "new"}
+		if c, ok := confirmed[rel.Out]; ok {
+			pr.Confirmed = c.String()
+			pr.Status = "differs"
+			if c.String() == rel.Expr {
+				pr.Status = "confirmed"
+			}
+		}
+		seen[rel.Out] = true
+		e.Relations = append(e.Relations, pr)
+	}
+	for f, c := range confirmed {
+		if !seen[f] {
+			if e.Unseen == nil {
+				e.Unseen = map[string]string{}
+			}
+			e.Unseen[f] = c.String()
+		}
+	}
+	return e, nil
 }
 
 // finding is a confirmed mapping that a device's readings broke.
 type finding struct {
+	Route   string           `json:"route,omitempty"`
 	Via     string           `json:"via,omitempty"`
 	From    string           `json:"from"`
 	To      string           `json:"to"`
@@ -142,31 +171,33 @@ type finding struct {
 
 // findings checks a device's watched readings against confirmed mappings.
 func (s *server) findings(ctx context.Context, device string, from time.Time) ([]finding, error) {
-	hops := s.rules.Hops()
 	out := []finding{}
-	for i := 0; i+1 < len(hops); i++ {
-		m := s.rules.Mapping(hops[i+1])
-		if len(m) == 0 {
-			continue
-		}
-		ps, err := s.pairs(ctx, hops[i], hops[i+1], device, from, 500)
-		if err != nil {
-			return nil, err
-		}
-		f := finding{Via: s.rules.Via(hops[i+1]), From: hops[i], To: hops[i+1], Checked: len(ps)}
-		for _, p := range ps { // newest first
-			mm := mapping.Check(m, p.Pair)
-			if len(mm) == 0 {
+	for _, rt := range s.rules.AllRoutes() {
+		hops := rt.Hops()
+		for i := 0; i+1 < len(hops); i++ {
+			m := rt.Mapping(hops[i+1])
+			if len(m) == 0 {
 				continue
 			}
-			if f.Broken == 0 {
-				f.Example, f.Seq, f.Last = mm[0], p.Seq, p.At
+			ps, err := s.pairs(ctx, hops[i], hops[i+1], device, rt.Types, from, 500)
+			if err != nil {
+				return nil, err
 			}
-			f.Broken++
-			f.First = p.At
-		}
-		if f.Broken > 0 {
-			out = append(out, f)
+			f := finding{Route: rt.Name, Via: viaOf(rt)[hops[i+1]], From: hops[i], To: hops[i+1], Checked: len(ps)}
+			for _, p := range ps { // newest first
+				mm := mapping.Check(m, p.Pair)
+				if len(mm) == 0 {
+					continue
+				}
+				if f.Broken == 0 {
+					f.Example, f.Seq, f.Last = mm[0], p.Seq, p.At
+				}
+				f.Broken++
+				f.First = p.At
+			}
+			if f.Broken > 0 {
+				out = append(out, f)
+			}
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Last.After(out[j].Last) })
