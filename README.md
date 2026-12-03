@@ -102,7 +102,7 @@ One command runs every check, locally, before changes land:
 scripts/ci.sh            # Go format, modules, vet, tests (also with -race), builds,
                          # the page's script, shell syntax, Compose files, blocked
                          # words, and every hook in every language
-scripts/ci.sh --quick    # the same with only the Go hook, about a minute
+scripts/ci.sh --quick    # the same with only the Go hook, about fifteen seconds
 scripts/ci.sh --images   # also builds the Docker images
 scripts/ci.sh --install-hook   # run --quick before every push from this clone
 ```
