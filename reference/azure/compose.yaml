@@ -1,0 +1,75 @@
+# A pipeline shaped like Azure IoT Hub routing to Event Hubs, run locally:
+# devices publish JSON over MQTT to IoT Hub's topic
+# (devices/{deviceId}/messages/events/), a route delivers each message to an
+# event hub with the system properties IoT Hub adds, and a function reads the
+# event hub and stores the readings, marking each with the Hopwake hook.
+# Event Hubs is Microsoft's Event Hubs emulator, read and written over its
+# Kafka endpoint; the IoT Hub side is a stand-in (IoT Hub has no emulator).
+#
+# The emulator only starts once its licence is accepted, so whoever runs this
+# sets ACCEPT_EULA=Y themselves:
+#
+#   ACCEPT_EULA=Y docker compose -f reference/azure/compose.yaml up -d --build
+#   HOPWAKE_RULES=../reference/azure/rules.yaml HOPWAKE_FLEET=../reference/azure/fleet.txt \
+#     HOPWAKE_NETWORK=hopwake-azure_default TAP_KAFKA=eventhubs:9092 TAP_KAFKA_SASL=PLAIN \
+#     TAP_KAFKA_USER='$ConnectionString' TAP_KAFKA_PASSWORD="$EVENTHUBS_EMULATOR" \
+#     docker compose -f deploy/compose.yaml up -d --build
+#
+# where EVENTHUBS_EMULATOR is the emulator's fixed development connection
+# string (below). Faults, from FAULT_AFTER (default 120s) on:
+#   dev-00003  the route no longer delivers its messages
+#   dev-00004  the function drops its readings without storing them
+name: hopwake-azure
+
+x-go: &go
+  restart: on-failure
+  environment: &hub
+    # The emulator's fixed development connection string, the same for every
+    # emulator (not a secret).
+    EVENTHUBS_CONNECTION_STRING: "Endpoint=sb://eventhubs;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
+    FAULT_AFTER: ${FAULT_AFTER:-120s}
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0.20
+    volumes:
+      - ../mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:3.36.0
+
+  eventhubs:
+    image: mcr.microsoft.com/azure-messaging/eventhubs-emulator:2.2.1
+    environment:
+      BLOB_SERVER: azurite
+      METADATA_SERVER: azurite
+      ACCEPT_EULA: ${ACCEPT_EULA:?set ACCEPT_EULA=Y to accept the Event Hubs emulator licence}
+    volumes:
+      - ./eventhubs.json:/Eventhubs_Emulator/ConfigFiles/Config.json:ro
+    depends_on: [azurite]
+
+  devices:
+    <<: *go
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: devicesim}}
+    command: ["-broker", "tcp://mosquitto:1883", "-devices", "${DEVICES:-10}", "-sites", "2", "-interval", "2s", "-conns", "2",
+              "-topic", "devices/{device}/messages/events/"]
+    depends_on: [mosquitto]
+
+  iothub-route:
+    <<: *go
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: hubroute}}
+    command: ["-broker", "tcp://mosquitto:1883", "-kafka", "eventhubs:9092"]
+    environment:
+      <<: *hub
+      DROP_DEVICES: dev-00003
+    depends_on: [mosquitto, eventhubs]
+
+  store:
+    <<: *go
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: ehstore}}
+    command: ["-kafka", "eventhubs:9092"]
+    environment:
+      <<: *hub
+      DROP_DEVICES: dev-00004
+      HOPWAKE_OTLP_ENDPOINT: ${HOPWAKE_OTLP_ENDPOINT:-http://collector:4318}
+    depends_on: [eventhubs]

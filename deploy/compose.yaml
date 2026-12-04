@@ -46,7 +46,11 @@ services:
     environment:
       TAP_RULES: /etc/hopwake/journey-rules.yaml
       TAP_MQTT: tcp://mosquitto:1883
-      TAP_KAFKA: kafka:29092
+      TAP_KAFKA: ${TAP_KAFKA:-kafka:29092}
+      # Kafka with SASL, such as an Event Hubs namespace's Kafka endpoint.
+      TAP_KAFKA_SASL: ${TAP_KAFKA_SASL:-}
+      TAP_KAFKA_USER: ${TAP_KAFKA_USER:-}
+      TAP_KAFKA_PASSWORD: ${TAP_KAFKA_PASSWORD:-}
       TAP_CONTROL: http://journey:8090
       TAP_SAMPLE: ${TAP_SAMPLE:-1}
       # Kinesis sources: the region, a local stand-in's endpoint, and read-only

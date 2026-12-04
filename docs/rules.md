@@ -76,6 +76,22 @@ A `kinesis` source reads an Amazon Kinesis data stream, for example the one an A
 - How long a record sat in the stream (its arrival time) is the delay the tap reports in its health.
 - `reference/aws` is a pipeline shaped like IoT Core with a Kinesis rule action and a Lambda consumer, run locally; `scripts/check-scenario.sh reference/aws/checks.env` runs the shared checks on it.
 
+## Azure Event Hubs
+
+The tap reads an Event Hubs namespace through its Kafka endpoint, as an ordinary `kafka` source: start it with `-kafka <namespace>.servicebus.windows.net:9093 -kafka-tls -kafka-sasl PLAIN -kafka-user '$ConnectionString'` and the namespace's connection string (a listen-only shared access policy) in `TAP_KAFKA_PASSWORD`. Where IoT Hub routes device messages to an event hub, the device is the system property IoT Hub adds:
+
+```yaml
+  - name: the event hub
+    kind: kafka
+    match: telemetry
+    device_header: iothub-connection-device-id
+    seq_field: seq
+```
+
+- The event hub needs a consumer group for the tap (`hopwake-tap`, or the one `-group` names), or run it with `-group none`.
+- IoT Hub's own broker is not open to other readers, so the first hop Hopwake sees is the event hub, unless devices mark their sends (see Device marks).
+- `reference/azure` is a pipeline shaped like IoT Hub routing to Event Hubs, run on Microsoft's Event Hubs emulator; `scripts/check-scenario.sh reference/azure/checks.env` runs the shared checks on it. The emulator starts only with its licence accepted (`ACCEPT_EULA=Y`).
+
 ## Schema registry sources
 
 Where producers write through a schema registry (Confluent, or Apicurio in its compatible mode), each record starts with the ID of the schema it was written with. The tap reads that schema from the registry once and decodes the record to JSON, so everything else (shapes, checks, watch mode, mappings) works as for JSON. Each hop event records which schema it used (`readings-value v2 (id 7)`), so a shape change shows with the schema version that brought it.

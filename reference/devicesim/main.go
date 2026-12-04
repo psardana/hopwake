@@ -1,8 +1,8 @@
 // Command devicesim simulates a fleet of sensors publishing telemetry over MQTT.
 //
-// Each device publishes a JSON reading to plant/<site>/<device>/telemetry at a
-// fixed interval, with a per-device sequence number that downstream hops can
-// use to identify a message.
+// Each device publishes a JSON reading to plant/<site>/<device>/telemetry (or
+// the topic -topic gives) at a fixed interval, with a per-device sequence
+// number that downstream hops can use to identify a message.
 package main
 
 import (
@@ -53,6 +53,7 @@ func main() {
 	renamed := flag.String("rename-devices", "", "comma-separated devices whose firmware renames temp_c to temperature")
 	renameAfter := flag.Duration("rename-after", 0, "when the firmware change takes effect, after start")
 	textPressure := flag.String("text-pressure-devices", "", "comma-separated devices whose firmware sends pressure_kpa as text, from the start")
+	topicFmt := flag.String("topic", "plant/{site}/{device}/telemetry", "topic to publish to; {site} and {device} are filled in (IoT Hub: devices/{device}/messages/events/)")
 	flag.Parse()
 
 	renameSet := map[string]bool{}
@@ -122,7 +123,7 @@ func main() {
 				renamed:      func(now time.Time) bool { return renameSet[d.id] && !now.Before(renameAt) },
 				textPressure: textSet[d.id],
 			}
-			run(ctx, client, d, *interval, offset, byte(*qos), fw, &sent, &failed)
+			run(ctx, client, d, *topicFmt, *interval, offset, byte(*qos), fw, &sent, &failed)
 		}()
 	}
 
@@ -148,7 +149,7 @@ type firmware struct {
 }
 
 // run publishes one device's readings.
-func run(ctx context.Context, c mqtt.Client, d *device, every, offset time.Duration, qos byte, fw firmware, sent, failed *atomic.Uint64) {
+func run(ctx context.Context, c mqtt.Client, d *device, topicFmt string, every, offset time.Duration, qos byte, fw firmware, sent, failed *atomic.Uint64) {
 	select {
 	case <-ctx.Done():
 		return
@@ -156,7 +157,7 @@ func run(ctx context.Context, c mqtt.Client, d *device, every, offset time.Durat
 	}
 	tick := time.NewTicker(every)
 	defer tick.Stop()
-	topic := fmt.Sprintf("plant/%s/%s/telemetry", d.site, d.id)
+	topic := strings.NewReplacer("{site}", d.site, "{device}", d.id).Replace(topicFmt)
 	for {
 		d.seq++
 		now := time.Now().UTC()

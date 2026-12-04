@@ -71,7 +71,8 @@ fi
 
 check "compose: files are valid" sh -c '
   for f in $(git ls-files "*compose.yaml"); do
-    docker compose -f "$f" config -q || { echo "invalid: $f"; exit 1; }
+    # Validating starts nothing, so a licence the file asks for is declined here.
+    ACCEPT_EULA=N docker compose -f "$f" config -q || { echo "invalid: $f"; exit 1; }
   done'
 
 # Words that must not appear in tracked files or in the commit messages not

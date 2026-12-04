@@ -1,0 +1,25 @@
+# Hopwake rules for the Azure IoT Hub pipeline (reference/azure): the IoT Hub
+# device topic, the event hub the route delivers to (read over its Kafka
+# endpoint, the device from IoT Hub's system property), and the function's
+# hook mark.
+tenant: azure
+sources:
+  - name: devices, at IoT Hub's device side
+    kind: mqtt
+    match: devices/+/messages/events/#
+    device_from_topic: devices/{device}/messages/events/#
+    seq_field: seq
+  - name: the event hub
+    kind: kafka
+    match: telemetry
+    device_header: iothub-connection-device-id
+    seq_field: seq
+  - name: the function, after storing
+    kind: hook
+    match: store.stored
+route:
+  - hop: mqtt:devices/+/messages/events/#
+  - hop: kafka:telemetry
+    via: iothub-route
+  - hop: hook:store.stored
+    via: store

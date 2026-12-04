@@ -1,0 +1,21 @@
+{
+  "UserConfig": {
+    "NamespaceConfig": [
+      {
+        "Type": "EventHub",
+        "Name": "emulatorNs1",
+        "Entities": [
+          {
+            "Name": "telemetry",
+            "PartitionCount": "2",
+            "ConsumerGroups": [
+              {"Name": "store"},
+              {"Name": "hopwake-tap"}
+            ]
+          }
+        ]
+      }
+    ],
+    "LoggingConfig": {"Type": "File"}
+  }
+}
