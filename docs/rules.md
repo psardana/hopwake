@@ -29,7 +29,7 @@ Each source is something a tap reads, or a hop a service marks itself. A source'
 | `seq_from` | Header or user property holding the sequence number |
 | `boot_field`, `boot_from` | Optional boot counter or boot ID, from a field or a header, so a reboot does not reuse journey IDs |
 | `time_field` | No sequence number: the field holding the reading's own time; a comma-separated list is tried in order |
-| `format` | `json` (default), `protobuf`, or `registry`: records in a schema registry's wire format (a zero byte and the schema's ID before the payload), Avro, Protobuf or JSON Schema |
+| `format` | `json` (default), `protobuf`, `sparkplug` (see below), or `registry`: records in a schema registry's wire format (a zero byte and the schema's ID before the payload), Avro, Protobuf or JSON Schema |
 | `registry` | Registry only: `url`, and `user` and `password_env` (the environment variable holding the password) for a registry that needs them. The tap reads each schema once, by ID, with read-only access; the record's type is the Avro record's or Protobuf message's full name |
 | `type_from` | JSON only: the Kafka header or MQTT 5 user property naming each message's type, for routes by type |
 | `proto` | Protobuf only: `path` (a directory of `.proto` files, relative to the rules file) and either `type_from` (the header or user property naming each message's type) or `type` (one fixed type) |
@@ -58,6 +58,23 @@ A payload that breaks its declared schema becomes a hop event with `op: error` a
 ```
 
 The tap compiles the directory once and decodes each payload as the type its header or user property names. The decoded message is handed on as JSON, with the proto field names, so shapes, schema checks, watch mode, redaction and mappings work as for JSON. Shapes take their types from the descriptor. A payload that does not decode, a missing required field or an unknown type becomes an `op: error` hop event with a short reason, and the same bad message is joined across hops by a hash of its bytes.
+
+## Sparkplug B sources
+
+Sparkplug B (an Eclipse specification for industrial MQTT) defines both the topics and the payload, so a `format: sparkplug` source takes no device, sequence or time fields:
+
+```yaml
+  - name: edge nodes, in the Sparkplug namespace
+    kind: mqtt
+    match: spBv1.0/plant/#
+    format: sparkplug
+```
+
+- The device is the edge node (`group/edge`) or the device behind it (`group/edge/device`), from the topic; the message type is `sparkplug.` and the Sparkplug type: `sparkplug.DDATA`, `sparkplug.DBIRTH`, and so on. Routes pick them by type as usual.
+- Readings are numbered by the payload's timestamp (milliseconds); set `time_precision: 1ms` and have later hops carry the same time.
+- Births name each metric and may give it a numeric alias; later data messages may carry the alias alone. The tap keeps the births it sees per edge node, names the metrics of data messages from them, and decodes each payload to JSON (`{"timestamp":…, "seq":…, "metrics":{"flow_lpm":41.2,…}}`), so shapes and mapping proposals work as for any JSON. A new NBIRTH starts a new session and forgets the old aliases.
+- A data message whose aliases no birth defined (the tap started after the birth, or a device was not born again after a rebirth) is an error with that reason, as a schema break. Device IDs hold slashes; the journey view and its API take them URL-encoded.
+- `reference/sparkplug` is a pipeline of edge nodes and a host application that writes device data to Kafka; `scripts/check-scenario.sh reference/sparkplug/checks.env` runs the shared checks on it.
 
 ## Kinesis sources
 

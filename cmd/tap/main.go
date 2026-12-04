@@ -55,6 +55,7 @@ import (
 	"github.com/psardana/hopwake/internal/schema"
 	"github.com/psardana/hopwake/internal/schemareg"
 	"github.com/psardana/hopwake/internal/shape"
+	"github.com/psardana/hopwake/internal/sparkplug"
 )
 
 // health keeps per-hop counts for one reporting interval.
@@ -225,6 +226,9 @@ func main() {
 	}
 
 	// Schema registries, one client per URL; each schema is read once by ID.
+	// Sparkplug B births name the metrics of later data messages: one reader
+	// keeps them for every Sparkplug source.
+	spark := sparkplug.NewReader()
 	registries := map[string]*schemareg.Client{}
 	for _, s := range rules.Sources {
 		if s.Format == "registry" && registries[s.Registry.URL] == nil {
@@ -269,7 +273,23 @@ func main() {
 		body, msgType, decodeErr, schemaRef := payload, "", "", ""
 		var sh shape.Shape
 		lazy, decodeType := false, ""
-		if src.Format == "protobuf" {
+		var spTopic *sparkplug.Topic
+		var spTime uint64
+		if src.Format == "sparkplug" {
+			tp, ok := sparkplug.ParseTopic(topic)
+			if !ok {
+				// STATE and other non-reading topics under the namespace.
+				return
+			}
+			spTopic, msgType = &tp, "sparkplug."+tp.Type
+			if m, err := spark.Decode(tp, payload); err != nil {
+				decodeErr = err.Error()
+			} else if m.Timestamp == 0 {
+				decodeErr = "sparkplug: " + tp.Type + " without a timestamp"
+			} else {
+				body, sh, spTime = m.JSON(), m.Shape(), m.Timestamp
+			}
+		} else if src.Format == "protobuf" {
 			msgType = src.Proto.Type
 			if src.Proto.TypeFrom != "" && header != nil {
 				msgType = header(src.Proto.TypeFrom)
@@ -310,7 +330,13 @@ func main() {
 		var key journey.Key
 		var err error
 		dec := decoders[rules.ProtoPath(src)]
-		if lazy {
+		if spTopic != nil {
+			// The namespace names the device; the payload's own time numbers it.
+			key = journey.Key{Tenant: rules.Tenant, Device: spTopic.ID(), Type: msgType}
+			if spTime != 0 {
+				key.Time = journey.FormatTime(time.UnixMilli(int64(spTime)), rules.TimePrecision)
+			}
+		} else if lazy {
 			var scanned map[string]any
 			if scanned, err = dec.Scan(decodeType, payload, rule.Paths()...); err == nil {
 				key, err = rule.ExtractFields(topic, scanned, meta)
@@ -334,6 +360,9 @@ func main() {
 			// content. Its journey ID comes from the device and the bytes, so
 			// the same bad message is one journey at every hop.
 			dev, derr := rule.Device(topic, meta)
+			if spTopic != nil {
+				dev, derr = spTopic.ID(), nil
+			}
 			if derr != nil {
 				hl.saw(src.HopName(), delay, false)
 				return

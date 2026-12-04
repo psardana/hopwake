@@ -508,6 +508,17 @@ func (c *Config) check() error {
 		if s.WindowHeader != "" {
 			return fmt.Errorf("%s: window_header needs role: aggregate", where)
 		}
+		if s.Format == "sparkplug" {
+			// The Sparkplug B namespace names the device (group/edge[/device])
+			// and the message type, and the payload carries the time.
+			if s.Kind != "mqtt" {
+				return fmt.Errorf("%s: format sparkplug reads MQTT topics", where)
+			}
+			if s.DeviceFromTopic != "" || s.DeviceField != "" || s.DeviceHeader != "" || s.DeviceFromKey || s.SeqField != "" || s.SeqFrom != "" || s.TimeField != "" || s.BootField != "" || s.BootFrom != "" || s.Proto != nil || s.Registry != nil || s.TypeFrom != "" {
+				return fmt.Errorf("%s: format sparkplug takes the device, type and time from the Sparkplug namespace and payload; set none of the device, sequence, time, boot, proto or registry fields", where)
+			}
+			continue
+		}
 		devices := 0
 		for _, set := range []bool{s.DeviceFromTopic != "", s.DeviceField != "", s.DeviceHeader != "", s.DeviceFromKey} {
 			if set {
@@ -546,7 +557,7 @@ func (c *Config) check() error {
 				return fmt.Errorf("%s: format protobuf needs proto.path and exactly one of proto.type_from and proto.type", where)
 			}
 		default:
-			return fmt.Errorf("%s: format must be json, protobuf or registry, not %q", where, s.Format)
+			return fmt.Errorf("%s: format must be json, protobuf, registry or sparkplug, not %q", where, s.Format)
 		}
 		if s.DeviceFromTopic != "" {
 			if s.Kind != "mqtt" {

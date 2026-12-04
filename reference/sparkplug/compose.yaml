@@ -1,0 +1,63 @@
+# A Sparkplug B pipeline: edge nodes publish births and device data over MQTT
+# in the Sparkplug namespace, and a host application names the metrics from
+# the births and writes device data to Kafka as JSON. Hopwake's tap reads the
+# namespace with format: sparkplug.
+#
+#   docker compose -f reference/sparkplug/compose.yaml up -d --build
+#   HOPWAKE_RULES=../reference/sparkplug/rules.yaml HOPWAKE_FLEET=../reference/sparkplug/fleet.txt \
+#     HOPWAKE_NETWORK=hopwake-sparkplug_default docker compose -f deploy/compose.yaml up -d --build
+#
+# Faults, from FAULT_AFTER (default 120s) on:
+#   plant/edge-2         starts a new session (a new NBIRTH with the next bdSeq)
+#   plant/edge-2/pump-3  is left out of that rebirth: its data then carries
+#                        aliases no birth defined
+#   plant/edge-3/pump-1  the host stops writing its data to Kafka
+name: hopwake-sparkplug
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0.20
+    volumes:
+      - ../mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  kafka:
+    image: apache/kafka:4.0.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:29092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server kafka:29092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  edge-nodes:
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: sparksim}}
+    restart: on-failure
+    command: ["-broker", "tcp://mosquitto:1883", "-nodes", "3", "-devices", "3", "-every", "2s"]
+    environment:
+      FAULT_AFTER: ${FAULT_AFTER:-120s}
+      REBIRTH_NODES: plant/edge-2
+      SKIP_BIRTH_DEVICES: plant/edge-2/pump-3
+    depends_on: [mosquitto]
+
+  host:
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: sparkhost}}
+    restart: on-failure
+    command: ["-broker", "tcp://mosquitto:1883", "-kafka", "kafka:29092"]
+    environment:
+      FAULT_AFTER: ${FAULT_AFTER:-120s}
+      DROP_DEVICES: plant/edge-3/pump-1
+    depends_on:
+      kafka:
+        condition: service_healthy

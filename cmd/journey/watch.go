@@ -62,7 +62,7 @@ func (s *server) watches(w http.ResponseWriter, r *http.Request) {
 // watch starts or extends watching a device: {"minutes": 60, "note": "..."}.
 func (s *server) watch(w http.ResponseWriter, r *http.Request) {
 	device := r.PathValue("device")
-	if !validID.MatchString(device) {
+	if !validDevice(device) {
 		http.Error(w, "bad device id", http.StatusBadRequest)
 		return
 	}
@@ -90,7 +90,7 @@ func (s *server) watch(w http.ResponseWriter, r *http.Request) {
 // unwatch stops watching a device now.
 func (s *server) unwatch(w http.ResponseWriter, r *http.Request) {
 	device := r.PathValue("device")
-	if !validID.MatchString(device) {
+	if !validDevice(device) {
 		http.Error(w, "bad device id", http.StatusBadRequest)
 		return
 	}

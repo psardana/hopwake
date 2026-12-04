@@ -12,7 +12,11 @@ import (
 	"strings"
 )
 
-var validID = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
+// A device ID: letters, digits and ._:- in parts joined by "/", as
+// Sparkplug B names devices (group/edge/device); at most 128 characters.
+var validID = regexp.MustCompile(`^[A-Za-z0-9._:-]+(/[A-Za-z0-9._:-]+)*$`)
+
+func validDevice(s string) bool { return len(s) <= 128 && validID.MatchString(s) }
 
 // Load reads a fleet file: one device ID per line; blank lines and lines
 // starting with # are ignored. Repeats are kept once, in first-seen order.
@@ -35,7 +39,7 @@ func Parse(r io.Reader) ([]string, error) {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		if !validID.MatchString(line) {
+		if !validDevice(line) {
 			return nil, fmt.Errorf("fleet: line %d: %q is not a device ID", n, line)
 		}
 		if !seen[line] {

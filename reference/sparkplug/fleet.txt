@@ -1,0 +1,10 @@
+# The Sparkplug pipeline's devices (reference/sparkplug), group/edge/device.
+plant/edge-1/pump-1
+plant/edge-1/pump-2
+plant/edge-1/pump-3
+plant/edge-2/pump-1
+plant/edge-2/pump-2
+plant/edge-2/pump-3
+plant/edge-3/pump-1
+plant/edge-3/pump-2
+plant/edge-3/pump-3

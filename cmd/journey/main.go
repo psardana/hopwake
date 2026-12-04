@@ -273,7 +273,11 @@ var schema = []string{
 //go:embed web
 var webFiles embed.FS
 
-var validID = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
+// A device ID: letters, digits and ._:- in parts joined by "/", as
+// Sparkplug B names devices (group/edge/device); at most 128 characters.
+var validID = regexp.MustCompile(`^[A-Za-z0-9._:-]+(/[A-Za-z0-9._:-]+)*$`)
+
+func validDevice(s string) bool { return len(s) <= 128 && validID.MatchString(s) }
 
 type server struct {
 	maxWindow time.Duration // the longest window offered: the retention
@@ -427,7 +431,7 @@ type hopStat struct {
 
 func (s *server) device(w http.ResponseWriter, r *http.Request) {
 	device := r.PathValue("device")
-	if !validID.MatchString(device) {
+	if !validDevice(device) {
 		http.Error(w, "bad device id", http.StatusBadRequest)
 		return
 	}
