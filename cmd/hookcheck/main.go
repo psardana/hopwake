@@ -49,8 +49,9 @@ type span struct {
 
 // expected is one mark the conformance script must produce.
 type expected struct {
-	what  string
-	attrs map[string]string
+	what   string
+	attrs  map[string]string
+	window bool // an aggregated output's mark: its own trace, named "window <hop>"
 }
 
 const (
@@ -58,6 +59,26 @@ const (
 	hopName = "hook:conformance.check"
 	msgType = "ems.measurements.Measurement"
 )
+
+// window is the conformance script's step 9, for hooks that mark aggregated
+// outputs (-windows).
+func window() expected {
+	return expected{what: "9 mark window delta 100042, 276 readings from systemId:100042", window: true, attrs: map[string]string{
+		"hopwake.schema":              "window/v1",
+		"hopwake.tenant":              tenant,
+		"hopwake.hop":                 hopName,
+		"hopwake.op":                  "aggregate",
+		"hopwake.window.op":           "delta",
+		"hopwake.window.key":          "100042",
+		"hopwake.window.start":        "2026-11-18T00:00:00Z",
+		"hopwake.window.end":          "2026-11-19T00:00:00Z",
+		"hopwake.window.input_hop":    "hook:tsdb.stored",
+		"hopwake.window.inputs":       "276",
+		"hopwake.window.device_count": "1",
+		"hopwake.window.devices":      "systemId:100042",
+		"hopwake.window.output":       `{"total_kwh":4.2}`,
+	}}
+}
 
 // script returns the marks the conformance script produces, in order.
 func script() []expected {
@@ -84,12 +105,12 @@ func script() []expected {
 		return m
 	}
 	return []expected{
-		{"1 mark store dev-00042 seq 1683", common(journey.ID(tenant, "dev-00042", 1683), "dev-00042", "store", "1683")},
-		{"2 mark store dev-00042 boot 7 seq 12", common(journey.BootID(tenant, "dev-00042", "7", 12), "dev-00042", "store", "12")},
-		{"3 mark serve dev-00042 seq 1683 (sent once, though marked twice)", common(journey.ID(tenant, "dev-00042", 1683), "dev-00042", "serve", "1683")},
-		{"5 mark store EMS0000042 by type and time", with(common(timeID, "EMS0000042", "store", "0"), "hopwake.message.type", msgType)},
-		{"6 teach systemId 100042 = EMS0000042", with(common(timeID, "EMS0000042", "store", "0"), "hopwake.message.type", msgType, "hopwake.device.alias", "systemId:100042")},
-		{"7 mark serve by alias systemId 100042", with(common(timeID, "EMS0000042", "serve", "0"), "hopwake.message.type", msgType, "hopwake.device.alias", "systemId:100042")},
+		{what: "1 mark store dev-00042 seq 1683", attrs: common(journey.ID(tenant, "dev-00042", 1683), "dev-00042", "store", "1683")},
+		{what: "2 mark store dev-00042 boot 7 seq 12", attrs: common(journey.BootID(tenant, "dev-00042", "7", 12), "dev-00042", "store", "12")},
+		{what: "3 mark serve dev-00042 seq 1683 (sent once, though marked twice)", attrs: common(journey.ID(tenant, "dev-00042", 1683), "dev-00042", "serve", "1683")},
+		{what: "5 mark store EMS0000042 by type and time", attrs: with(common(timeID, "EMS0000042", "store", "0"), "hopwake.message.type", msgType)},
+		{what: "6 teach systemId 100042 = EMS0000042", attrs: with(common(timeID, "EMS0000042", "store", "0"), "hopwake.message.type", msgType, "hopwake.device.alias", "systemId:100042")},
+		{what: "7 mark serve by alias systemId 100042", attrs: with(common(timeID, "EMS0000042", "serve", "0"), "hopwake.message.type", msgType, "hopwake.device.alias", "systemId:100042")},
 	}
 }
 
@@ -98,6 +119,7 @@ func main() {
 	wait := flag.Duration("wait", 4*time.Second, "how long to wait for spans after the program exits")
 	timeout := flag.Duration("timeout", 90*time.Second, "how long the program may run")
 	service := flag.String("service", "", "the service.name the program must use; empty accepts any")
+	windows := flag.Bool("windows", false, "the hook marks aggregated outputs too (step 9 of the script)")
 	flag.Parse()
 	if flag.NArg() == 0 {
 		log.Fatal("usage: hookcheck [flags] -- command [args...]")
@@ -154,6 +176,9 @@ func main() {
 	// The program may exit before its last batch is on the wire.
 	deadline := time.Now().Add(*wait)
 	want := script()
+	if *windows {
+		want = append(want, window())
+	}
 	for time.Now().Before(deadline) {
 		mu.Lock()
 		n := len(got)
@@ -219,11 +244,18 @@ func main() {
 // check compares one span with the mark it should be.
 func check(s span, w expected, started time.Time, service string) string {
 	var problems []string
-	if s.TraceID != w.attrs["hopwake.journey.id"] {
+	name := "hop " + hopName
+	if w.window {
+		// A window is a trace of its own: no journey ID to carry.
+		name = "window " + hopName
+		if len(s.TraceID) != 32 || strings.Trim(s.TraceID, "0") == "" {
+			problems = append(problems, fmt.Sprintf("trace ID %q is not a random 16-byte ID", s.TraceID))
+		}
+	} else if s.TraceID != w.attrs["hopwake.journey.id"] {
 		problems = append(problems, fmt.Sprintf("trace ID %s is not the journey ID", s.TraceID))
 	}
-	if s.Name != "hop "+hopName {
-		problems = append(problems, fmt.Sprintf("span name %q, want %q", s.Name, "hop "+hopName))
+	if s.Name != name {
+		problems = append(problems, fmt.Sprintf("span name %q, want %q", s.Name, name))
 	}
 	if s.Kind != 5 {
 		problems = append(problems, fmt.Sprintf("span kind %d, want 5 (consumer)", s.Kind))

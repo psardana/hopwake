@@ -24,6 +24,7 @@ SEND_EVERY = 1.0
 ALIASES_EVERY = 5.0
 _BATCH = 1_000
 _MAX_SEQ = (1 << 64) - 1
+MAX_OUTPUT = 2048  # a window's output is cut at this many bytes, as in every hook
 
 
 def _opener():
@@ -228,6 +229,59 @@ class Hook:
         with self._count_lock:
             self._accepted += 1
 
+    def mark_window(
+        self,
+        op: str,
+        key: str,
+        start: Time,
+        end: Time,
+        input_hop: str = "",
+        inputs: int = 0,
+        devices: Optional[List[str]] = None,
+        output: str = "",
+    ) -> None:
+        """Says the job produced one aggregated output (an hourly or daily
+        total, a median per site) and what went in. Devices may be named by
+        an alias the job knows them by ("systemId:100046"). Mark a window
+        again when late readings change it: the newest mark counts."""
+        if self._closed:
+            return
+        devices = list(devices or [])
+        now = str(time.time_ns())
+        attrs = [
+            _s("hopwake.schema", "window/v1"),
+            _s("hopwake.tenant", self.tenant),
+            _s("hopwake.hop", self.hop),
+            _s("hopwake.op", "aggregate"),
+            _s("hopwake.window.op", op or ""),
+            _s("hopwake.window.key", key),
+            _s("hopwake.window.start", _rfc3339(unix_nanos(start))),
+            _s("hopwake.window.end", _rfc3339(unix_nanos(end))),
+            _s("hopwake.window.input_hop", input_hop or ""),
+            {"key": "hopwake.window.inputs", "value": {"intValue": str(int(inputs))}},
+            {"key": "hopwake.window.device_count", "value": {"intValue": str(len(devices))}},
+            _s("hopwake.window.devices", ",".join(devices)),
+            _s("hopwake.window.device_digest", ""),
+            _s("hopwake.window.output", _cut(output or "", MAX_OUTPUT)),
+        ]
+        span = {
+            "traceId": _trace_id(),
+            "spanId": _span_id(),
+            "name": "window " + self.hop,
+            "kind": 5,  # consumer
+            "startTimeUnixNano": now,
+            "endTimeUnixNano": now,
+            "attributes": attrs,
+        }
+        try:
+            self._queue.put_nowait(span)
+        except queue.Full:
+            with self._count_lock:
+                self._dropped += 1
+            return
+        with self._count_lock:
+            self._accepted += 1
+
     # -- state
 
     @property
@@ -329,3 +383,27 @@ def _span_id() -> str:
         b = os.urandom(8)
         if any(b):
             return b.hex()
+
+
+def _trace_id() -> str:
+    while True:
+        b = os.urandom(16)
+        if any(b):
+            return b.hex()
+
+
+def _rfc3339(nanos: int) -> str:
+    """RFC 3339 in UTC with the fraction trimmed, as Go writes it."""
+    secs, frac = divmod(nanos, 1_000_000_000)
+    out = _dt.datetime.fromtimestamp(secs, _dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+    if frac:
+        out += "." + ("%09d" % frac).rstrip("0")
+    return out + "Z"
+
+
+def _cut(s: str, limit: int) -> str:
+    """The first limit bytes of s in UTF-8, never splitting a character."""
+    b = s.encode("utf-8")
+    if len(b) <= limit:
+        return s
+    return b[:limit].decode("utf-8", errors="ignore")

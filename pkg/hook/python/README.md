@@ -48,6 +48,15 @@ The journey ID functions are there for services that need them directly:
 `journey_id`, `time_journey_id`, `format_time`, `format_alias` and
 `parse_duration`.
 
+### Aggregated outputs
+
+A job that builds totals marks each output with what went in (see "Aggregated outputs" in `docs/hooks.md`):
+
+```python
+hook.mark_window("delta", "100046", day_start, day_end, input_hop="hook:tsdb.stored",
+                 inputs=276, devices=["systemId:100046"], output='{"total_kwh": 4.2}')
+```
+
 ### Kafka headers
 
 `hopwake_hook.kafka.header(msg.headers(), "seq")` reads a header from the

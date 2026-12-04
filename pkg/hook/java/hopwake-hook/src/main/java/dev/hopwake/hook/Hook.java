@@ -145,6 +145,17 @@ public final class Hook implements AutoCloseable {
     }
 
     /** Marks dropped because the queue was full or Hopwake could not be reached. */
+    /**
+     * Says the job produced one aggregated output, and what went in. Mark a window again when late
+     * readings change it: the newest mark counts.
+     */
+    public void markWindow(Window w) {
+        Instant now = Instant.now();
+        if (!queue.offer(new Mark(w, now.getEpochSecond() * 1_000_000_000L + now.getNano()))) {
+            dropped.incrementAndGet();
+        }
+    }
+
     public long dropped() {
         return dropped.get();
     }
@@ -181,6 +192,7 @@ public final class Hook implements AutoCloseable {
         final Op op;
         final String id, device, messageType, alias;
         final long seq, unixNanos;
+        final Window window; // an aggregated output's mark, instead of a reading's
 
         Mark(Op op, String id, String device, long seq, String messageType, String alias, long unixNanos) {
             this.op = op;
@@ -190,10 +202,67 @@ public final class Hook implements AutoCloseable {
             this.messageType = messageType;
             this.alias = alias;
             this.unixNanos = unixNanos;
+            this.window = null;
+        }
+
+        Mark(Window window, long unixNanos) {
+            this.op = null;
+            this.id = this.device = this.messageType = this.alias = null;
+            this.seq = 0;
+            this.unixNanos = unixNanos;
+            this.window = window;
         }
     }
 
+    /** An aggregated output's mark: a trace of its own, as the Go hook writes it. */
+    private void windowSpan(StringBuilder b, Mark m) {
+        Window w = m.window;
+        String ns = Long.toString(m.unixNanos);
+        byte[] traceId = new byte[16], spanId = new byte[8];
+        do {
+            ThreadLocalRandom.current().nextBytes(traceId);
+        } while (allZero(traceId));
+        do {
+            ThreadLocalRandom.current().nextBytes(spanId);
+        } while (allZero(spanId));
+        b.append("{\"traceId\":\"").append(Hex.of(traceId)).append("\",\"spanId\":\"").append(Hex.of(spanId)).append("\",\"name\":");
+        Json.string(b, "window " + cfg.hop);
+        b.append(",\"kind\":5,\"startTimeUnixNano\":\"").append(ns).append("\",\"endTimeUnixNano\":\"").append(ns).append("\",\"attributes\":[");
+        attr(b, "hopwake.schema", "window/v1").append(',');
+        attr(b, "hopwake.tenant", cfg.tenant).append(',');
+        attr(b, "hopwake.hop", cfg.hop).append(',');
+        attr(b, "hopwake.op", "aggregate").append(',');
+        attr(b, "hopwake.window.op", w.op).append(',');
+        attr(b, "hopwake.window.key", w.key).append(',');
+        attr(b, "hopwake.window.start", w.start.toString()).append(',');
+        attr(b, "hopwake.window.end", w.end.toString()).append(',');
+        attr(b, "hopwake.window.input_hop", w.inputHop).append(',');
+        b.append("{\"key\":\"hopwake.window.inputs\",\"value\":{\"intValue\":\"").append(w.inputs).append("\"}},");
+        b.append("{\"key\":\"hopwake.window.device_count\",\"value\":{\"intValue\":\"").append(w.devices.size()).append("\"}},");
+        attr(b, "hopwake.window.devices", String.join(",", w.devices)).append(',');
+        attr(b, "hopwake.window.device_digest", "").append(',');
+        attr(b, "hopwake.window.output", cut(w.output, Window.MAX_OUTPUT));
+        b.append("]}");
+    }
+
+    /** The first max bytes of s in UTF-8, never splitting a character. */
+    static String cut(String s, int max) {
+        byte[] u = s.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        if (u.length <= max) {
+            return s;
+        }
+        int n = max;
+        while (n > 0 && (u[n] & 0xC0) == 0x80) {
+            n--;
+        }
+        return new String(u, 0, n, java.nio.charset.StandardCharsets.UTF_8);
+    }
+
     private void span(StringBuilder b, Mark m) {
+        if (m.window != null) {
+            windowSpan(b, m);
+            return;
+        }
         Op op = m.op;
         String id = m.id, device = m.device, messageType = m.messageType, alias = m.alias;
         long seq = m.seq;

@@ -23,16 +23,16 @@ for l in "${langs[@]}"; do
   case $l in
     go)
       run "go: tests" go test ./pkg/hook/...
-      run "go: wire" sh -c 'go build -o bin/conformance-go ./pkg/hook/conformance && bin/hookcheck -service conformance-go -- bin/conformance-go' ;;
+      run "go: wire" sh -c 'go build -o bin/conformance-go ./pkg/hook/conformance && bin/hookcheck -windows -service conformance-go -- bin/conformance-go' ;;
     java)
       run "java: tests" mvn -q -B -f pkg/hook/java/pom.xml install
       run "java: tests on Spring Boot 4" mvn -q -B -f pkg/hook/java/pom.xml -Pboot4 -pl hopwake-hook,hopwake-spring-boot-starter verify
       # leave the Spring Boot 3 build in place for what depends on it
       mvn -q -B -f pkg/hook/java/pom.xml -DskipTests install >/dev/null
-      run "java: wire" bin/hookcheck -service conformance-java -- java -cp pkg/hook/java/hopwake-hook/target/hopwake-hook-0.1.0-SNAPSHOT.jar:pkg/hook/java/conformance/target/conformance.jar dev.hopwake.hook.conformance.Main ;;
+      run "java: wire" bin/hookcheck -windows -service conformance-java -- java -cp pkg/hook/java/hopwake-hook/target/hopwake-hook-0.1.0-SNAPSHOT.jar:pkg/hook/java/conformance/target/conformance.jar dev.hopwake.hook.conformance.Main ;;
     python)
       run "python: tests" sh -c 'cd pkg/hook/python && python3 -m unittest discover -s tests -q'
-      run "python: wire" bin/hookcheck -service conformance-python -- python3 pkg/hook/python/conformance.py ;;
+      run "python: wire" bin/hookcheck -windows -service conformance-python -- python3 pkg/hook/python/conformance.py ;;
     dotnet)
       run "dotnet: tests" dotnet test pkg/hook/dotnet/Hopwake.Hook.sln --nologo -v q
       run "dotnet: wire" sh -c 'dotnet build -c Release --nologo -v q pkg/hook/dotnet/conformance/Hopwake.Hook.Conformance >/dev/null && bin/hookcheck -service conformance-dotnet -- dotnet pkg/hook/dotnet/conformance/Hopwake.Hook.Conformance/bin/Release/net10.0/Hopwake.Hook.Conformance.dll' ;;

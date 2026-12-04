@@ -55,7 +55,7 @@ hook.close()
 
 ### Aggregated outputs
 
-A job that aggregates readings (hourly or daily totals, medians per site) marks each output it makes with what went in. In Go, so far:
+A job that aggregates readings (hourly or daily totals, medians per site) marks each output it makes with what went in. In Go, Java and Python so far. In Go:
 
 ```go
 hk.MarkWindow(ctx, hook.Window{
@@ -219,7 +219,11 @@ Each hook has a small program that does exactly this, with service name
    until the alias list has arrived (up to 15 seconds)
 8. `markTimeAlias(serve, "systemId", "999999", same type, same time)` must
    say unknown and send nothing; the program fails if it does not
-9. `close()`
+9. Hooks that mark aggregated outputs (Go, Java, Python so far; `hookcheck
+   -windows`): `markWindow(op "delta", key "100042", 2026-11-18T00:00:00Z to
+   2026-11-19T00:00:00Z, input hop "hook:tsdb.stored", 276 inputs, devices
+   ["systemId:100042"], output {"total_kwh":4.2})`
+10. `close()`
 
 ## Device marks
 

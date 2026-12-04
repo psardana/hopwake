@@ -28,6 +28,17 @@ Marks are queued and sent once a second from a daemon thread. A mark never block
 when Hopwake cannot be reached, marks are dropped and counted (`dropped()`). Close the hook on
 shutdown to send what is left.
 
+### Aggregated outputs
+
+A job that builds totals marks each output with what went in (see "Aggregated outputs" in `docs/hooks.md`):
+
+```java
+Hook slices = Hook.create(HookConfig.forHop("hook:slices.made").tenant("fleet"));
+slices.markWindow(Window.of("delta", "100046", dayStart, dayEnd)
+        .inputHop("hook:tsdb.stored").inputs(276).devices(List.of("systemId:100046"))
+        .output("{\"total_kwh\":4.2}"));
+```
+
 ## Spring Boot
 
 Add the starter and set the tenant:

@@ -113,4 +113,11 @@ class HookTest {
         assertThrows(IllegalArgumentException.class, () -> HookConfig.forHop("").tenant("t").resolve(java.util.Map.of()));
         assertThrows(IllegalArgumentException.class, () -> HookConfig.forHop("hook:x").resolve(java.util.Map.of()));
     }
+
+    @Test
+    void windowOutputIsCutWithoutSplittingACharacter() {
+        String s = "a".repeat(2047) + "é";
+        assertEquals("a".repeat(2047), Hook.cut(s, 2048));
+        assertEquals("short", Hook.cut("short", 2048));
+    }
 }

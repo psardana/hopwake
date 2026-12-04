@@ -45,6 +45,9 @@ def main() -> None:
         fail("the unknown alias systemId:999999 was resolved")
     if h.accepted != before:
         fail("the unknown alias systemId:999999 queued a mark")
+    day = dt.datetime(2026, 11, 18, tzinfo=dt.timezone.utc)
+    h.mark_window("delta", "100042", day, day + dt.timedelta(days=1), input_hop="hook:tsdb.stored",
+                  inputs=276, devices=["systemId:100042"], output='{"total_kwh":4.2}')
     if not h.close():
         fail("close did not send everything in time")
     if h.dropped:

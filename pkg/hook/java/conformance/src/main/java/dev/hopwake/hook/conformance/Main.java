@@ -3,7 +3,9 @@ package dev.hopwake.hook.conformance;
 import dev.hopwake.hook.Hook;
 import dev.hopwake.hook.HookConfig;
 import dev.hopwake.hook.Op;
+import dev.hopwake.hook.Window;
 import java.time.Instant;
+import java.util.List;
 
 /** The hook conformance script (docs/hooks.md), run under cmd/hookcheck. */
 public final class Main {
@@ -27,6 +29,10 @@ public final class Main {
             if (h.markTimeAlias(Op.SERVE, "systemId", "999999", type, at)) {
                 throw new IllegalStateException("an unknown alias was marked");
             }
+            Instant day = Instant.parse("2026-11-18T00:00:00Z");
+            h.markWindow(Window.of("delta", "100042", day, day.plusSeconds(86_400))
+                    .inputHop("hook:tsdb.stored").inputs(276).devices(List.of("systemId:100042"))
+                    .output("{\"total_kwh\":4.2}"));
         }
     }
 }

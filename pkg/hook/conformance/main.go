@@ -48,5 +48,8 @@ func main() {
 	if err := h.MarkTimeAlias(ctx, hook.Serve, "systemId", "999999", typ, at); !errors.Is(err, hook.ErrUnknownAlias) {
 		log.Fatalf("an unknown alias gave %v, want ErrUnknownAlias", err)
 	}
+	day := time.Date(2026, 11, 18, 0, 0, 0, 0, time.UTC)
+	must(h.MarkWindow(ctx, hook.Window{Op: "delta", Key: "100042", Start: day, End: day.AddDate(0, 0, 1),
+		InputHop: "hook:tsdb.stored", Inputs: 276, Devices: []string{"systemId:100042"}, Output: `{"total_kwh":4.2}`}))
 	must(h.Close(ctx))
 }

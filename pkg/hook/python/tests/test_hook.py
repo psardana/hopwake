@@ -313,6 +313,17 @@ class KafkaHeaders(unittest.TestCase):
         self.assertEqual(header({"seq": b"5"}, "seq"), "5")
         self.assertEqual(header([(b"seq", "6")], "seq"), "6")
 
+class WindowFormatTest(unittest.TestCase):
+    def test_times_as_go_writes_them(self):
+        from hopwake_hook.hook import _rfc3339
+        self.assertEqual(_rfc3339(1_794_960_000_000_000_000), "2026-11-18T00:00:00Z")
+        self.assertEqual(_rfc3339(1_794_960_000_250_000_000), "2026-11-18T00:00:00.25Z")
+
+    def test_output_cut_without_splitting_a_character(self):
+        from hopwake_hook.hook import _cut
+        self.assertEqual(_cut("a" * 2047 + "é", 2048), "a" * 2047)
+        self.assertEqual(_cut("short", 2048), "short")
 
 if __name__ == "__main__":
     unittest.main()
+
