@@ -259,10 +259,14 @@ func main() {
 			hl.saw(src.HopName(), 0, rec.RecordWindow(ctx, w) == nil)
 			return
 		}
-		// Protobuf payloads are decoded to JSON first, so everything after
-		// this works the same for both formats.
+		// Protobuf payloads are decoded to JSON, so everything after this
+		// works the same for every format. A Protobuf reading is first
+		// numbered from its wire bytes (lazy), and decoded only when it is
+		// recorded or something reads its content: most readings are counted
+		// and dropped by sampling, and decoding is the tap's main cost.
 		body, msgType, decodeErr, schemaRef := payload, "", "", ""
 		var sh shape.Shape
+		lazy, decodeType := false, ""
 		if src.Format == "protobuf" {
 			msgType = src.Proto.Type
 			if src.Proto.TypeFrom != "" && header != nil {
@@ -270,10 +274,8 @@ func main() {
 			}
 			if msgType == "" {
 				decodeErr = "no message type in " + src.Proto.TypeFrom
-			} else if res, err := decoders[rules.ProtoPath(src)].Decode(msgType, payload); err != nil {
-				decodeErr = err.Error()
 			} else {
-				body, sh = res.JSON, res.Shape
+				lazy, decodeType = true, msgType
 			}
 		} else if src.Format == "registry" {
 			res, err := registries[src.Registry.URL].Decode(ctx, payload)
@@ -303,7 +305,28 @@ func main() {
 			msgType = src.AsType
 		}
 		meta := journey.Meta{Header: header, Key: recordKey, Type: msgType}
-		key, err := rule.ExtractMeta(topic, body, meta)
+		var key journey.Key
+		var err error
+		dec := decoders[rules.ProtoPath(src)]
+		if lazy {
+			var scanned map[string]any
+			if scanned, err = dec.Scan(decodeType, payload, rule.Paths()...); err == nil {
+				key, err = rule.ExtractFields(topic, scanned, meta)
+			}
+			if err != nil {
+				// Not numbered from the wire bytes alone (a field behind a
+				// repeated one, or bad bytes): decode in full, as always.
+				lazy = false
+				if res, derr := dec.Decode(decodeType, payload); derr != nil {
+					decodeErr = derr.Error()
+				} else {
+					body, sh = res.JSON, res.Shape
+				}
+				key, err = rule.ExtractMeta(topic, body, meta)
+			}
+		} else {
+			key, err = rule.ExtractMeta(topic, body, meta)
+		}
 		if decodeErr != "" {
 			// A message that does not decode cannot be numbered from its
 			// content. Its journey ID comes from the device and the bytes, so
@@ -335,6 +358,37 @@ func main() {
 			}
 			aliasOf = alias.Format(src.DeviceAlias, key.Device)
 			key.Device = dev
+		}
+		child := ""
+		if lazy {
+			isWatched := watched.has(key.Device, time.Now())
+			needBody := isWatched || validators[src.HopName()] != nil
+			if !needBody && !src.DeadLetter() && !sampled(key.ID(), *sample) {
+				ctr.add(src.HopName(), key.Device, false)
+				hl.saw(src.HopName(), delay, true)
+				return
+			}
+			// Recorded: decode for errors and the shape, and to JSON only when
+			// the content is read.
+			if needBody {
+				if res, derr := dec.Decode(decodeType, payload); derr != nil {
+					decodeErr = derr.Error()
+				} else {
+					body, sh = res.JSON, res.Shape
+				}
+			} else if s, derr := dec.Check(decodeType, payload); derr != nil {
+				decodeErr = derr.Error()
+			} else {
+				sh = s
+			}
+			if decodeErr != "" {
+				sh = shape.New([]shape.Field{{Path: "$", Type: "binary"}})
+			} else if cf := rules.ChildFields(key.Device, msgType); len(cf) > 0 {
+				f, _ := dec.Scan(decodeType, payload, cf...)
+				child = journey.ChildFrom(f, cf)
+			}
+		} else {
+			child = rules.ChildOf(key.Device, msgType, body)
 		}
 		fields := ""
 		if _, done := announced.LoadOrStore(src.HopName()+" "+sh.Fingerprint, struct{}{}); !done {
@@ -384,7 +438,7 @@ func main() {
 			Payload:     payloadCopy,
 			MessageType: msgType,
 			Alias:       aliasOf,
-			Child:       rules.ChildOf(key.Device, msgType, body),
+			Child:       child,
 			SchemaRef:   schemaRef,
 		})
 		hl.saw(src.HopName(), delay, err == nil)

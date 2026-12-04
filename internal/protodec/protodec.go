@@ -180,6 +180,26 @@ func (d *Decoder) Decode(typeName string, payload []byte) (Result, error) {
 	return Result{JSON: js, Shape: shape.New(fields)}, nil
 }
 
+// Check decodes payload as the named message type and returns its shape,
+// without writing JSON: for readings that are recorded but whose content
+// nothing reads. Errors are as Decode's.
+func (d *Decoder) Check(typeName string, payload []byte) (shape.Shape, error) {
+	md, ok := d.types[typeName]
+	if !ok {
+		return shape.Shape{}, fmt.Errorf("%w %s", ErrUnknownType, typeName)
+	}
+	msg := dynamicpb.NewMessage(md)
+	if err := proto.Unmarshal(payload, msg); err != nil {
+		return shape.Shape{}, fmt.Errorf("decode %s: %s", md.Name(), reason(err, md))
+	}
+	var fields []shape.Field
+	walk("", msg, &fields)
+	if len(fields) == 0 {
+		fields = []shape.Field{{Path: "$", Type: "object"}}
+	}
+	return shape.New(fields), nil
+}
+
 // Encode builds the named message from JSON and serialises it. Used by
 // simulators and tests. Required fields may be missing, so a simulator can
 // send what a buggy device would; Decode still rejects such a message.

@@ -299,6 +299,39 @@ func (c *Config) ChildOf(device, msgType string, payload []byte) string {
 	return ""
 }
 
+// ChildFields lists the payload fields that name the child of a reading of
+// this type from this device, in the order ChildOf tries them; none when its
+// readings are not about devices behind it.
+func (c *Config) ChildFields(device, msgType string) []string {
+	if msgType == "" {
+		return nil
+	}
+	kind := c.KindOf(device)
+	if len(kind.Channels) == 0 {
+		return nil
+	}
+	var out []string
+	for _, r := range c.RoutesFor(msgType) {
+		if ch, ok := kind.Channels[r.Name]; ok && ch.Child != nil {
+			out = append(out, ch.Child.IDField)
+		}
+	}
+	return out
+}
+
+// ChildFrom is ChildOf over fields already read (see Rule.ExtractFields).
+func ChildFrom(fields map[string]any, paths []string) string {
+	for _, p := range paths {
+		switch x := fields[p].(type) {
+		case string:
+			return x
+		case json.Number:
+			return x.String()
+		}
+	}
+	return ""
+}
+
 // ChildChannel returns the child spec of a kind's channel, if readings on it
 // are about devices behind the gateway.
 func (p *Profile) ChildChannel(route string) *ChildSpec {

@@ -6,6 +6,7 @@
 package journey
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -178,8 +179,8 @@ func (r Rule) ExtractMeta(topic string, payload []byte, m Meta) (Key, error) {
 		k.Device = d
 	}
 	var body any
-	if r.DeviceField != "" || r.SeqField != "" || r.BootField != "" || r.TimeField != "" {
-		dec := json.NewDecoder(strings.NewReader(string(payload)))
+	if len(r.Paths()) > 0 {
+		dec := json.NewDecoder(bytes.NewReader(payload))
 		dec.UseNumber()
 		if err := dec.Decode(&body); err != nil {
 			return Key{}, fmt.Errorf("%w: payload is not JSON", ErrNoMatch)
@@ -188,11 +189,47 @@ func (r Rule) ExtractMeta(topic string, payload []byte, m Meta) (Key, error) {
 			return Key{}, fmt.Errorf("%w: payload is not a JSON object", ErrNoMatch)
 		}
 	}
+	return r.extract(k, func(path string) (any, bool) { return Lookup(body, path) }, m)
+}
+
+// Paths lists the payload fields the rule reads: device, sequence number,
+// boot and time fields.
+func (r Rule) Paths() []string {
+	var out []string
+	for _, f := range []string{r.DeviceField, r.SeqField, r.BootField} {
+		if f != "" {
+			out = append(out, f)
+		}
+	}
+	if r.TimeField != "" {
+		for _, f := range strings.Split(r.TimeField, ",") {
+			out = append(out, strings.TrimSpace(f))
+		}
+	}
+	return out
+}
+
+// ExtractFields is ExtractMeta for a payload already read some other way:
+// fields maps each of Paths to its value as a JSON reading would give it
+// (json.Number for numbers), and lacks the ones that are not set.
+func (r Rule) ExtractFields(topic string, fields map[string]any, m Meta) (Key, error) {
+	k := Key{Tenant: r.Tenant, Type: m.Type}
+	if r.TopicPattern != "" {
+		d, ok := deviceFromTopic(r.TopicPattern, topic)
+		if !ok {
+			return Key{}, ErrNoMatch
+		}
+		k.Device = d
+	}
+	return r.extract(k, func(path string) (any, bool) { v, ok := fields[path]; return v, ok }, m)
+}
+
+func (r Rule) extract(k Key, lookup func(string) (any, bool), m Meta) (Key, error) {
 	switch {
 	case r.DeviceField != "":
 		// A device ID may be text or a whole number, such as a numeric
 		// system ID in a Protobuf record.
-		v, ok := Lookup(body, r.DeviceField)
+		v, ok := lookup(r.DeviceField)
 		d := ""
 		if n, isNum := v.(json.Number); isNum {
 			if _, err := n.Int64(); err == nil {
@@ -218,7 +255,7 @@ func (r Rule) ExtractMeta(topic string, payload []byte, m Meta) (Key, error) {
 		raw := m.header(r.SeqFrom)
 		name := r.SeqFrom
 		if r.SeqField != "" {
-			v, ok := Lookup(body, r.SeqField)
+			v, ok := lookup(r.SeqField)
 			if !ok {
 				return Key{}, fmt.Errorf("%w: no %q field", ErrNoMatch, r.SeqField)
 			}
@@ -235,7 +272,7 @@ func (r Rule) ExtractMeta(topic string, payload []byte, m Meta) (Key, error) {
 		var v any
 		ok := false
 		for _, f := range strings.Split(r.TimeField, ",") {
-			if v, ok = Lookup(body, strings.TrimSpace(f)); ok {
+			if v, ok = lookup(strings.TrimSpace(f)); ok {
 				break
 			}
 		}
@@ -252,7 +289,7 @@ func (r Rule) ExtractMeta(topic string, payload []byte, m Meta) (Key, error) {
 	}
 	switch {
 	case r.BootField != "":
-		v, ok := Lookup(body, r.BootField)
+		v, ok := lookup(r.BootField)
 		if !ok {
 			return Key{}, fmt.Errorf("%w: no %q field", ErrNoMatch, r.BootField)
 		}
