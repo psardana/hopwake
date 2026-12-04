@@ -1,0 +1,11 @@
+# The AWS pipeline's devices (reference/aws).
+dev-00000
+dev-00001
+dev-00002
+dev-00003
+dev-00004
+dev-00005
+dev-00006
+dev-00007
+dev-00008
+dev-00009

@@ -123,6 +123,8 @@ func main() {
 	rulesPath := flag.String("rules", env("TAP_RULES", "reference/journey-rules.yaml"), "journey ID rules")
 	broker := flag.String("mqtt", env("TAP_MQTT", ""), "MQTT broker URL; empty skips MQTT sources")
 	brokers := flag.String("kafka", env("TAP_KAFKA", ""), "Kafka bootstrap servers; empty skips Kafka sources")
+	kinesisRegion := flag.String("kinesis-region", env("TAP_KINESIS_REGION", env("AWS_REGION", "")), "AWS region of the Kinesis streams; empty skips Kinesis sources. Credentials come the usual AWS way (environment, profile, role)")
+	kinesisEndpoint := flag.String("kinesis-endpoint", env("TAP_KINESIS_ENDPOINT", ""), "Kinesis endpoint URL, for a local stand-in; empty uses AWS's")
 	group := flag.String("group", env("TAP_GROUP", "hopwake-tap"), `Kafka consumer group of the tap; "none" reads without one, needing only read rights`)
 	every := flag.Duration("health-every", 5*time.Second, "how often the tap reports its own health per hop")
 	queue := flag.Int("mqtt-queue", 20000, "MQTT messages the tap may hold before it drops and counts them")
@@ -482,8 +484,8 @@ func main() {
 		}
 	}
 
-	var mqttHops, kafkaHops []string
-	var mqttFilters, kafkaTopics []string
+	var mqttHops, kafkaHops, kinesisHops []string
+	var mqttFilters, kafkaTopics, kinesisStreams []string
 	for _, s := range rules.Sources {
 		switch s.Kind {
 		case "device":
@@ -497,10 +499,13 @@ func main() {
 		case "kafka":
 			kafkaTopics = append(kafkaTopics, s.Match)
 			kafkaHops = append(kafkaHops, s.HopName())
+		case "kinesis":
+			kinesisStreams = append(kinesisStreams, s.Match)
+			kinesisHops = append(kinesisHops, s.HopName())
 		}
 	}
 
-	var mqttUp, kafkaUp atomic.Bool
+	var mqttUp, kafkaUp, kinesisUp atomic.Bool
 	mqttDown := map[string]bool{} // hops whose connection dropped during the interval
 	var downMu sync.Mutex
 	markDown := func(hops []string) {
@@ -676,6 +681,16 @@ func main() {
 		}()
 	}
 
+	if *kinesisRegion != "" && len(kinesisStreams) > 0 {
+		kr, err := newKinesisReader(ctx, *kinesisRegion, *kinesisEndpoint, kinesisStreams, func(stream string, data, key []byte, delay time.Duration) {
+			observe("kinesis", stream, data, nil, key, delay)
+		}, &kinesisUp)
+		if err != nil {
+			log.Fatalf("kinesis: %v", err)
+		}
+		go kr.run(ctx)
+	}
+
 	// A hop's health is reported only once its source has connected the first
 	// time: before that the tap was not running there, which is no news, and
 	// reporting "not connected" would read as a blind tap at every start. A
@@ -739,6 +754,9 @@ func main() {
 			}
 			if *brokers != "" {
 				report(kafkaHops, &kafkaUp)
+			}
+			if *kinesisRegion != "" {
+				report(kinesisHops, &kinesisUp)
 			}
 		case <-logTick.C:
 			logTotals(hl)

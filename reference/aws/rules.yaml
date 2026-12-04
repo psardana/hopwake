@@ -1,0 +1,24 @@
+# Hopwake rules for the AWS IoT Core pipeline (reference/aws): the broker the
+# devices publish to, the Kinesis stream the rule writes, and the function's
+# hook mark.
+tenant: aws
+sources:
+  - name: devices, at the IoT Core broker
+    kind: mqtt
+    match: plant/+/+/telemetry
+    device_field: device_id
+    seq_field: seq
+  - name: the rule's Kinesis stream
+    kind: kinesis
+    match: telemetry
+    device_from_key: true
+    seq_field: seq
+  - name: the function, after storing
+    kind: hook
+    match: store.stored
+route:
+  - hop: mqtt:plant/+/+/telemetry
+  - hop: kinesis:telemetry
+    via: iot-rule
+  - hop: hook:store.stored
+    via: store

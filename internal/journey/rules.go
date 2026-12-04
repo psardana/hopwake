@@ -307,7 +307,7 @@ func (s Source) HopName() string { return s.Kind + ":" + s.Match }
 // Source is one kind of message a tap reads.
 type Source struct {
 	Name            string `yaml:"name"`
-	Kind            string `yaml:"kind"`  // "mqtt", "kafka", "hook" or "device"
+	Kind            string `yaml:"kind"`  // "mqtt", "kafka", "kinesis", "hook" or "device"
 	Match           string `yaml:"match"` // MQTT topic filter, Kafka topic name, or the name of a hook or device hop
 	Topic           string `yaml:"topic"` // device sources: the MQTT topic filter device marks arrive on
 	DeviceFromTopic string `yaml:"device_from_topic"`
@@ -463,9 +463,9 @@ func (c *Config) check() error {
 	for i, s := range c.Sources {
 		where := fmt.Sprintf("source %d (%s)", i+1, s.Name)
 		switch s.Kind {
-		case "mqtt", "kafka", "hook", "device":
+		case "mqtt", "kafka", "kinesis", "hook", "device":
 		default:
-			return fmt.Errorf("%s: kind must be mqtt, kafka, hook or device, not %q", where, s.Kind)
+			return fmt.Errorf("%s: kind must be mqtt, kafka, kinesis, hook or device, not %q", where, s.Kind)
 		}
 		if s.Match == "" {
 			return fmt.Errorf("%s: match is required", where)
@@ -517,8 +517,11 @@ func (c *Config) check() error {
 		if devices != 1 {
 			return fmt.Errorf("%s: set exactly one of device_from_topic, device_field, device_header and device_from_key", where)
 		}
-		if s.DeviceFromKey && s.Kind != "kafka" {
-			return fmt.Errorf("%s: device_from_key only applies to kafka sources", where)
+		if s.DeviceFromKey && s.Kind != "kafka" && s.Kind != "kinesis" {
+			return fmt.Errorf("%s: device_from_key only applies to kafka and kinesis sources (the record key, or the partition key)", where)
+		}
+		if s.Kind == "kinesis" && (s.DeviceHeader != "" || s.SeqFrom != "" || s.BootFrom != "" || s.TypeFrom != "" || (s.Proto != nil && s.Proto.TypeFrom != "")) {
+			return fmt.Errorf("%s: Kinesis records carry no headers; take the device from the partition key or a field", where)
 		}
 		if s.Registry != nil && s.Format != "registry" {
 			return fmt.Errorf("%s: registry needs format: registry", where)
@@ -667,7 +670,7 @@ func (c *Config) Source(kind, topic string) (Source, bool) {
 		if s.Kind != kind {
 			continue
 		}
-		if (kind == "mqtt" && topicMatches(s.Match, topic)) || (kind == "kafka" && s.Match == topic) {
+		if (kind == "mqtt" && topicMatches(s.Match, topic)) || ((kind == "kafka" || kind == "kinesis") && s.Match == topic) {
 			return s, true
 		}
 	}

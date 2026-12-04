@@ -1,0 +1,62 @@
+# A pipeline shaped like AWS IoT Core with a Kinesis rule action and a Lambda
+# consumer, run locally: devices publish JSON over MQTT, an IoT Core rule
+# (SELECT *, topic(3) AS thing) puts each reading on a Kinesis data stream
+# keyed by the thing name, and a function reads the stream and stores it,
+# marking each reading with the Hopwake hook. Kinesis is kinesis-mock; the
+# broker and the rule are stand-ins (IoT Core has no local emulator).
+#
+#   docker compose -f reference/aws/compose.yaml up -d --build
+#   HOPWAKE_RULES=../reference/aws/rules.yaml HOPWAKE_FLEET=../reference/aws/fleet.txt \
+#     HOPWAKE_NETWORK=hopwake-aws_default TAP_KINESIS_REGION=us-east-1 \
+#     TAP_KINESIS_ENDPOINT=http://kinesis:4568 AWS_ACCESS_KEY_ID=local AWS_SECRET_ACCESS_KEY=local \
+#     docker compose -f deploy/compose.yaml up -d --build
+#
+# Faults, from FAULT_AFTER (default 120s) on:
+#   dev-00003  the rule no longer passes its readings on
+#   dev-00004  the function drops its readings without storing them
+name: hopwake-aws
+
+x-go: &go
+  restart: on-failure
+  environment: &aws
+    AWS_ACCESS_KEY_ID: local
+    AWS_SECRET_ACCESS_KEY: local
+    FAULT_AFTER: ${FAULT_AFTER:-120s}
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0.20
+    volumes:
+      - ../mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  kinesis:
+    image: ghcr.io/etspaceman/kinesis-mock:0.6.2
+    environment:
+      INITIALIZE_STREAMS: telemetry:2
+      KINESIS_PLAIN_PORT: "4568"
+      LOG_LEVEL: WARN
+
+  devices:
+    <<: *go
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: devicesim}}
+    command: ["-broker", "tcp://mosquitto:1883", "-devices", "${DEVICES:-10}", "-sites", "2", "-interval", "2s", "-conns", "2"]
+    depends_on: [mosquitto]
+
+  iot-rule:
+    <<: *go
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: iotrule}}
+    command: ["-broker", "tcp://mosquitto:1883", "-kinesis-endpoint", "http://kinesis:4568"]
+    environment:
+      <<: *aws
+      DROP_DEVICES: dev-00003
+    depends_on: [mosquitto, kinesis]
+
+  store:
+    <<: *go
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: kinstore}}
+    command: ["-kinesis-endpoint", "http://kinesis:4568"]
+    environment:
+      <<: *aws
+      DROP_DEVICES: dev-00004
+      HOPWAKE_OTLP_ENDPOINT: ${HOPWAKE_OTLP_ENDPOINT:-http://collector:4318}
+    depends_on: [kinesis]

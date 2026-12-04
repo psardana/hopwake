@@ -17,13 +17,13 @@ Each source is something a tap reads, or a hop a service marks itself. A source'
 | Field | Meaning |
 | --- | --- |
 | `name` | For people |
-| `kind` | `mqtt`, `kafka`, `hook` or `device` |
-| `match` | MQTT topic filter (`+`, `#`), Kafka topic, or a hook's or device hop's name |
+| `kind` | `mqtt`, `kafka`, `kinesis`, `hook` or `device` |
+| `match` | MQTT topic filter (`+`, `#`), Kafka topic, Kinesis stream name, or a hook's or device hop's name |
 | `topic` | Device sources only: the MQTT topic filter the device marks arrive on |
 | `device_from_topic` | MQTT and device sources: the topic with `{device}` in place of the device level |
 | `device_field` | Field holding the device (a dotted path such as `meta.serial` works) |
 | `device_header` | Kafka header or MQTT user property holding the device |
-| `device_from_key` | Kafka only: the record key is the device |
+| `device_from_key` | Kafka and Kinesis: the record key, or the partition key, is the device |
 | `device_alias` | The device found above is an alias of this kind (for example `systemId`), not the device itself; see below |
 | `seq_field` | Field holding the device's sequence number |
 | `seq_from` | Header or user property holding the sequence number |
@@ -58,6 +58,23 @@ A payload that breaks its declared schema becomes a hop event with `op: error` a
 ```
 
 The tap compiles the directory once and decodes each payload as the type its header or user property names. The decoded message is handed on as JSON, with the proto field names, so shapes, schema checks, watch mode, redaction and mappings work as for JSON. Shapes take their types from the descriptor. A payload that does not decode, a missing required field or an unknown type becomes an `op: error` hop event with a short reason, and the same bad message is joined across hops by a hash of its bytes.
+
+## Kinesis sources
+
+A `kinesis` source reads an Amazon Kinesis data stream, for example the one an AWS IoT Core rule writes to. The tap reads every shard from the newest record on, never the stream's history, and needs only read rights: `kinesis:ListShards`, `kinesis:GetShardIterator` and `kinesis:GetRecords` on the stream. Start the tap with `-kinesis-region` (or `TAP_KINESIS_REGION`); credentials come the usual AWS way. `-kinesis-endpoint` points it at a local stand-in.
+
+```yaml
+  - name: the rule's Kinesis stream
+    kind: kinesis
+    match: telemetry
+    device_from_key: true      # the partition key, which IoT Core rules usually set to the thing name
+    seq_field: seq
+```
+
+- Kinesis records carry no headers, so the device comes from the partition key or a field, and the message type from a fixed `proto.type` or `as_type`.
+- A shard that appears while the tap runs (a split or a merge) is read from its start. Each read waits a second, within Kinesis's five reads a second per shard; a throttled read waits longer.
+- How long a record sat in the stream (its arrival time) is the delay the tap reports in its health.
+- `reference/aws` is a pipeline shaped like IoT Core with a Kinesis rule action and a Lambda consumer, run locally; `scripts/check-scenario.sh reference/aws/checks.env` runs the shared checks on it.
 
 ## Schema registry sources
 
