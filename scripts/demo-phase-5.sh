@@ -98,7 +98,7 @@ for x in d["devices"]:
 import json, sys
 from datetime import datetime
 d = json.load(sys.stdin)
-short = [w for w in d["windows"] if w.get("expected") and w["inputs"] < 0.9 * w["expected"]]
+short = [w for w in d["windows"] if w.get("short")]
 print("  %d slices; %d built from too few readings, e.g.:" % (len(d["windows"]), len(short)))
 for w in short[:3]:
     at = datetime.fromisoformat(w["start"].replace("Z", "+00:00")).astimezone().strftime("%H:%M")

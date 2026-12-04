@@ -30,7 +30,16 @@ type windowRecord struct {
 	// Expected is how many readings the window should hold, from its one
 	// device's kind: the window over the channel's period. Zero when unknown.
 	Expected int `json:"expected,omitempty"`
+	// First marks the key's first window at its hop: its device or the job
+	// began partway through it, so it is not judged short.
+	First bool `json:"first,omitempty"`
+	// Short: built from less than 90% of the readings its device should have
+	// sent (ADR 0029).
+	Short bool `json:"short,omitempty"`
 }
+
+// shortShare is the share of expected readings below which a window is short.
+const shortShare = 0.9
 
 // windowRecords reads the window records from `from` on, oldest first,
 // optionally for one key, and works out which devices each one is missing.
@@ -68,17 +77,50 @@ func (s *server) windowRecords(ctx context.Context, key string, from time.Time) 
 	if err != nil {
 		return nil, err
 	}
+	firsts, err := s.firstWindows(ctx, key)
+	if err != nil {
+		return nil, err
+	}
 	for i := range all {
-		for j, d := range all[i].Devices {
+		w := &all[i]
+		for j, d := range w.Devices {
 			if dev, ok := pairs[d]; ok {
-				all[i].Devices[j] = dev
+				w.Devices[j] = dev
 			}
 		}
-		if len(all[i].Devices) == 1 {
-			all[i].Expected = s.expectedReadings(all[i].Devices[0], all[i].InputHop, all[i].End.Sub(all[i].Start))
+		if len(w.Devices) == 1 {
+			w.Expected = s.expectedReadings(w.Devices[0], w.InputHop, w.End.Sub(w.Start))
 		}
+		w.First = w.Start.Equal(firsts[w.Hop+" "+w.Key])
+		w.Short = !w.First && w.Expected > 0 && float64(w.Inputs) < shortShare*float64(w.Expected)
 	}
 	return markMissing(all, from), nil
+}
+
+// firstWindows gives each key's first window start at each hop, over all the
+// records kept ("hop key" -> start).
+func (s *server) firstWindows(ctx context.Context, key string) (map[string]time.Time, error) {
+	q := `SELECT hop, group_key, min(window_start) FROM window_records WHERE tenant = ?`
+	args := []any{s.rules.Tenant}
+	if key != "" {
+		q += ` AND group_key = ?`
+		args = append(args, key)
+	}
+	rows, err := s.db.Query(ctx, q+` GROUP BY hop, group_key`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]time.Time{}
+	for rows.Next() {
+		var h, k string
+		var t time.Time
+		if err := rows.Scan(&h, &k, &t); err != nil {
+			return nil, err
+		}
+		out[h+" "+k] = t
+	}
+	return out, rows.Err()
 }
 
 // aliasPairs maps "kind:value" to the device that has used that alias last.

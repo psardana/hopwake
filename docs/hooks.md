@@ -67,7 +67,7 @@ hk.MarkWindow(ctx, hook.Window{
 
 - `Devices` may name devices by an alias the job knows them by; Hopwake resolves it.
 - Mark a window again when late readings change it; the newest mark counts, and Hopwake shows that it was made again.
-- For a window with one device, Hopwake compares `Inputs` with what the device should have sent, from its kind's cadence on the channel through `InputHop` (see "Device kinds" in `rules.md`), and flags outputs built from too few readings.
+- For a window with one device, Hopwake compares `Inputs` with what the device should have sent, from its kind's cadence on the channel through `InputHop` (see "Device kinds" in `rules.md`), and flags outputs built from less than 90% of them (`short` in `GET /api/windows`). A key's first window is not judged: its device or the job began partway through it.
 - `reference/slicer` is a job that does this: daily counter totals per key from a table of stored readings.
 
 ### Configuration
