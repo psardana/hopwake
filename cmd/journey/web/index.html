@@ -398,7 +398,7 @@ function renderFleet() {
   };
   // Many devices stopping at the same place on one channel is one problem,
   // not many: fold them into a row that opens.
-  const label = x => x.d.behind_silent ? 'Silent because its gateway is silent' : stopWords(x.c);
+  const label = x => x.d.behind_silent ? 'Silent because its gateway is silent' : x.c.broken ? `Breaks the schema at ${hopShort(x.c.broken)}` : stopWords(x.c);
   const groups = new Map();
   for (const x of rows) { const k = `${x.c.route}|${label(x)}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(x); }
   const one = ({ d, c }) => `<a class="prob" href="#/device/${encodeURIComponent(d.device)}${c.route ? `?r=${encodeURIComponent(c.route)}` : ''}">
@@ -606,7 +606,8 @@ async function renderDevice(device, wantRoute) {
         ${(d.tap || []).length ? `<p class="quiet" style="margin:12px 0 0;font-size:13px">${esc(tapSummary(d.tap, route))}</p>` : bad ? `<p class="quiet" style="margin:12px 0 0;font-size:13px">The tap watched every hop the whole time, so this is not a gap in Hopwake's view.</p>` : ''}</section>
       <section class="card" style="flex:1 1 420px;min-width:0"><h2>${icon('clock')}Readings in this window</h2>
         <div class="nums"><div><b>${stat[firstHop] ? stat[firstHop].count : total}</b><span>at ${esc(hopShort(firstHop))}</span></div><div><b>${reachedEnd}</b><span>reached ${esc(hopShort(route[lastRequired]))}</span></div>${v.missing ? `<div><b class="bad">${v.missing}</b><span>${v.rejected ? 'rejected or lost' : 'lost'}${v.not_reached ? ` before ${esc(hopShort(v.not_reached))}` : ''}</span></div>` : ''}</div>
-        <span class="quiet" style="font-size:13px">${v.median_ns ? `${ms(v.median_ns)} from first to last hop, median` : 'No complete journey in this window yet'}</span></section>
+        <span class="quiet" style="font-size:13px">${v.median_ns ? `${ms(v.median_ns)} from first to last hop, median` : 'No complete journey in this window yet'}</span>
+        ${(() => { const n = (d.tap || []).filter(b => b.hop === firstHop && b.missed).reduce((k, b) => k + b.missed, 0); return n ? `<span class="quiet" style="font-size:13px;display:block;margin-top:6px">The tap could not read ${n} readings at ${esc(hopShort(firstHop))} in this window, across all devices, so later hops can count more of this device's.</span>` : ''; })()}</section>
     </div>
     <details class="more" id="more" ${moreOpen ? 'open' : ''}><summary>Each reading, hop by hop, and the selected hop: ${esc(hopShort(h))}</summary><div>
       <div class="cols">

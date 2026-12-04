@@ -888,7 +888,9 @@ type channelState struct {
 	StoppedAfter string        `json:"stopped_after,omitempty"`
 	StoppedAt    string        `json:"stopped_at,omitempty"`
 	Rejected     bool          `json:"rejected,omitempty"`
-	Last         time.Time     `json:"last"` // the latest sighting at any of the route's hops
+	Broken       string        `json:"broken,omitempty"`        // readings stop because they break the schema at this hop
+	BrokenReason string        `json:"broken_reason,omitempty"` // the latest reason
+	Last         time.Time     `json:"last"`                    // the latest sighting at any of the route's hops
 }
 
 // shapeWindow bounds the fleet's search for shape changes: over a long
@@ -977,23 +979,35 @@ func (s *server) fleet(w http.ResponseWriter, r *http.Request) {
 		}
 		changed[d] = true
 	}
+	// Schema breaks per device and hop: a stop right after a hop where the
+	// device's readings break the schema is that break, not the next service.
+	type schemaBreak struct {
+		last   time.Time
+		reason string
+	}
 	invalid := map[string]uint64{}
+	breaks := map[string]map[string]schemaBreak{}
 	irows, err := s.db.Query(r.Context(), `
-		SELECT device, count() FROM hop_events
+		SELECT device, hop, count(), max(ts), argMax(reason, ts) FROM hop_events
 		WHERE tenant = ? AND ts >= ? AND op = 'error'
-		GROUP BY device`, s.rules.Tenant, now.Add(-window))
+		GROUP BY device, hop`, s.rules.Tenant, now.Add(-window))
 	if err != nil {
 		httpError(w, err)
 		return
 	}
 	for irows.Next() {
-		var d string
+		var d, h, reason string
 		var n uint64
-		if err := irows.Scan(&d, &n); err != nil {
+		var at time.Time
+		if err := irows.Scan(&d, &h, &n, &at, &reason); err != nil {
 			httpError(w, err)
 			return
 		}
-		invalid[d] = n
+		invalid[d] += n
+		if breaks[d] == nil {
+			breaks[d] = map[string]schemaBreak{}
+		}
+		breaks[d][h] = schemaBreak{last: at, reason: reason}
 	}
 
 	order := map[verdict.State]int{verdict.Stopped: 0, verdict.Silent: 1, verdict.Unsure: 2, verdict.Unknown: 3, verdict.OK: 4}
@@ -1080,6 +1094,9 @@ func (s *server) fleet(w http.ResponseWriter, r *http.Request) {
 			}
 			fd := s.quick(device, rt, seen, now, blind, silentAfter)
 			ch := channelState{Route: rt.Name, State: fd.State, StoppedAfter: fd.StoppedAfter, StoppedAt: fd.StoppedAt, Rejected: fd.Rejected}
+			if b, ok := breaks[device][fd.StoppedAfter]; ok && fd.State == verdict.Stopped && !b.last.Before(seen[fd.StoppedAfter].Add(-s.grace)) {
+				ch.Broken, ch.BrokenReason = fd.StoppedAfter, b.reason
+			}
 			for _, at := range seen {
 				if at.After(ch.Last) {
 					ch.Last = at
