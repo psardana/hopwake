@@ -92,6 +92,7 @@ A `kinesis` source reads an Amazon Kinesis data stream, for example the one an A
 - A shard that appears while the tap runs (a split or a merge) is read from its start. Each read waits a second, within Kinesis's five reads a second per shard; a throttled read waits longer.
 - How long a record sat in the stream (its arrival time) is the delay the tap reports in its health.
 - `reference/aws` is a pipeline shaped like IoT Core with a Kinesis rule action and a Lambda consumer, run locally; `scripts/check-scenario.sh reference/aws/checks.env` runs the shared checks on it.
+- `scripts/cloud-aws.sh up`, `run` and `down` run the same pipeline once on real AWS: IoT Core and its rule, a two-shard stream, the devices and the function local. The tap reads IoT Core over TLS with its own certificate, whose policy only lets it connect, subscribe and receive, and the stream through a role that may only read it. Every taggable piece carries `app=hopwake`.
 
 ## Azure Event Hubs
 
@@ -105,9 +106,12 @@ The tap reads an Event Hubs namespace through its Kafka endpoint, as an ordinary
     seq_field: seq
 ```
 
+- Start the tap with `-kafka-max-version 2.4` (`TAP_KAFKA_MAX_VERSION`) against a real namespace: it closes the connection to a consumer group's coordinator when a client opens with newer request versions.
+- Event Hubs hands Kafka readers the properties of messages sent over AMQP still AMQP-encoded, as IoT Hub routing sends them: the device ID arrives as a type byte and a length before the text. The tap reads such header values as the text they hold; a header that is valid UTF-8 is taken as it is.
 - The event hub needs a consumer group for the tap (`hopwake-tap`, or the one `-group` names), or run it with `-group none`.
-- IoT Hub's own broker is not open to other readers, so the first hop Hopwake sees is the event hub, unless devices mark their sends (see Device marks).
+- IoT Hub's own broker is not open to other readers, so the first hop Hopwake sees is an event hub, unless devices mark their sends (see Device marks). To see what the hub received, give it a second route with the condition `true` to an event hub of its own (`intake` in `reference/azure/cloud-rules.yaml`), and make that the route's first hop.
 - `reference/azure` is a pipeline shaped like IoT Hub routing to Event Hubs, run on Microsoft's Event Hubs emulator; `scripts/check-scenario.sh reference/azure/checks.env` runs the shared checks on it. The emulator starts only with its licence accepted (`ACCEPT_EULA=Y`).
+- `scripts/cloud-azure.sh up`, `run` and `down` run it once on real Azure, in one resource group made from `reference/azure/cloud.json`: an S1 IoT hub with the intake and telemetry routes (the free tier allows only one routing endpoint) and a Standard namespace (Kafka needs Standard), the devices and the function local. Each device signs in as itself, with a key derived from a group key as a DPS group enrollment derives them.
 
 ## Schema registry sources
 

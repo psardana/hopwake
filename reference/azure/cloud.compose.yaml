@@ -1,0 +1,28 @@
+# The local half of the real Azure run (scripts/cloud-azure.sh): the devices,
+# each publishing to the IoT hub over TLS as itself with a SAS token, and the
+# function, reading the telemetry event hub over the namespace's Kafka
+# endpoint with a listen-only connection string. The hub and the namespace are
+# real; scripts/cloud-azure.sh creates and deletes them.
+name: hopwake-azure-cloud
+
+x-go: &go
+  restart: on-failure
+
+services:
+  devices:
+    <<: *go
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: devicesim}}
+    command: ["-broker", "ssl://${IOTHUB_HOST:?}:8883", "-iothub", "${IOTHUB_HOST:?}", "-devices", "${DEVICES:-10}", "-sites", "2",
+              "-interval", "3s", "-topic", "devices/{device}/messages/events/"]
+    environment:
+      IOTHUB_GROUP_KEY: ${IOTHUB_GROUP_KEY:?}
+
+  store:
+    <<: *go
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: ehstore}}
+    command: ["-kafka", "${EVENTHUBS_KAFKA:?}", "-hub", "telemetry", "-kafka-max-version", "2.4"]
+    environment:
+      EVENTHUBS_CONNECTION_STRING: ${EVENTHUBS_CONNECTION_STRING:?}
+      DROP_DEVICES: dev-00004
+      FAULT_AFTER: ${FAULT_AFTER:-120s}
+      HOPWAKE_OTLP_ENDPOINT: http://collector:4318

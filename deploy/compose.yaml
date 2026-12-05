@@ -45,12 +45,20 @@ services:
         CMD: tap
     environment:
       TAP_RULES: /etc/hopwake/journey-rules.yaml
-      TAP_MQTT: tcp://mosquitto:1883
+      TAP_MQTT: ${TAP_MQTT-tcp://mosquitto:1883}
+      # Empty skips MQTT (IoT Hub has no broker to watch). A cloud broker: TLS with a client certificate (AWS IoT Core), the
+      # files in HOPWAKE_CERTS, mounted at /etc/hopwake/certs.
+      TAP_MQTT_CA: ${TAP_MQTT_CA:-}
+      TAP_MQTT_CERT: ${TAP_MQTT_CERT:-}
+      TAP_MQTT_KEY: ${TAP_MQTT_KEY:-}
+      TAP_MQTT_CLIENT_ID: ${TAP_MQTT_CLIENT_ID:-}
       TAP_KAFKA: ${TAP_KAFKA:-kafka:29092}
       # Kafka with SASL, such as an Event Hubs namespace's Kafka endpoint.
       TAP_KAFKA_SASL: ${TAP_KAFKA_SASL:-}
       TAP_KAFKA_USER: ${TAP_KAFKA_USER:-}
       TAP_KAFKA_PASSWORD: ${TAP_KAFKA_PASSWORD:-}
+      TAP_KAFKA_TLS: ${TAP_KAFKA_TLS:-}
+      TAP_KAFKA_MAX_VERSION: ${TAP_KAFKA_MAX_VERSION:-}
       TAP_CONTROL: http://journey:8090
       TAP_SAMPLE: ${TAP_SAMPLE:-1}
       # Kinesis sources: the region, a local stand-in's endpoint, and read-only
@@ -66,6 +74,7 @@ services:
       - ${HOPWAKE_SCHEMAS:-../reference/schemas}:/etc/hopwake/schemas:ro
       - ${HOPWAKE_PROTOS:-../reference/schemas}:/etc/hopwake/protos:ro
       - ${HOPWAKE_PROFILES:-../reference/profiles}:/etc/hopwake/profiles:ro
+      - ${HOPWAKE_CERTS:-../reference/schemas}:/etc/hopwake/certs:ro
     depends_on:
       - collector
 

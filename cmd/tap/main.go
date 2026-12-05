@@ -38,6 +38,7 @@ import (
 	"github.com/eclipse/paho.golang/autopaho"
 	"github.com/eclipse/paho.golang/paho"
 	"github.com/twmb/franz-go/pkg/kgo"
+	"github.com/twmb/franz-go/pkg/kversion"
 	"github.com/twmb/franz-go/pkg/sasl"
 	"github.com/twmb/franz-go/pkg/sasl/plain"
 	"github.com/twmb/franz-go/pkg/sasl/scram"
@@ -47,6 +48,7 @@ import (
 	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
 
 	"github.com/psardana/hopwake/internal/alias"
+	"github.com/psardana/hopwake/internal/amqpvalue"
 	"github.com/psardana/hopwake/internal/capture"
 	"github.com/psardana/hopwake/internal/devmark"
 	"github.com/psardana/hopwake/internal/hop"
@@ -140,6 +142,7 @@ func main() {
 	kafkaSASL := flag.String("kafka-sasl", env("TAP_KAFKA_SASL", ""), "Kafka SASL mechanism: PLAIN, SCRAM-SHA-256 or SCRAM-SHA-512; empty for none")
 	kafkaUser := flag.String("kafka-user", env("TAP_KAFKA_USER", ""), "Kafka SASL username")
 	kafkaTLS := flag.Bool("kafka-tls", env("TAP_KAFKA_TLS", "") == "true", "connect to Kafka over TLS")
+	kafkaMax := flag.String("kafka-max-version", env("TAP_KAFKA_MAX_VERSION", ""), `highest Kafka version to speak, such as "2.4"; empty for the newest the brokers offer (Azure Event Hubs: 2.4)`)
 	kafkaCA := flag.String("kafka-ca", env("TAP_KAFKA_CA", ""), "PEM file of the CA that signed the brokers' certificates")
 	// Client certificates, for brokers that authenticate clients by TLS
 	// (Strimzi users of type tls, Mosquitto with require_certificate).
@@ -657,6 +660,13 @@ func main() {
 		} else if m != nil {
 			opts = append(opts, kgo.SASL(m))
 		}
+		if *kafkaMax != "" {
+			v := kversion.FromString(*kafkaMax)
+			if v == nil {
+				log.Fatalf("kafka: -kafka-max-version %q is no Kafka version", *kafkaMax)
+			}
+			opts = append(opts, kgo.MaxVersions(v))
+		}
 		if *kafkaTLS || *kafkaCA != "" || *kafkaCert != "" {
 			cfg, err := tlsConfig(*kafkaCA, *kafkaCert, *kafkaKey)
 			if err != nil {
@@ -700,7 +710,8 @@ func main() {
 					observe("kafka", r.Topic, r.Value, func(name string) string {
 						for _, h := range r.Headers {
 							if h.Key == name {
-								return string(h.Value)
+								// Event Hubs passes on AMQP-encoded properties as they are.
+								return amqpvalue.Text(h.Value)
 							}
 						}
 						return ""

@@ -2,6 +2,7 @@ package journey
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -231,12 +232,15 @@ route:
 
 // Every rules file the repository ships must load.
 func TestShippedRulesLoad(t *testing.T) {
-	for _, f := range []string{
-		"../../reference/journey-rules.yaml",
-		"../../reference/qa/rules.yaml",
-		"../../reference/qa/protobuf/rules.yaml",
-		"../../reference/registry/rules.yaml",
-	} {
+	var files []string
+	for _, g := range []string{"../../reference/*rules.yaml", "../../reference/*/*rules.yaml", "../../reference/*/*/*rules.yaml"} {
+		m, _ := filepath.Glob(g)
+		files = append(files, m...)
+	}
+	if len(files) < 8 {
+		t.Fatalf("found only %d rules files: %v", len(files), files)
+	}
+	for _, f := range files {
 		if _, err := LoadConfig(f); err != nil {
 			t.Errorf("%s: %v", f, err)
 		}

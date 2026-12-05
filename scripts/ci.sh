@@ -71,8 +71,11 @@ fi
 
 check "compose: files are valid" sh -c '
   for f in $(git ls-files "*compose.yaml"); do
-    # Validating starts nothing, so a licence the file asks for is declined here.
-    ACCEPT_EULA=N docker compose -f "$f" config -q || { echo "invalid: $f"; exit 1; }
+    # Validating starts nothing, so a licence the file asks for is declined
+    # here, and the cloud runs get stand-in names in place of their real ones.
+    ACCEPT_EULA=N IOT_ENDPOINT=x HOPWAKE_CERTS=. AWS_REGION=x READ_ACCESS_KEY_ID=x READ_SECRET_ACCESS_KEY=x \
+      READ_SESSION_TOKEN=x IOTHUB_HOST=x IOTHUB_GROUP_KEY=x EVENTHUBS_KAFKA=x EVENTHUBS_CONNECTION_STRING=x \
+      docker compose -f "$f" config -q || { echo "invalid: $f"; exit 1; }
   done'
 
 # Words that must not appear in tracked files or in the commit messages not

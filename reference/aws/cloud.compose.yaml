@@ -1,0 +1,29 @@
+# The local half of the real AWS run (scripts/cloud-aws.sh): the devices,
+# publishing to IoT Core over TLS with a client certificate, and the function,
+# reading the real Kinesis stream with read-only credentials. IoT Core, the
+# rule and the stream are real; scripts/cloud-aws.sh creates and deletes them.
+name: hopwake-aws-cloud
+
+x-go: &go
+  restart: on-failure
+
+services:
+  devices:
+    <<: *go
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: devicesim}}
+    command: ["-broker", "ssl://${IOT_ENDPOINT:?}:8883", "-cert", "/certs/device.pem", "-key", "/certs/device.key",
+              "-client-prefix", "hopwake-dev", "-devices", "${DEVICES:-10}", "-sites", "2", "-interval", "2s", "-conns", "2"]
+    volumes:
+      - ${HOPWAKE_CERTS:?}:/certs:ro
+
+  store:
+    <<: *go
+    build: {context: ../.., dockerfile: reference/go.Dockerfile, args: {CMD: kinstore}}
+    command: ["-region", "${AWS_REGION:?}", "-stream", "${STREAM:-hopwake-telemetry}"]
+    environment:
+      AWS_ACCESS_KEY_ID: ${READ_ACCESS_KEY_ID:?}
+      AWS_SECRET_ACCESS_KEY: ${READ_SECRET_ACCESS_KEY:?}
+      AWS_SESSION_TOKEN: ${READ_SESSION_TOKEN:?}
+      DROP_DEVICES: dev-00004
+      FAULT_AFTER: ${FAULT_AFTER:-120s}
+      HOPWAKE_OTLP_ENDPOINT: http://collector:4318

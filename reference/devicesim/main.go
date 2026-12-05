@@ -3,16 +3,28 @@
 // Each device publishes a JSON reading to plant/<site>/<device>/telemetry (or
 // the topic -topic gives) at a fixed interval, with a per-device sequence
 // number that downstream hops can use to identify a message.
+//
+// Against real cloud brokers: -ca, -cert and -key connect over TLS with a
+// client certificate (AWS IoT Core), and -iothub connects each device on its
+// own connection as itself (Azure IoT Hub), signing in with a SAS token made
+// from the device key derived from IOTHUB_GROUP_KEY, as a DPS group
+// enrollment derives them: HMAC-SHA256(group key, device ID).
 package main
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"log"
 	"math"
 	"math/rand/v2"
+	"net/url"
 	"os"
 	"os/signal"
 	"strconv"
@@ -54,6 +66,11 @@ func main() {
 	renameAfter := flag.Duration("rename-after", 0, "when the firmware change takes effect, after start")
 	textPressure := flag.String("text-pressure-devices", "", "comma-separated devices whose firmware sends pressure_kpa as text, from the start")
 	topicFmt := flag.String("topic", "plant/{site}/{device}/telemetry", "topic to publish to; {site} and {device} are filled in (IoT Hub: devices/{device}/messages/events/)")
+	caFile := flag.String("ca", "", "PEM file of the CA that signed the broker's certificate; empty uses the system's")
+	certFile := flag.String("cert", "", "PEM client certificate, for brokers that want one (AWS IoT Core); needs -key")
+	keyFile := flag.String("key", "", "PEM private key of the client certificate")
+	clientPrefix := flag.String("client-prefix", "devicesim", "MQTT client IDs start with this")
+	iothub := flag.String("iothub", "", "Azure IoT Hub host name (name.azure-devices.net): one connection per device, as the device, with a SAS token from IOTHUB_GROUP_KEY")
 	flag.Parse()
 
 	renameSet := map[string]bool{}
@@ -85,14 +102,34 @@ func main() {
 		defer cancel()
 	}
 
+	tlsCfg, err := tlsConfig(*caFile, *certFile, *keyFile)
+	if err != nil {
+		log.Fatal(err)
+	}
+	groupKey := os.Getenv("IOTHUB_GROUP_KEY")
+	if *iothub != "" {
+		if groupKey == "" {
+			log.Fatal("-iothub needs IOTHUB_GROUP_KEY")
+		}
+		*conns = *devices // IoT Hub: each device on its own connection, as itself
+	}
 	clients := make([]mqtt.Client, *conns)
 	for i := range clients {
 		opts := mqtt.NewClientOptions().
 			AddBroker(*broker).
-			SetClientID(fmt.Sprintf("devicesim-%d-%d", os.Getpid(), i)).
+			SetClientID(fmt.Sprintf("%s-%d-%d", *clientPrefix, os.Getpid(), i)).
 			SetAutoReconnect(true).
 			SetConnectRetry(true).
 			SetConnectRetryInterval(2 * time.Second)
+		if tlsCfg != nil {
+			opts.SetTLSConfig(tlsCfg)
+		}
+		if *iothub != "" {
+			id := fmt.Sprintf("dev-%05d", i)
+			opts.SetClientID(id).
+				SetUsername(*iothub + "/" + id + "/?api-version=2021-04-12").
+				SetPassword(sasToken(*iothub+"/devices/"+id, deviceKey(groupKey, id), time.Now().Add(24*time.Hour)))
+		}
 		c := mqtt.NewClient(opts)
 		if t := c.Connect(); t.WaitTimeout(10*time.Second) && t.Error() != nil {
 			log.Fatalf("connect %s: %v", *broker, t.Error())
@@ -213,6 +250,53 @@ func quoteField(body []byte, name string) ([]byte, error) {
 		m[name] = strconv.FormatFloat(v, 'f', -1, 64)
 	}
 	return json.Marshal(m)
+}
+
+// tlsConfig is nil when no TLS file is given: the broker URL's scheme then
+// decides (ssl:// and mqtts:// use the system's roots).
+func tlsConfig(ca, cert, key string) (*tls.Config, error) {
+	if ca == "" && cert == "" {
+		return nil, nil
+	}
+	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
+	if ca != "" {
+		pem, err := os.ReadFile(ca)
+		if err != nil {
+			return nil, err
+		}
+		cfg.RootCAs = x509.NewCertPool()
+		if !cfg.RootCAs.AppendCertsFromPEM(pem) {
+			return nil, fmt.Errorf("%s: no certificate", ca)
+		}
+	}
+	if cert != "" {
+		pair, err := tls.LoadX509KeyPair(cert, key)
+		if err != nil {
+			return nil, err
+		}
+		cfg.Certificates = []tls.Certificate{pair}
+	}
+	return cfg, nil
+}
+
+// deviceKey derives a device's symmetric key from a group key, as a DPS
+// group enrollment does.
+func deviceKey(groupKey, device string) string {
+	k, _ := base64.StdEncoding.DecodeString(groupKey)
+	m := hmac.New(sha256.New, k)
+	m.Write([]byte(device))
+	return base64.StdEncoding.EncodeToString(m.Sum(nil))
+}
+
+// sasToken signs resource (host/devices/id) with a device key until expiry.
+func sasToken(resource, key string, expiry time.Time) string {
+	sr := url.QueryEscape(resource)
+	se := strconv.FormatInt(expiry.Unix(), 10)
+	k, _ := base64.StdEncoding.DecodeString(key)
+	m := hmac.New(sha256.New, k)
+	m.Write([]byte(sr + "\n" + se))
+	sig := url.QueryEscape(base64.StdEncoding.EncodeToString(m.Sum(nil)))
+	return "SharedAccessSignature sr=" + sr + "&sig=" + sig + "&se=" + se
 }
 
 func round(v float64, places int) float64 {

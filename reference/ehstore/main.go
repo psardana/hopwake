@@ -9,6 +9,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"flag"
 	"log"
@@ -20,6 +21,7 @@ import (
 	"time"
 
 	"github.com/twmb/franz-go/pkg/kgo"
+	"github.com/twmb/franz-go/pkg/kversion"
 	"github.com/twmb/franz-go/pkg/sasl/plain"
 
 	"github.com/psardana/hopwake/pkg/hook"
@@ -35,6 +37,7 @@ func main() {
 	hub := flag.String("hub", "telemetry", "event hub to read")
 	group := flag.String("group", "store", "consumer group")
 	tenant := flag.String("tenant", "azure", "Hopwake tenant")
+	maxVersion := flag.String("kafka-max-version", "", `highest Kafka version to speak; a real namespace wants "2.4"`)
 	flag.Parse()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -57,6 +60,13 @@ func main() {
 	opts := []kgo.Opt{kgo.SeedBrokers(strings.Split(*brokers, ",")...), kgo.ConsumeTopics(*hub), kgo.ConsumerGroup(*group)}
 	if cs := os.Getenv("EVENTHUBS_CONNECTION_STRING"); cs != "" {
 		opts = append(opts, kgo.SASL(plain.Auth{User: "$ConnectionString", Pass: cs}.AsMechanism()))
+		// A real namespace (port 9093) takes TLS only; the emulator takes none.
+		if !strings.Contains(cs, "UseDevelopmentEmulator=true") {
+			opts = append(opts, kgo.DialTLSConfig(&tls.Config{MinVersion: tls.VersionTLS12}))
+		}
+	}
+	if *maxVersion != "" {
+		opts = append(opts, kgo.MaxVersions(kversion.FromString(*maxVersion)))
 	}
 	kc, err := kgo.NewClient(opts...)
 	if err != nil {
