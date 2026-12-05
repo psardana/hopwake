@@ -21,14 +21,14 @@ Hopwake sits beside that pipeline and follows **each device's readings across ev
 
 ## Works with
 
-| | Today | Next ([features and status](docs/roadmap.md)) |
-| --- | --- | --- |
-| **Devices** | MQTT 3.1.1 and 5, Sparkplug B edge nodes, LoRaWAN sensors through gateways and a network server (ChirpStack), controllers over OPC UA, devices behind a gateway, edge gateways that store and forward, devices that mark their own sends (C hook); devices grouped by plant or site | |
-| **Brokers and ingest** | Any MQTT broker, AWS IoT Core, Azure IoT Hub, HTTP and CoAP ingest services (with a hook) | |
-| **Streams** | Kafka, with or without a Confluent Schema Registry; RabbitMQ; NATS and JetStream; Google Cloud Pub/Sub; Amazon Kinesis; Azure Event Hubs | |
-| **Payloads** | JSON, Protobuf, Avro, Sparkplug B | |
-| **Services and stores** | Hooks in Go, Java (with a Spring Boot starter), Python, .NET, Rust and Node; services' own OpenTelemetry spans; sinks with no place for a hook, such as Kafka Connect and Flink, by their consumer groups; stores that take readings by themselves, such as Azure Data Explorer, Postgres and SQL Server, asked read-only | |
-| **Runs on** | Docker Compose, Kubernetes (Helm), Azure; tried on real AWS and Azure pipelines | |
+| | Today |
+| --- | --- |
+| **Devices** | MQTT 3.1.1 and 5, Sparkplug B edge nodes, LoRaWAN sensors through gateways and a network server (ChirpStack), controllers over OPC UA, devices behind a gateway, edge gateways that store and forward, devices that mark their own sends (C hook); devices grouped by plant or site |
+| **Brokers and ingest** | Any MQTT broker, AWS IoT Core, Azure IoT Hub, HTTP and CoAP ingest services (with a hook) |
+| **Streams** | Kafka, with or without a Confluent Schema Registry; RabbitMQ; NATS and JetStream; Google Cloud Pub/Sub; Amazon Kinesis; Azure Event Hubs |
+| **Payloads** | JSON, Protobuf, Avro, Sparkplug B |
+| **Services and stores** | Hooks in Go, Java (with a Spring Boot starter), Python, .NET, Rust and Node; services' own OpenTelemetry spans; sinks with no place for a hook, such as Kafka Connect and Flink, by their consumer groups; stores that take readings by themselves, such as Azure Data Explorer, Postgres and SQL Server, asked read-only |
+| **Runs on** | Docker Compose, Kubernetes (Helm, including GKE Autopilot), Azure; tried on real AWS, Azure and Google Cloud pipelines |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/guides/img/mqtt-kafka-stopped-dark.png">
@@ -80,7 +80,7 @@ SN00000043: readings stop at measurements-service. 46 readings since 04:16:18 UT
 ```
 <!-- /guide -->
 
-Open <http://localhost:8090> and sign in as `owner@hopwake.test`, password `hopwake-owner` (a test user of the local sign-in provider). Each pipeline's guide follows one reading through every hop from there; `scripts/try.sh stop` stops it all. The guides also give the two `docker compose` commands the script runs, to start the pieces yourself.
+Open <http://localhost:8090> and sign in as `owner@hopwake.test`, password `hopwake-owner` (a test user of the local sign-in provider). Each pipeline's guide follows one reading through every hop from there; `scripts/try.sh stop` stops it all. The guides also give the `docker compose` commands the script runs, to start the pieces yourself.
 
 ## Guides
 
@@ -119,7 +119,7 @@ What comes next is in [features and status](docs/roadmap.md).
 
 ## Status
 
-Hopwake has been tried on six reference pipelines, two of them on real AWS and Azure, and has not yet watched a production fleet: if you try it on yours, we would like to hear how it went. [Features and status](docs/roadmap.md) lists what it does today and what comes next.
+Hopwake has been tried on seventeen reference pipelines, some of them on real AWS, Azure and Google Cloud, and has not yet watched a production fleet: if you try it on yours, we would like to hear how it went. [Features and status](docs/roadmap.md) lists what it does today and what comes next.
 
 ## Contributing
 
